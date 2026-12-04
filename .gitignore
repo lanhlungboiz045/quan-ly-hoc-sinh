@@ -142,3 +142,9 @@ dist
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 .vite/
+
+# Local test and skill scratch data
+.classroom-db-test-*/
+.taste-skill/
+.claude/worktrees/
+.superpowers/

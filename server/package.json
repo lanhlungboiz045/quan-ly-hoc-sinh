@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "node --watch server.js",
     "start": "node server.js",
+    "seed:admin": "node seed-admin.js",
     "test": "node --test"
   },
   "dependencies": {

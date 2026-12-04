@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { listStudents } from "../src/api.js";
+import { listStudents, login } from "../src/api.js";
 
 test("listStudents sends encoded query and returns JSON", async () => {
   const originalFetch = global.fetch;
@@ -22,5 +22,17 @@ test("listStudents exposes API errors", async () => {
   global.fetch = async () => new Response(JSON.stringify({ error: "Lỗi máy chủ" }), { status: 500 });
 
   await assert.rejects(() => listStudents(), { message: "Lỗi máy chủ" });
+  global.fetch = originalFetch;
+});
+
+test("authentication requests send same-origin cookies", async () => {
+  const originalFetch = global.fetch;
+  let requestOptions;
+  global.fetch = async (_url, options) => {
+    requestOptions = options;
+    return new Response(JSON.stringify({ user: { id: 1 } }), { status: 200 });
+  };
+  await login({ username: "admin", password: "secret" });
+  assert.equal(requestOptions.credentials, "same-origin");
   global.fetch = originalFetch;
 });
