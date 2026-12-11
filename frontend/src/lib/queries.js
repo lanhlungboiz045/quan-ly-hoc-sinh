@@ -14,6 +14,7 @@ export function createQueryClient() {
 
 export const keys = {
   overview: (month) => ["overview", month],
+  trends: (month) => ["reports", "trends", month],
   payments: (month, classId) => ["payments", month, String(classId || "")],
   schedules: ["resource", "schedules"],
   resource: (name, filter = "") => ["resource", name, ...(filter ? [filter] : [])],
@@ -27,6 +28,7 @@ export const keys = {
 export function affectedKeys(resource) {
   const own = [keys.resource(resource), keys.option(resource)];
   const overview = ["overview"];
+  const trends = ["reports", "trends"];
   const enrollmentDependencies = [
     keys.resource("enrollments"),
     keys.option("enrollments"),
@@ -58,13 +60,13 @@ export function affectedKeys(resource) {
     case "users":
       return [...own, keys.resource("classes"), keys.option("classes")];
     case "schedules":
-      return [...own, ["attendance-session"], overview];
+      return [...own, ["attendance-session"], overview, trends];
     case "attendance":
-      return [...own, ["attendance-session"], overview];
+      return [...own, ["attendance-session"], overview, trends];
     case "grades":
       return [...own, overview];
     case "payments":
-      return [...own, ["payments"], overview];
+      return [...own, ["payments"], overview, trends];
     default:
       return own;
   }

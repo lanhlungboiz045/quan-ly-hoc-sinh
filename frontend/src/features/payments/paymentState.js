@@ -19,7 +19,8 @@ export function summarize(rows = []) {
 }
 
 export function parseAmount(value) {
-  return Math.max(0, Math.round(Number(String(value).replace(/[^\d]/g, "")) || 0));
+  const amount = Number(String(value).replace(/[^\d]/g, "")) || 0;
+  return Number.isSafeInteger(amount) ? Math.max(0, amount) : 0;
 }
 
 // Thu thêm một khoản: không vượt quá số còn nợ, trạng thái suy ra từ số đã thu.

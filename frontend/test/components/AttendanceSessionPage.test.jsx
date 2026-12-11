@@ -1,0 +1,65 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import AttendanceSessionPage from "../../src/features/attendance/AttendanceSessionPage.jsx";
+import { SessionContext } from "../../src/lib/session.js";
+
+const api = vi.hoisted(() => ({
+  getAttendanceSession: vi.fn(),
+  listResource: vi.fn(),
+  saveAttendanceSession: vi.fn(),
+}));
+
+vi.mock("../../src/api.js", () => api);
+
+function renderPage(notify) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <SessionContext.Provider value={{ user: { id: 2, role: "TEACHER" }, notify }}>
+        <MemoryRouter initialEntries={["/attendance?session=1"]}>
+          <AttendanceSessionPage />
+        </MemoryRouter>
+      </SessionContext.Provider>
+    </QueryClientProvider>,
+  );
+}
+
+describe("AttendanceSessionPage", () => {
+  beforeEach(() => {
+    api.listResource.mockResolvedValue([
+      { id: 1, class_id: 3, class_name: "Toán 8", starts_at: "2026-12-10T19:00:00", ends_at: "2026-12-10T20:00:00" },
+    ]);
+    api.getAttendanceSession.mockResolvedValue({
+      schedule: { id: 1, class_id: 3, class_name: "Toán 8", starts_at: "2026-12-10T19:00:00" },
+      roster: [{ enrollment_id: 11, student_id: 9, full_name: "Nguyễn An", contact_phone: "" }],
+    });
+  });
+
+  it("keeps the attendance draft after a rejected save and clears it after retry", async () => {
+    const user = userEvent.setup();
+    const notify = vi.fn();
+    api.saveAttendanceSession.mockRejectedValueOnce(new Error("Mất kết nối"));
+    api.saveAttendanceSession.mockResolvedValueOnce({
+      records: [{ enrollment_id: 11, status: "PRESENT", note: "" }],
+    });
+    renderPage(notify);
+
+    await screen.findByText("Nguyễn An");
+    await user.click(screen.getByRole("button", { name: "Tất cả có mặt" }));
+    expect(screen.getByRole("button", { name: "Có mặt" })).toHaveAttribute("aria-pressed", "true");
+
+    await user.click(screen.getByRole("button", { name: "Lưu buổi học" }));
+    await waitFor(() => expect(notify).toHaveBeenCalledWith("Mất kết nối", "error"));
+    expect(screen.getByRole("button", { name: "Lưu buổi học" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Có mặt" })).toHaveAttribute("aria-pressed", "true");
+
+    await user.click(screen.getByRole("button", { name: "Lưu buổi học" }));
+    await waitFor(() => expect(notify).toHaveBeenCalledWith("Đã lưu điểm danh buổi học."));
+    expect(screen.getByRole("button", { name: "Đã lưu" })).toBeDisabled();
+  });
+});

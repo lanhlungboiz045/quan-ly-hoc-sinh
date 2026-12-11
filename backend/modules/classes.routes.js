@@ -1,0 +1,26 @@
+import express from "express";
+import { requireAdmin } from "../auth.js";
+import { intId, requiredString, validateMoney, wrap } from "../http.js";
+
+export function createClassesRouter(db, store) {
+  const router = express.Router();
+  router.get("/", requireAdmin, (req, res) => res.json(store.listClasses({ includeInactive: true })));
+  router.post("/", requireAdmin, wrap((req, res) => {
+    const name = requiredString(req.body?.name, "Tên lớp");
+    const monthlyFeeVnd = req.body?.monthly_fee_vnd ?? 0;
+    validateMoney(monthlyFeeVnd);
+    res.status(201).json(store.createClass({ name, description: req.body.description, monthlyFeeVnd }));
+  }));
+  router.patch("/:id", requireAdmin, wrap((req, res) => {
+    const monthlyFeeVnd = req.body?.monthly_fee_vnd ?? 0;
+    validateMoney(monthlyFeeVnd);
+    const row = store.updateClass(intId(req.params.id), { name: requiredString(req.body?.name, "Tên lớp"), description: req.body.description, monthlyFeeVnd, isActive: req.body.is_active !== false });
+    if (!row) return res.status(404).json({ error: "Không tìm thấy lớp học." });
+    res.json(row);
+  }));
+  router.put("/:id/teachers", requireAdmin, wrap((req, res) => {
+    if (!Array.isArray(req.body?.teacher_ids) || !Number.isInteger(intId(req.params.id))) throw new Error("Danh sách giáo viên không hợp lệ.");
+    res.json({ teacher_ids: store.assignTeachers(intId(req.params.id), req.body.teacher_ids) });
+  }));
+  return router;
+}

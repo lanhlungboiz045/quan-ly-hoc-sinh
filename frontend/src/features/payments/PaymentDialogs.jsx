@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import Dialog from "../../components/Dialog.jsx";
+import MoneyInput from "../../components/MoneyInput.jsx";
 import { formatDate, formatMoney, today } from "../../lib/clock.js";
-import { parseAmount, remainingOf } from "./paymentState.js";
+import { printDocument } from "../../lib/print.js";
+import { remainingOf } from "./paymentState.js";
 
 export function GenerateDialog({ classes, defaultClassId, defaultMonth, busy, onClose, onSubmit }) {
   const [classId, setClassId] = useState(defaultClassId || String(classes[0]?.id || ""));
@@ -50,19 +52,19 @@ export function GenerateDialog({ classes, defaultClassId, defaultMonth, busy, on
 
 export function CollectDialog({ payment, busy, onClose, onSubmit }) {
   const remaining = remainingOf(payment);
-  const [amount, setAmount] = useState(String(remaining));
+  const [amount, setAmount] = useState(remaining);
   const [paidAt, setPaidAt] = useState(today);
   const [note, setNote] = useState(payment.note || "");
-  const parsed = parseAmount(amount);
+  const parsed = amount;
   const after = Math.min(Number(payment.due_amount_vnd), Number(payment.paid_amount_vnd) + parsed);
-  const valid = parsed > 0 && parsed <= remaining;
+  const valid = Number.isSafeInteger(parsed) && parsed > 0 && parsed <= remaining;
 
   return (
     <Dialog
       title={`Thu tiền · ${payment.full_name}`}
       eyebrow="Sổ lớp · Học phí"
       description={`${payment.class_name} · tháng ${payment.billing_month} · còn nợ ${formatMoney(remaining)}`}
-      initialFocusSelector='input[type="number"]'
+      initialFocusSelector="#collect-amount"
       busy={busy}
       onClose={onClose}
       className="assignment-dialog"
@@ -71,7 +73,15 @@ export function CollectDialog({ payment, busy, onClose, onSubmit }) {
         <div className="form-grid">
           <label>
             Số tiền thu lần này (VND)
-            <input type="number" min="0" max={remaining} step="1000" required value={amount} onChange={(event) => setAmount(event.target.value)} />
+            <MoneyInput
+              id="collect-amount"
+              value={amount}
+              min={1}
+              max={remaining}
+              required
+              ariaDescribedby="collect-amount-hint"
+              onChange={setAmount}
+            />
           </label>
           <label>
             Ngày thu
@@ -82,9 +92,18 @@ export function CollectDialog({ payment, busy, onClose, onSubmit }) {
             <input value={note} onChange={(event) => setNote(event.target.value)} placeholder="Ví dụ: phụ huynh đóng lần 1" />
           </label>
         </div>
-        <p className="muted form-hint">
+        <p className={`muted form-hint${valid ? "" : " field-error"}`} id="collect-amount-hint" aria-live="polite">
+          {!valid
+            ? parsed > remaining
+              ? `Số tiền không được vượt quá ${formatMoney(remaining)}.`
+              : "Nhập số tiền lớn hơn 0 và không vượt quá số còn nợ."
+            : null}
+          {valid && (
+            <>
           Sau khi thu: {formatMoney(after)} / {formatMoney(payment.due_amount_vnd)} ·{" "}
           {after >= Number(payment.due_amount_vnd) ? "đã đủ" : `còn ${formatMoney(Number(payment.due_amount_vnd) - after)}`}
+            </>
+          )}
         </p>
         <div className="modal-actions">
           <button type="button" className="plain-button" disabled={busy} onClick={onClose}>Hủy</button>
@@ -123,7 +142,7 @@ export function ReceiptDialog({ payment, onClose }) {
       </div>
       <div className="receipt-actions">
         <button type="button" className="plain-button" onClick={onClose}>Đóng</button>
-        <button type="button" onClick={() => window.print()}>In phiếu</button>
+        <button type="button" onClick={() => printDocument("receipt")}>In phiếu</button>
       </div>
     </div>,
     document.body,

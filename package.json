@@ -1,6 +1,7 @@
 {
   "name": "quan-ly-hoc-sinh",
   "private": true,
+  "type": "module",
   "workspaces": [
     "backend",
     "frontend"
@@ -10,6 +11,7 @@
     "dev:frontend": "npm run dev --workspace frontend",
     "start": "npm run start --workspace backend",
     "test": "npm run test --workspaces --if-present",
+    "test:e2e": "npm run build --workspace frontend && playwright test",
     "build": "npm run build --workspace frontend",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
@@ -17,6 +19,7 @@
     "verify": "npm run lint && npm test && npm run build"
   },
   "devDependencies": {
+    "@playwright/test": "^1.56.1",
     "@eslint/js": "^10.0.1",
     "eslint": "^10.16.0",
     "eslint-plugin-react-hooks": "^7.1.1",

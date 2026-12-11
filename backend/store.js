@@ -8,6 +8,17 @@ function activeStatus(due, paid) {
   return paid === 0 ? "UNPAID" : paid >= due ? "PAID" : "PARTIAL";
 }
 
+export function monthRange(endMonth, count = 6) {
+  const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(endMonth);
+  if (!match || !Number.isInteger(count) || count < 1) throw new Error("Khoảng tháng báo cáo không hợp lệ.");
+  const endYear = Number(match[1]);
+  const endIndex = Number(match[2]) - 1;
+  return Array.from({ length: count }, (_, index) => {
+    const date = new Date(Date.UTC(endYear, endIndex - (count - index - 1), 1));
+    return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
+  });
+}
+
 export function createStore(db) {
   const tx = (work) => db.transaction(work);
   const getUser = (id) => db.prepare(`SELECT ${userColumns} FROM users WHERE id = ?`).get(id);
@@ -281,6 +292,34 @@ export function createStore(db) {
         averageScore: grades.max_score ? grades.score / grades.max_score : 0,
         collectedVnd: payments.collected,
         outstandingVnd: payments.outstanding,
+      };
+    },
+    reportTrends(month) {
+      const months = monthRange(month);
+      const revenueRows = db.prepare(`SELECT billing_month AS month,
+        COALESCE(SUM(due_amount_vnd), 0) AS due_vnd,
+        COALESCE(SUM(paid_amount_vnd), 0) AS paid_vnd
+        FROM payments WHERE billing_month BETWEEN ? AND ? GROUP BY billing_month`).all(months[0], months.at(-1));
+      const revenueByMonth = new Map(revenueRows.map((row) => [row.month, row]));
+      const attendanceByClass = db.prepare(`SELECT c.id AS class_id, c.name AS class_name,
+        SUM(CASE WHEN a.status IN ('PRESENT', 'LATE') THEN 1 ELSE 0 END) AS present,
+        SUM(CASE WHEN a.status != 'EXCUSED' THEN 1 ELSE 0 END) AS eligible
+        FROM attendance_records a
+        JOIN schedules sch ON sch.id = a.schedule_id
+        JOIN classes c ON c.id = sch.class_id
+        WHERE substr(sch.starts_at, 1, 7) = ?
+        GROUP BY c.id, c.name
+        ORDER BY c.name, c.id`).all(month);
+      return {
+        revenue: months.map((monthLabel) => {
+          const row = revenueByMonth.get(monthLabel);
+          return { month: monthLabel, due_vnd: row?.due_vnd || 0, paid_vnd: row?.paid_vnd || 0 };
+        }),
+        attendanceByClass: attendanceByClass.map(({ class_id, class_name, present, eligible }) => ({
+          class_id,
+          class_name,
+          rate: eligible ? present / eligible : 0,
+        })),
       };
     },
   };

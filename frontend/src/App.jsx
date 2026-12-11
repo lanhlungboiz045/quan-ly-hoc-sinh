@@ -4,7 +4,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { createQueryClient } from "./lib/queries.js";
 import { currentUser, login, logout, setUnauthorizedHandler } from "./api.js";
 import AppShell from "./components/AppShell.jsx";
-import LoginPage from "./features/auth/LoginPage.jsx";
+import LoginScreen from "./screens/auth/LoginScreen.jsx";
 import { toPath, viewFromLocation } from "./lib/hashRoute.js";
 import { allowedView, homePath, navFor } from "./lib/nav.js";
 import { SessionContext } from "./lib/session.js";
@@ -12,14 +12,14 @@ import { ToastContext } from "./lib/toastContext.js";
 import useToastQueue from "./lib/useToasts.js";
 
 // Mỗi màn là một chunk riêng: mở app chỉ tải đúng phần cần dùng.
-const OverviewRoute = lazy(() => import("./routes/OverviewRoute.jsx"));
-const AttendanceSessionPage = lazy(() => import("./features/attendance/AttendanceSessionPage.jsx"));
-const PaymentsPage = lazy(() => import("./features/payments/PaymentsPage.jsx"));
-const StudentsPage = lazy(() => import("./features/students/StudentsPage.jsx"));
-const ClassesPage = lazy(() => import("./features/classes/ClassesPage.jsx"));
-const SchedulesPage = lazy(() => import("./features/schedules/SchedulesPage.jsx"));
-const GradesPage = lazy(() => import("./features/academic/GradesPage.jsx"));
-const TeachersPage = lazy(() => import("./features/teachers/TeachersPage.jsx"));
+const OverviewScreen = lazy(() => import("./screens/overview/OverviewScreen.jsx"));
+const AttendanceScreen = lazy(() => import("./screens/attendance/AttendanceScreen.jsx"));
+const PaymentsScreen = lazy(() => import("./screens/payments/PaymentsScreen.jsx"));
+const StudentsScreen = lazy(() => import("./screens/students/StudentsScreen.jsx"));
+const ClassesScreen = lazy(() => import("./screens/classes/ClassesScreen.jsx"));
+const SchedulesScreen = lazy(() => import("./screens/schedules/SchedulesScreen.jsx"));
+const GradesScreen = lazy(() => import("./screens/grades/GradesScreen.jsx"));
+const TeachersScreen = lazy(() => import("./screens/teachers/TeachersScreen.jsx"));
 
 function RouteFallback() {
   return (
@@ -100,7 +100,7 @@ export default function App() {
   }
 
   if (boot) return <main className="boot-screen">Đang mở sổ lớp…</main>;
-  if (!user) return <LoginPage onLogin={signIn} error={error} />;
+  if (!user) return <LoginScreen onLogin={signIn} error={error} />;
 
   const session = { user, notify, onLogout: signOut };
 
@@ -131,14 +131,14 @@ export const router = createHashRouter([
     element: <App />,
     children: [
       { index: true, element: <Navigate to="/overview" replace /> },
-      { path: "overview", element: <Route element={<OverviewRoute />} /> },
-      { path: "students", element: <Route element={<StudentsPage />} /> },
-      { path: "classes", element: <Route element={<ClassesPage />} /> },
-      { path: "schedules", element: <Route element={<SchedulesPage />} /> },
-      { path: "attendance", element: <Route element={<AttendanceSessionPage />} /> },
-      { path: "grades", element: <Route element={<GradesPage />} /> },
-      { path: "payments", element: <Route element={<PaymentsPage />} /> },
-      { path: "users", element: <Route element={<TeachersPage />} /> },
+      { path: "overview", element: <Route element={<OverviewScreen />} /> },
+      { path: "students", element: <Route element={<StudentsScreen />} /> },
+      { path: "classes", element: <Route element={<ClassesScreen />} /> },
+      { path: "schedules", element: <Route element={<SchedulesScreen />} /> },
+      { path: "attendance", element: <Route element={<AttendanceScreen />} /> },
+      { path: "grades", element: <Route element={<GradesScreen />} /> },
+      { path: "payments", element: <Route element={<PaymentsScreen />} /> },
+      { path: "users", element: <Route element={<TeachersScreen />} /> },
       { path: "*", element: <Navigate to="/overview" replace /> },
     ],
   },

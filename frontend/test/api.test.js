@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { listStudents, login } from "../src/api.js";
+import { listStudents, login, reportTrends } from "../src/api.js";
 import { request, setUnauthorizedHandler } from "../src/api/http.js";
 
 test("request returns undefined for 204 responses", async () => {
@@ -45,6 +45,18 @@ test("listStudents exposes API errors", async () => {
   global.fetch = async () => new Response(JSON.stringify({ error: "Lỗi máy chủ" }), { status: 500 });
 
   await assert.rejects(() => listStudents(), { message: "Lỗi máy chủ" });
+  global.fetch = originalFetch;
+});
+
+test("report trends encodes the selected month", async () => {
+  const originalFetch = global.fetch;
+  let requestedUrl;
+  global.fetch = async (url) => {
+    requestedUrl = url;
+    return new Response(JSON.stringify({ revenue: [], attendanceByClass: [] }), { status: 200 });
+  };
+  await reportTrends("2026-12");
+  assert.equal(requestedUrl, "/api/reports/trends?month=2026-12");
   global.fetch = originalFetch;
 });
 

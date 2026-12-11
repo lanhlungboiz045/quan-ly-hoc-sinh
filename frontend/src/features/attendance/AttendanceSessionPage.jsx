@@ -7,6 +7,7 @@ import { downloadCsv } from "../../lib/csv.js";
 import { statusNames } from "../../lib/format.js";
 import { keys, invalidateRelated } from "../../lib/queries.js";
 import { useSession } from "../../lib/session.js";
+import { TableSkeleton } from "../../components/LoadingSkeleton.jsx";
 import {
   ATTENDANCE_STATUSES,
   buildRecords,
@@ -152,9 +153,15 @@ export default function AttendanceSessionPage() {
 
   if (schedulesQuery.isPending)
     return (
-      <p className="muted" role="status">
-        Đang tải lịch học…
-      </p>
+      <section>
+        <div className="page-heading">
+          <div>
+            <h1>Chuyên cần</h1>
+            <p className="muted">Điểm danh theo buổi học</p>
+          </div>
+        </div>
+        <TableSkeleton columns={3} rows={6} />
+      </section>
     );
 
   if (schedulesQuery.isError && !schedules.length)
@@ -264,9 +271,7 @@ export default function AttendanceSessionPage() {
         </div>
       )}
       {sessionQuery.isPending ? (
-        <p className="muted" role="status">
-          Đang tải sổ điểm danh…
-        </p>
+        <TableSkeleton columns={3} rows={6} />
       ) : !session ? null : !roster.length ? (
         <div className="empty-state">
           <strong>Lớp chưa có học sinh.</strong>

@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { reportOverview } from "../api.js";
+import { reportOverview, reportTrends } from "../api.js";
 import OverviewPage from "../features/overview/OverviewPage.jsx";
 import { month as currentMonth, monthPattern } from "../lib/clock.js";
 import { keys } from "../lib/queries.js";
@@ -19,6 +19,10 @@ export default function OverviewRoute() {
   const overviewQuery = useQuery({
     queryKey: keys.overview(period),
     queryFn: () => reportOverview(period),
+  });
+  const trendsQuery = useQuery({
+    queryKey: keys.trends(period),
+    queryFn: () => reportTrends(period),
   });
 
   useEffect(() => {
@@ -38,8 +42,13 @@ export default function OverviewRoute() {
       <OverviewPage
         data={overviewQuery.data || null}
         loading={overviewQuery.isPending}
+        hasError={overviewQuery.isError}
         period={period}
         onMonth={(value) => setSearchParams(value && value !== currentMonth ? { month: value } : {}, { replace: true })}
+        trends={trendsQuery.data}
+        trendsLoading={trendsQuery.isPending}
+        trendsError={trendsQuery.error}
+        onRetryTrends={() => trendsQuery.refetch()}
       />
     </>
   );

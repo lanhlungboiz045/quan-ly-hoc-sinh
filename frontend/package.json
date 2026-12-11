@@ -5,7 +5,9 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "test": "node --test"
+    "test": "npm run test:unit && npm run test:components",
+    "test:unit": "node --test",
+    "test:components": "vitest run"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.5",
@@ -14,5 +16,12 @@
     "react-dom": "^19.2.3",
     "react-router-dom": "^7.18.7",
     "vite": "^5.4.11"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "^6.9.1",
+    "@testing-library/react": "^16.3.0",
+    "@testing-library/user-event": "^14.6.1",
+    "jsdom": "^26.1.0",
+    "vitest": "^3.2.4"
   }
 }

@@ -8,6 +8,7 @@ import { today } from "../../lib/clock.js";
 import { show } from "../../lib/format.js";
 import { titles } from "../../lib/nav.js";
 import { useSession } from "../../lib/session.js";
+import { TableSkeleton } from "../../components/LoadingSkeleton.jsx";
 import {
   ClassStudentsDialog,
   EnrollmentDialog,
@@ -113,6 +114,17 @@ export default function ResourcePage({ resource }) {
   const [actionBusy, setActionBusy] = useState(false);
   const busy = controller.busy || actionBusy;
   const exportable = ["students", "attendance", "grades", "payments"].includes(resource);
+  const canCreate = !controller.teacher || resource === "schedules";
+  const createLabel =
+    resource === "users"
+      ? "giáo viên"
+      : resource === "students"
+        ? "học sinh"
+        : resource === "classes"
+          ? "lớp"
+          : resource === "schedules"
+            ? "buổi học"
+            : "mục";
 
   async function enroll(row) {
     try {
@@ -237,20 +249,7 @@ export default function ResourcePage({ resource }) {
               Xuất CSV
             </button>
           )}
-          {(!controller.teacher || resource === "schedules") && (
-            <button onClick={() => controller.openForm(null)}>
-              Thêm{" "}
-              {resource === "users"
-                ? "giáo viên"
-                : resource === "students"
-                  ? "học sinh"
-                  : resource === "classes"
-                    ? "lớp"
-                    : resource === "schedules"
-                      ? "buổi học"
-                      : "mục"}
-            </button>
-          )}
+          {canCreate && <button onClick={() => controller.openForm(null)}>Thêm {createLabel}</button>}
         </div>
       </div>
       {resource === "students" && (
@@ -272,13 +271,16 @@ export default function ResourcePage({ resource }) {
         </div>
       )}
       {controller.loading ? (
-        <p className="muted" role="status">
-          Đang tải danh sách…
-        </p>
+        <TableSkeleton columns={controller.schema.cols.length + 1} />
       ) : !controller.rows.length ? (
         <div className="empty-state">
           <strong>Chưa có {titles[resource].toLocaleLowerCase("vi")} nào.</strong>
           <p>Dữ liệu sẽ xuất hiện ở đây sau khi được ghi vào sổ lớp.</p>
+          {canCreate && (
+            <button type="button" onClick={() => controller.openForm(null)}>
+              Thêm {createLabel}
+            </button>
+          )}
         </div>
       ) : (
         <ResourceTable

@@ -69,9 +69,18 @@ npm run lint     # ESLint cho backend ESM và frontend JSX
 npm test
 npm run build
 npm run verify   # chạy cả ba bước trên
+npm run test:e2e # production build + luồng trình duyệt Playwright
 ```
 
 `npm run format` chạy Prettier cho mã nguồn (không đụng tài liệu).
+
+E2E dùng một file SQLite tạm riêng cho từng kiểm thử và cần Google Chrome Stable cài trên máy (`channel: "chrome"`). Bộ kiểm thử xác minh đăng nhập, xếp lớp, điểm danh, thu học phí, phân quyền giáo viên, giao diện 375/390/768px, chế độ sáng/tối và ba kiểu in.
+
+Lighthouse Accessibility mục tiêu ≥95 chưa được đo trong môi trường hiện tại: Chrome DevTools MCP yêu cầu Node.js 22.12 trở lên, còn runtime đang dùng 22.11.0. Không xem các kiểm thử Playwright thay thế cho điểm Lighthouse.
+
+## Hiệu năng frontend
+
+Đo bằng Chrome cold-load production ở trang Tổng quan ngày 2026-12-11. Năm asset được tải có tổng `transferSize` 406.803 byte trước nén; sau khi bật gzip trong Express là 129.833 byte (giảm 68,1%). Các route khác vẫn được lazy-load; không thêm `manualChunks` hay thư viện biểu đồ.
 
 ## Phân quyền
 

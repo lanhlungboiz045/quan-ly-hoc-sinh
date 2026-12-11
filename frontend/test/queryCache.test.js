@@ -32,6 +32,8 @@ test("query key phân biệt tháng, lớp, tìm kiếm và chuẩn hoá id", ()
   assert.notDeepEqual(keys.students("", 1), keys.students("", 2));
   assert.notDeepEqual(keys.students("", 1), keys.students(""));
   assert.deepEqual(keys.students("", 1), keys.students("", "1"));
+  assert.deepEqual(keys.trends("2026-12"), ["reports", "trends", "2026-12"]);
+  assert.notDeepEqual(keys.trends("2026-12"), keys.overview("2026-12"));
 });
 
 test("thu tiền chỉ invalidation học phí + tổng quan, không tải lại lớp/giáo viên", async () => {
@@ -40,10 +42,12 @@ test("thu tiền chỉ invalidation học phí + tổng quan, không tải lại
   const classes = keys.option("classes");
   const users = keys.option("users");
   const overview = keys.overview("2026-12");
-  for (const key of [payment, classes, users, overview]) client.setQueryData(key, []);
+  const trends = keys.trends("2026-12");
+  for (const key of [payment, classes, users, overview, trends]) client.setQueryData(key, []);
   await invalidateRelated(client, "payments");
   assert.equal(client.getQueryState(payment).isInvalidated, true);
   assert.equal(client.getQueryState(overview).isInvalidated, true);
+  assert.equal(client.getQueryState(trends).isInvalidated, true);
   assert.equal(client.getQueryState(classes).isInvalidated, false);
   assert.equal(client.getQueryState(users).isInvalidated, false);
   client.clear();

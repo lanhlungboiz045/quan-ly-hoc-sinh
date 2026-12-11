@@ -207,3 +207,29 @@ test("teacher list excludes administrator accounts", async () => {
   const users = await request("/api/users");
   assert.ok((await users.json()).every((user) => user.role === "TEACHER"));
 });
+
+test("trend report validates month and is available only to admins", async () => {
+  const invalidMonth = await request("/api/reports/trends?month=2026-13");
+  assert.equal(invalidMonth.status, 400);
+  const adminReport = await request("/api/reports/trends?month=2026-01");
+  assert.equal(adminReport.status, 200);
+  assert.equal((await adminReport.json()).revenue.length, 6);
+
+  const credentials = await hashPassword("password-test-trends-1");
+  const teacher = createStore(db).createUser({
+    username: "trendsteacher",
+    displayName: "Giáo viên báo cáo",
+    passwordHash: credentials.hash,
+    passwordSalt: credentials.salt,
+    role: "TEACHER",
+  });
+  assert.ok(teacher.id);
+  const login = await fetch(`${baseUrl}/api/auth/login`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ username: "trendsteacher", password: "password-test-trends-1" }),
+  });
+  const teacherCookie = login.headers.get("set-cookie").split(";")[0];
+  const teacherReport = await fetch(`${baseUrl}/api/reports/trends?month=2026-01`, { headers: { cookie: teacherCookie } });
+  assert.equal(teacherReport.status, 403);
+});

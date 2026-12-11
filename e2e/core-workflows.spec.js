@@ -1,0 +1,246 @@
+import { expect, test } from "@playwright/test";
+import {
+  api,
+  createClassFixture,
+  createE2eEnvironment,
+  createScheduleFixture,
+  createStudentFixture,
+  enrollFixture,
+  login,
+} from "./helpers.js";
+
+let environment;
+let baseURL;
+
+test.beforeEach(async () => {
+  environment = await createE2eEnvironment();
+  baseURL = environment.baseURL;
+});
+
+test.afterEach(async () => {
+  await environment?.cleanup();
+});
+
+test("admin login persists across reload", async ({ page }) => {
+  await login(page, baseURL);
+  await expect(page.getByRole("button", { name: "Học sinh" })).toBeVisible();
+  await expect(page.getByRole("banner").getByText("Quản trị viên E2E")).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Tổng quan" })).toBeVisible();
+});
+
+test("student and class creation supports enrollment and roster review", async ({ page }) => {
+  await login(page, baseURL);
+  const studentName = "Học sinh E2E Linh";
+  const className = "Lớp E2E Toán";
+
+  await page.getByRole("button", { name: "Học sinh" }).click();
+  await page.locator(".page-heading .page-actions").getByRole("button", { name: "Thêm học sinh" }).click();
+  await page.getByLabel("Họ và tên").fill(studentName);
+  await page.getByRole("button", { name: "Lưu thay đổi" }).click();
+  await expect(page.getByText(studentName)).toBeVisible();
+
+  await page.getByRole("button", { name: "Lớp học" }).click();
+  await page.locator(".page-heading .page-actions").getByRole("button", { name: "Thêm lớp" }).click();
+  await page.getByLabel("Tên lớp").fill(className);
+  await page.getByLabel("Học phí tháng (VND)").fill("750000");
+  await page.getByRole("button", { name: "Lưu thay đổi" }).click();
+
+  const classRow = page.getByRole("row", { name: new RegExp(className) });
+  await expect(classRow).toBeVisible();
+  await classRow.getByRole("button", { name: "Xếp học sinh" }).click();
+  const enrollmentDialog = page.getByRole("dialog", { name: `Xếp vào ${className}` });
+  await enrollmentDialog.getByLabel("Học sinh").selectOption({ label: studentName });
+  await enrollmentDialog.getByRole("button", { name: "Xếp học sinh" }).click();
+
+  await classRow.getByRole("button", { name: new RegExp(`Xem học sinh lớp ${className}`) }).click();
+  await expect(page.getByRole("dialog", { name: `Học sinh lớp ${className}` })).toContainText(studentName);
+});
+
+test("attendance edits save and persist after reload", async ({ page }) => {
+  await login(page, baseURL);
+  const student = await createStudentFixture(page, "Học sinh điểm danh E2E");
+  const classroom = await createClassFixture(page, "Lớp điểm danh E2E");
+  await enrollFixture(page, classroom.id, student.id);
+  const schedule = await createScheduleFixture(page, classroom.id);
+
+  await page.goto(`${baseURL}/#/attendance?session=${schedule.id}`);
+  const presentButton = page.getByRole("group", { name: `Chuyên cần của ${student.full_name}` }).getByRole("button", { name: "Có mặt" });
+  await expect(presentButton).toBeVisible();
+  await page.getByRole("button", { name: "Tất cả có mặt" }).click();
+  await page.getByRole("button", { name: "Lưu buổi học" }).click();
+  await expect(page.getByRole("button", { name: "Đã lưu" })).toBeVisible();
+  await expect(presentButton).toHaveAttribute("aria-pressed", "true");
+
+  await page.reload();
+  await expect(page.getByRole("group", { name: `Chuyên cần của ${student.full_name}` }).getByRole("button", { name: "Có mặt" })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("payments generate invoices, collect partial amounts and print-ready receipt data", async ({ page }) => {
+  await login(page, baseURL);
+  const student = await createStudentFixture(page, "Học sinh học phí E2E");
+  const classroom = await createClassFixture(page, "Lớp học phí E2E", 500_000);
+  await enrollFixture(page, classroom.id, student.id);
+  const month = new Date().toISOString().slice(0, 7);
+
+  await page.goto(`${baseURL}/#/payments?month=${month}`);
+  await page.getByRole("button", { name: "Tạo hoá đơn tháng" }).click();
+  await page.getByRole("dialog", { name: "Tạo hoá đơn tháng" }).getByRole("button", { name: "Tạo hoá đơn" }).click();
+
+  const row = page.getByRole("row", { name: new RegExp(student.full_name) });
+  await expect(row).toBeVisible();
+  await row.getByRole("button", { name: "Thu tiền" }).click();
+  const collectDialog = page.getByRole("dialog", { name: `Thu tiền · ${student.full_name}` });
+  await collectDialog.getByLabel("Số tiền thu lần này (VND)").fill("200000");
+  await collectDialog.getByRole("button", { name: /Thu 200\.000/ }).click();
+
+  await expect(row).toContainText("200.000");
+  await expect(row).toContainText("300.000");
+  await row.getByRole("button", { name: "Biên lai" }).click();
+  const receipt = page.getByRole("dialog", { name: "Phiếu thu học phí" });
+  await expect(receipt).toContainText(student.full_name);
+  await expect(receipt).toContainText("200.000 ₫");
+  await expect(receipt).toContainText("300.000 ₫");
+});
+
+test("teacher is restricted to assigned-class screens", async ({ page }) => {
+  await login(page, baseURL);
+  const teacherCredentials = {
+    username: "e2e-teacher",
+    password: "teacher-local-password-2026",
+  };
+  const teacher = await api(page, "POST", "/api/users", {
+    username: teacherCredentials.username,
+    display_name: "Giáo viên E2E",
+    password: teacherCredentials.password,
+  });
+  const classroom = await createClassFixture(page, "Lớp giáo viên E2E");
+  const student = await createStudentFixture(page, "Học sinh giáo viên E2E");
+  await enrollFixture(page, classroom.id, student.id);
+  await api(page, "PUT", `/api/classes/${classroom.id}/teachers`, { teacher_ids: [teacher.id] });
+
+  await page.context().clearCookies();
+  await login(page, baseURL, teacherCredentials, "Học sinh");
+  await expect(page.getByRole("button", { name: "Học sinh" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Học phí" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Điểm" })).toHaveCount(0);
+
+  await page.goto(`${baseURL}/#/payments`);
+  await expect(page).toHaveURL(/#\/students$/);
+  await expect(page.getByRole("heading", { name: "Học sinh" })).toBeVisible();
+});
+
+test("keyboard closes collection dialog and restores focus", async ({ page }) => {
+  await login(page, baseURL);
+  const student = await createStudentFixture(page, "Học sinh bàn phím E2E");
+  const classroom = await createClassFixture(page, "Lớp bàn phím E2E", 100_000);
+  await enrollFixture(page, classroom.id, student.id);
+  const month = new Date().toISOString().slice(0, 7);
+
+  await page.goto(`${baseURL}/#/payments?month=${month}`);
+  await page.getByRole("button", { name: "Tạo hoá đơn tháng" }).click();
+  await page.getByRole("dialog", { name: "Tạo hoá đơn tháng" }).getByRole("button", { name: "Tạo hoá đơn" }).click();
+  const row = page.getByRole("row", { name: new RegExp(student.full_name) });
+  const collectButton = row.getByRole("button", { name: "Thu tiền" });
+  await collectButton.focus();
+  await page.keyboard.press("Enter");
+
+  const collectDialog = page.getByRole("dialog", { name: `Thu tiền · ${student.full_name}` });
+  await expect(collectDialog.getByLabel("Số tiền thu lần này (VND)")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(collectDialog).toHaveCount(0);
+  await expect(collectButton).toBeFocused();
+});
+
+test("student, attendance and payment screens do not overflow at mobile and tablet widths", async ({ page }) => {
+  await login(page, baseURL);
+  const student = await createStudentFixture(page, "Học sinh responsive E2E");
+  const classroom = await createClassFixture(page, "Lớp responsive E2E", 250_000);
+  await enrollFixture(page, classroom.id, student.id);
+  const schedule = await createScheduleFixture(page, classroom.id);
+  const month = new Date().toISOString().slice(0, 7);
+  for (const width of [375, 390, 768]) {
+    await page.setViewportSize({ width, height: 812 });
+    for (const route of [
+      "/#/students",
+      `/#/attendance?session=${schedule.id}`,
+      `/#/payments?month=${month}`,
+    ]) {
+      await page.goto(`${baseURL}${route}`);
+      await expect(page.getByRole("heading")).toBeVisible();
+      const hasOverflow = await page.evaluate(() => globalThis.document.documentElement.scrollWidth > globalThis.window.innerWidth);
+      expect(hasOverflow, `horizontal overflow at ${width}px on ${route}`).toBe(false);
+    }
+  }
+});
+
+test("light and dark color schemes use their matching surfaces", async ({ page }) => {
+  await login(page, baseURL);
+
+  await page.emulateMedia({ colorScheme: "dark" });
+  const darkPaper = await page.evaluate(() => globalThis.getComputedStyle(globalThis.document.documentElement).getPropertyValue("--paper").trim());
+  expect(darkPaper).toBe("#101923");
+
+  await page.emulateMedia({ colorScheme: "light" });
+  const lightPaper = await page.evaluate(() => globalThis.getComputedStyle(globalThis.document.documentElement).getPropertyValue("--paper").trim());
+  expect(lightPaper).toBe("#fff9ee");
+});
+
+test("production serves compressed JavaScript assets", async ({ page }) => {
+  await page.goto(baseURL);
+  await page.getByRole("heading", { name: "Đăng nhập" }).waitFor();
+  const asset = await page.evaluate(() => {
+    const entry = globalThis.performance.getEntriesByType("resource").find((item) => item.name.includes("/assets/index-") && item.name.endsWith(".js"));
+    return entry ? { encoded: entry.encodedBodySize, decoded: entry.decodedBodySize } : null;
+  });
+
+  expect(asset).not.toBeNull();
+  expect(asset.encoded).toBeLessThan(asset.decoded);
+});
+
+test("overview, roster and receipt print views isolate their content", async ({ page }) => {
+  await page.addInitScript(() => {
+    globalThis.window.print = () => {};
+  });
+  await login(page, baseURL);
+
+  await page.getByRole("button", { name: "In báo cáo tháng" }).click();
+  await expect(page.locator("body")).toHaveAttribute("data-print-target", "overview");
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator(".sidebar")).toHaveCSS("display", "none");
+  await expect(page.locator(".content-sheet")).toHaveCSS("display", "block");
+  await page.emulateMedia({ media: "screen" });
+  await page.evaluate(() => globalThis.window.dispatchEvent(new globalThis.Event("afterprint")));
+
+  const student = await createStudentFixture(page, "Học sinh in lớp E2E");
+  const classroom = await createClassFixture(page, "Lớp in danh sách E2E", 125_000);
+  await enrollFixture(page, classroom.id, student.id);
+  await page.goto(`${baseURL}/#/classes`);
+  const classRow = page.getByRole("row", { name: new RegExp(classroom.name) });
+  await classRow.getByRole("button", { name: new RegExp(`Xem học sinh lớp ${classroom.name}`) }).click();
+  const rosterDialog = page.getByRole("dialog", { name: `Học sinh lớp ${classroom.name}` });
+  await rosterDialog.getByRole("button", { name: "In danh sách lớp" }).click();
+  await expect(page.locator("body")).toHaveAttribute("data-print-target", "class-roster");
+  await page.emulateMedia({ media: "print" });
+  await expect(rosterDialog).toBeVisible();
+  await expect(rosterDialog.locator(".print-action")).toHaveCSS("display", "none");
+  await page.emulateMedia({ media: "screen" });
+  await page.evaluate(() => globalThis.window.dispatchEvent(new globalThis.Event("afterprint")));
+  await rosterDialog.getByRole("button", { name: "Đóng" }).click();
+
+  const month = new Date().toISOString().slice(0, 7);
+  await page.goto(`${baseURL}/#/payments?month=${month}`);
+  await page.getByRole("button", { name: "Tạo hoá đơn tháng" }).click();
+  await page.getByRole("dialog", { name: "Tạo hoá đơn tháng" }).getByRole("button", { name: "Tạo hoá đơn" }).click();
+  const paymentRow = page.getByRole("row", { name: new RegExp(student.full_name) });
+  await paymentRow.getByRole("button", { name: "Biên lai" }).click();
+  const receiptDialog = page.getByRole("dialog", { name: "Phiếu thu học phí" });
+  await expect(receiptDialog).toBeVisible();
+  await page.getByRole("button", { name: "In phiếu" }).click();
+  await expect(page.locator("body")).toHaveAttribute("data-print-target", "receipt");
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator(".app-frame")).toHaveCSS("display", "none");
+  await expect(page.locator(".receipt-overlay")).toHaveCSS("display", "block");
+  await expect(page.locator(".receipt-actions")).toHaveCSS("display", "none");
+});

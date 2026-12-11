@@ -9,6 +9,7 @@ import { keys, OPTION_STALE_MS, invalidateRelated } from "../../lib/queries.js";
 import { useSession } from "../../lib/session.js";
 import { CollectDialog, GenerateDialog, ReceiptDialog } from "./PaymentDialogs.jsx";
 import { paymentPayload, remainingOf, summarize } from "./paymentState.js";
+import { MetricSkeleton, TableSkeleton } from "../../components/LoadingSkeleton.jsx";
 
 export default function PaymentsPage() {
   const { notify } = useSession();
@@ -159,7 +160,7 @@ export default function PaymentsPage() {
         )}
       </div>
 
-      <div className="money-summary">
+      {loading ? <MetricSkeleton count={3} /> : <div className="money-summary">
         <div className="money-card">
           <span>Đến hạn</span>
           <strong>{formatMoney(totals.due)}</strong>
@@ -172,7 +173,7 @@ export default function PaymentsPage() {
           <span>Còn nợ</span>
           <strong>{formatMoney(totals.remaining)}</strong>
         </div>
-      </div>
+      </div>}
 
       {rowsQuery.error && (
         <div className="notice error" role="alert">
@@ -183,9 +184,7 @@ export default function PaymentsPage() {
         </div>
       )}
       {loading ? (
-        <p className="muted" role="status">
-          Đang tải học phí…
-        </p>
+        <TableSkeleton columns={7} />
       ) : !rows.length ? (
         <div className="empty-state">
           <strong>Chưa có hoá đơn cho tháng {period}.</strong>
@@ -195,8 +194,8 @@ export default function PaymentsPage() {
           </p>
         </div>
       ) : (
-        <div className="table-scroll">
-          <table>
+        <div className="table-scroll payments-table-scroll">
+          <table className="payments-table">
             <caption className="sr-only">Học phí tháng {period}</caption>
             <thead>
               <tr>
@@ -212,17 +211,17 @@ export default function PaymentsPage() {
             <tbody>
               {rows.map((row) => (
                 <tr key={row.id}>
-                  <td>{row.full_name}</td>
-                  <td>{row.class_name}</td>
-                  <td>{formatMoney(row.due_amount_vnd)}</td>
-                  <td>{formatMoney(row.paid_amount_vnd)}</td>
-                  <td className={remainingOf(row) ? "is-owed" : ""}>{formatMoney(remainingOf(row))}</td>
-                  <td>
+                  <td data-label="Học sinh">{row.full_name}</td>
+                  <td data-label="Lớp">{row.class_name}</td>
+                  <td data-label="Đến hạn" className="num">{formatMoney(row.due_amount_vnd)}</td>
+                  <td data-label="Đã thu" className="num">{formatMoney(row.paid_amount_vnd)}</td>
+                  <td data-label="Còn nợ" className={`num${remainingOf(row) ? " is-owed" : ""}`}>{formatMoney(remainingOf(row))}</td>
+                  <td data-label="Tình trạng">
                     <span className={`status-pill is-${String(row.status).toLowerCase()}`}>
                       {statusNames[row.status] || row.status}
                     </span>
                   </td>
-                  <td className="row-actions">
+                  <td className="row-actions" data-label="Thao tác">
                     <button
                       type="button"
                       className="text-action"
@@ -240,16 +239,22 @@ export default function PaymentsPage() {
             </tbody>
             <tfoot>
               <tr>
-                <th scope="row" colSpan={2}>
+                <th scope="row" colSpan={2} data-label="Tổng">
                   Tổng
                 </th>
-                <td>{formatMoney(totals.due)}</td>
-                <td>{formatMoney(totals.paid)}</td>
-                <td className={totals.remaining ? "is-owed" : ""}>{formatMoney(totals.remaining)}</td>
+                <td data-label="Đến hạn" className="num">{formatMoney(totals.due)}</td>
+                <td data-label="Đã thu" className="num">{formatMoney(totals.paid)}</td>
+                <td data-label="Còn nợ" className={`num${totals.remaining ? " is-owed" : ""}`}>{formatMoney(totals.remaining)}</td>
                 <td colSpan={2} />
               </tr>
             </tfoot>
           </table>
+          <div className="payment-total-mobile" aria-label="Tổng học phí">
+            <strong>Tổng</strong>
+            <span>Đến hạn <b>{formatMoney(totals.due)}</b></span>
+            <span>Đã thu <b>{formatMoney(totals.paid)}</b></span>
+            <span>Còn nợ <b>{formatMoney(totals.remaining)}</b></span>
+          </div>
         </div>
       )}
 

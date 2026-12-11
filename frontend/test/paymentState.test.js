@@ -26,6 +26,7 @@ test("parseAmount strips formatting and guards invalid input", () => {
   assert.equal(parseAmount(""), 0);
   assert.equal(parseAmount("abc"), 0);
   assert.equal(parseAmount("-50000"), 50000);
+  assert.equal(parseAmount("9007199254740992"), 0);
 });
 
 test("applyCollection caps at the due amount and derives status", () => {

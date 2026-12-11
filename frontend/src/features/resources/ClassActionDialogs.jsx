@@ -1,7 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { listStudents } from "../../api.js";
 import { keys } from "../../lib/queries.js";
+import { printDocument } from "../../lib/print.js";
 import Dialog from "../../components/Dialog.jsx";
+import { TableSkeleton } from "../../components/LoadingSkeleton.jsx";
 
 export function ClassStudentsDialog({ target, onClose }) {
   const rosterQuery = useQuery({
@@ -22,9 +24,7 @@ export function ClassStudentsDialog({ target, onClose }) {
       className="class-students-dialog"
     >
       {rosterQuery.isPending || rosterQuery.isFetching ? (
-        <p className="muted" role="status">
-          Đang tải học sinh của lớp…
-        </p>
+        <TableSkeleton columns={3} rows={4} />
       ) : rosterQuery.isError ? (
         <div className="notice error" role="alert">
           Không tải được học sinh của lớp.{" "}
@@ -43,8 +43,9 @@ export function ClassStudentsDialog({ target, onClose }) {
           <p>Dùng “Xếp học sinh” ở màn Lớp học để thêm học sinh vào lớp.</p>
         </div>
       ) : (
-        <div className="table-scroll">
-          <table>
+        <>
+          <div className="table-scroll">
+            <table className="resource-table">
             <caption className="sr-only">Học sinh đang học lớp {target.name}</caption>
             <thead>
               <tr>
@@ -56,14 +57,18 @@ export function ClassStudentsDialog({ target, onClose }) {
             <tbody>
               {students.map((student, index) => (
                 <tr key={student.id}>
-                  <td>{index + 1}</td>
-                  <td>{student.full_name}</td>
-                  <td>{student.contact_phone || "—"}</td>
+                  <td data-label="STT">{index + 1}</td>
+                  <td data-label="Họ tên">{student.full_name}</td>
+                  <td data-label="Liên hệ">{student.contact_phone || "—"}</td>
                 </tr>
               ))}
             </tbody>
           </table>
-        </div>
+          </div>
+          <button type="button" className="plain-button print-action" onClick={() => printDocument("class-roster")}>
+            In danh sách lớp
+          </button>
+        </>
       )}
     </Dialog>
   );

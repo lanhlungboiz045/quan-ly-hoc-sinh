@@ -6,7 +6,10 @@ import { createApp } from "./app.js";
 import { createDatabase } from "./db.js";
 
 const dirname = path.dirname(fileURLToPath(import.meta.url));
-const db = createDatabase(path.join(dirname, "data.sqlite"));
+const databasePath = process.env.DATABASE_PATH
+  ? path.resolve(process.env.DATABASE_PATH)
+  : path.join(dirname, "data.sqlite");
+const db = createDatabase(databasePath);
 const app = createApp(db);
 const frontendDist = path.join(dirname, "..", "frontend", "dist");
 if (existsSync(frontendDist)) {
