@@ -8,9 +8,11 @@
     "test": "node --test"
   },
   "dependencies": {
+    "@tanstack/react-query": "^5.108.5",
     "@vitejs/plugin-react": "^4.3.4",
-    "vite": "^5.4.11",
     "react": "^19.2.3",
-    "react-dom": "^19.2.3"
+    "react-dom": "^19.2.3",
+    "react-router-dom": "^7.18.7",
+    "vite": "^5.4.11"
   }
 }

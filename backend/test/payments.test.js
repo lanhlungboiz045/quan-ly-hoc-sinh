@@ -1,0 +1,110 @@
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import { createApp } from "../app.js";
+import { hashPassword } from "../auth.js";
+import { createDatabase } from "../db.js";
+import { createStore } from "../store.js";
+
+let db;
+let server;
+let baseUrl;
+let cookie;
+let store;
+let paidClass;
+let freeClass;
+let otherClass;
+let firstEnrollment;
+
+before(async () => {
+  db = createDatabase(":memory:");
+  const credentials = await hashPassword("password-test-admin-1");
+  db.prepare("INSERT INTO users(username, display_name, password_hash, password_salt, role) VALUES ('admin', 'Quản lý', ?, ?, 'ADMIN')").run(credentials.hash, credentials.salt);
+  store = createStore(db);
+
+  paidClass = store.createClass({ name: "Toán 9A", monthlyFeeVnd: 500000 });
+  freeClass = store.createClass({ name: "Câu lạc bộ", monthlyFeeVnd: 0 });
+  otherClass = store.createClass({ name: "Văn 9B", monthlyFeeVnd: 400000 });
+
+  const names = ["Nguyễn Văn An", "Trần Thị Bình", "Lê Hoàng Cường"];
+  for (const name of names) {
+    const student = store.createStudent({ full_name: name, contact_phone: "", address: "", notes: "" });
+    const enrollment = store.createEnrollment({ classId: paidClass.id, studentId: student.id, joinedOn: "2026-11-01" });
+    if (!firstEnrollment) firstEnrollment = enrollment;
+  }
+  const outsider = store.createStudent({ full_name: "Đỗ Minh Khang", contact_phone: "", address: "", notes: "" });
+  store.createEnrollment({ classId: otherClass.id, studentId: outsider.id, joinedOn: "2026-11-01" });
+
+  const freeStudent = store.createStudent({ full_name: "Vũ Thu Hà", contact_phone: "", address: "", notes: "" });
+  store.createEnrollment({ classId: freeClass.id, studentId: freeStudent.id, joinedOn: "2026-11-01" });
+
+  server = createApp(db).listen(0);
+  await new Promise((resolve) => server.once("listening", resolve));
+  baseUrl = `http://127.0.0.1:${server.address().port}`;
+  const login = await fetch(`${baseUrl}/api/auth/login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username: "admin", password: "password-test-admin-1" }) });
+  cookie = login.headers.get("set-cookie").split(";")[0];
+});
+
+after(() => {
+  server.close();
+  db.close();
+});
+
+function request(path, options = {}) {
+  return fetch(`${baseUrl}${path}`, { ...options, headers: { "content-type": "application/json", cookie, ...options.headers } });
+}
+
+test("tạo hoá đơn tháng theo học phí của lớp và bỏ qua hoá đơn đã có", async () => {
+  const first = await request("/api/payments/generate", { method: "POST", body: JSON.stringify({ class_id: paidClass.id, billing_month: "2026-12" }) });
+  assert.equal(first.status, 201);
+  const created = await first.json();
+  assert.equal(created.created, 3);
+  assert.equal(created.skipped, 0);
+  assert.equal(created.dueAmount, 500000);
+
+  const rows = await (await request(`/api/payments?month=2026-12&classId=${paidClass.id}`)).json();
+  assert.equal(rows.length, 3);
+  assert.ok(rows.every((row) => row.due_amount_vnd === 500000 && row.status === "UNPAID"));
+
+  const again = await (await request("/api/payments/generate", { method: "POST", body: JSON.stringify({ class_id: paidClass.id, billing_month: "2026-12" }) })).json();
+  assert.equal(again.created, 0);
+  assert.equal(again.skipped, 3);
+  assert.equal((await (await request(`/api/payments?month=2026-12&classId=${paidClass.id}`)).json()).length, 3);
+});
+
+test("lọc học phí theo lớp", async () => {
+  await request("/api/payments/generate", { method: "POST", body: JSON.stringify({ class_id: otherClass.id, billing_month: "2026-12" }) });
+  const otherRows = await (await request(`/api/payments?month=2026-12&classId=${otherClass.id}`)).json();
+  assert.equal(otherRows.length, 1);
+  assert.equal(otherRows[0].class_name, "Văn 9B");
+  assert.ok(otherRows.every((row) => row.class_id === otherClass.id));
+});
+
+test("từ chối tạo hoá đơn khi lớp chưa có học phí", async () => {
+  const response = await request("/api/payments/generate", { method: "POST", body: JSON.stringify({ class_id: freeClass.id, billing_month: "2026-12" }) });
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /học phí/i);
+});
+
+test("thu một phần rồi thu đủ cập nhật trạng thái", async () => {
+  const rows = await (await request(`/api/payments?month=2026-12&classId=${paidClass.id}`)).json();
+  const target = rows.find((row) => row.enrollment_id === firstEnrollment.id);
+
+  const partial = await (await request(`/api/payments/${target.id}`, {
+    method: "PATCH",
+    body: JSON.stringify({ enrollment_id: target.enrollment_id, billing_month: target.billing_month, due_amount_vnd: target.due_amount_vnd, paid_amount_vnd: 200000, paid_at: "2026-12-06", note: "Đóng lần 1" }),
+  })).json();
+  assert.equal(partial.status, "PARTIAL");
+
+  const full = await (await request(`/api/payments/${target.id}`, {
+    method: "PATCH",
+    body: JSON.stringify({ enrollment_id: target.enrollment_id, billing_month: target.billing_month, due_amount_vnd: target.due_amount_vnd, paid_amount_vnd: 500000, paid_at: "2026-12-06", note: "Đóng đủ" }),
+  })).json();
+  assert.equal(full.status, "PAID");
+});
+
+test("từ chối tháng hoặc lớp không hợp lệ", async () => {
+  const badMonth = await request("/api/payments/generate", { method: "POST", body: JSON.stringify({ class_id: paidClass.id, billing_month: "12-2026" }) });
+  assert.equal(badMonth.status, 400);
+  const badClass = await request("/api/payments/generate", { method: "POST", body: JSON.stringify({ class_id: "abc", billing_month: "2026-12" }) });
+  assert.equal(badClass.status, 400);
+});

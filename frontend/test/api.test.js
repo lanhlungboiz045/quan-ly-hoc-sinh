@@ -1,6 +1,27 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { listStudents, login } from "../src/api.js";
+import { request, setUnauthorizedHandler } from "../src/api/http.js";
+
+test("request returns undefined for 204 responses", async () => {
+  const originalFetch = global.fetch;
+  global.fetch = async () => new Response(null, { status: 204 });
+  assert.equal(await request("/api/test", { method: "DELETE" }), undefined);
+  global.fetch = originalFetch;
+});
+
+test("request keeps explicit request headers", async () => {
+  const originalFetch = global.fetch;
+  let options;
+  global.fetch = async (_url, receivedOptions) => {
+    options = receivedOptions;
+    return new Response(JSON.stringify({ ok: true }), { status: 200 });
+  };
+  await request("/api/test", { headers: { "x-request-id": "abc" } });
+  assert.equal(options.headers["content-type"], "application/json");
+  assert.equal(options.headers["x-request-id"], "abc");
+  global.fetch = originalFetch;
+});
 
 test("listStudents sends encoded query and returns JSON", async () => {
   const originalFetch = global.fetch;
@@ -13,6 +34,8 @@ test("listStudents sends encoded query and returns JSON", async () => {
   const students = await listStudents("Minh An");
   assert.equal(requestedUrl, "/api/students?q=Minh%20An");
   assert.equal(students[0].full_name, "Nguyễn Minh An");
+  await listStudents("", 12);
+  assert.equal(requestedUrl, "/api/students?q=&classId=12");
 
   global.fetch = originalFetch;
 });
@@ -25,6 +48,26 @@ test("listStudents exposes API errors", async () => {
   global.fetch = originalFetch;
 });
 
+test("a 401 response notifies the session handler once", async () => {
+  const originalFetch = global.fetch;
+  let calls = 0;
+  setUnauthorizedHandler(() => {
+    calls += 1;
+  });
+  global.fetch = async () =>
+    new Response(JSON.stringify({ error: "Phiên đăng nhập không còn hợp lệ." }), { status: 401 });
+
+  await assert.rejects(() => listStudents(), { message: "Phiên đăng nhập không còn hợp lệ." });
+  assert.equal(calls, 1);
+
+  setUnauthorizedHandler(null);
+  global.fetch = async () =>
+    new Response(JSON.stringify({ error: "Phiên đăng nhập không còn hợp lệ." }), { status: 401 });
+  await assert.rejects(() => listStudents());
+  assert.equal(calls, 1);
+  global.fetch = originalFetch;
+});
+
 test("authentication requests send same-origin cookies", async () => {
   const originalFetch = global.fetch;
   let requestOptions;
@@ -34,5 +77,40 @@ test("authentication requests send same-origin cookies", async () => {
   };
   await login({ username: "admin", password: "secret" });
   assert.equal(requestOptions.credentials, "same-origin");
+  global.fetch = originalFetch;
+});
+
+test("class actions call their protected API endpoints", async () => {
+  const { assignClassTeachers, leaveEnrollment } = await import("../src/api.js");
+  const originalFetch = global.fetch;
+  const requests = [];
+  global.fetch = async (url, options) => {
+    requests.push([url, options]);
+    return new Response(JSON.stringify({ ok: true }), { status: 200 });
+  };
+
+  await assignClassTeachers(12, [3, 5]);
+  await leaveEnrollment(27, "2026-12-05");
+
+  assert.deepEqual(requests, [
+    [
+      "/api/classes/12/teachers",
+      {
+        credentials: "same-origin",
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ teacher_ids: [3, 5] }),
+      },
+    ],
+    [
+      "/api/enrollments/27/leave",
+      {
+        credentials: "same-origin",
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ left_on: "2026-12-05" }),
+      },
+    ],
+  ]);
   global.fetch = originalFetch;
 });

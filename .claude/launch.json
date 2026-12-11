@@ -2,15 +2,15 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "student-api",
+      "name": "classroom-backend",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev:server"],
+      "runtimeArgs": ["run", "dev:backend"],
       "port": 3001
     },
     {
-      "name": "student-client",
+      "name": "classroom-frontend",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev:client"],
+      "runtimeArgs": ["run", "dev:frontend"],
       "port": 5173
     }
   ]

@@ -1,0 +1,17 @@
+/* Design tokens: mau, chu, khoang cach dung chung toan app. */
+:root{
+  font-family:ui-sans-serif,"Segoe UI Variable","Segoe UI","Noto Sans",Arial,sans-serif;
+  color:#213a5a;
+  background:#fff9ee;
+  font-synthesis:none;
+  font-feature-settings:"kern","liga","tnum";
+  --paper:#fff9ee;
+  --surface:#fff;
+  --ink:#213a5a;
+  --ink-soft:#49617c;
+  --leaf:#36735b;
+  --sun:#d99b24;
+  --brick:#a94643;
+  --rule:#d9d0c0;
+  --wash:#f4ecdc
+}

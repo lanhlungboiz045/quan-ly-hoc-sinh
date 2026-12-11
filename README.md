@@ -1,59 +1,88 @@
 # Sổ lớp – Quản lý lớp học thêm
 
-Ứng dụng tiếng Việt chạy cục bộ trên một máy, dùng SQLite để quản lý tài khoản Giáo viên, học sinh, lớp, lịch học, chuyên cần, điểm, học phí và báo cáo.
+Ứng dụng cục bộ tiếng Việt cho lớp/trung tâm dạy thêm. `backend/` chạy Express + SQLite; `frontend/` là React + Vite. Khi build production, backend phục vụ React cùng origin để cookie phiên hoạt động an toàn.
 
 ## Yêu cầu
 
 - Node.js 22.12 trở lên.
-- Không cần Internet khi vận hành ứng dụng. Cần mạng khi cài dependency lần đầu.
+- Không cần Internet khi vận hành sau khi đã cài dependency.
 
 ## Cài đặt
 
-    npm install
+```powershell
+npm install
+```
 
-## Tạo tài khoản quản trị viên đầu tiên
+## Tạo quản trị viên đầu tiên
 
-Đặt thông tin qua biến môi trường trong PowerShell rồi chạy lệnh seed. Không có tài khoản/mật khẩu mặc định.
+Không có tài khoản hoặc mật khẩu mặc định. Khai báo biến môi trường trong PowerShell rồi seed một lần:
 
-    $env:INITIAL_ADMIN_USERNAME = "quanly"
-    $env:INITIAL_ADMIN_PASSWORD = "thay-bang-mat-khau-rieng-it-nhat-12-ky-tu"
-    $env:INITIAL_ADMIN_NAME = "Quản lý trung tâm"
-    npm run seed:admin --workspace server
-    Remove-Item Env:INITIAL_ADMIN_USERNAME, Env:INITIAL_ADMIN_PASSWORD, Env:INITIAL_ADMIN_NAME
+```powershell
+$env:INITIAL_ADMIN_USERNAME = "quanly"
+$env:INITIAL_ADMIN_PASSWORD = "thay-bang-mat-khau-rieng-it-nhat-12-ky-tu"
+$env:INITIAL_ADMIN_NAME = "Quản lý trung tâm"
+npm run seed:admin --workspace backend
+Remove-Item Env:INITIAL_ADMIN_USERNAME, Env:INITIAL_ADMIN_PASSWORD, Env:INITIAL_ADMIN_NAME
+```
 
-Seed thất bại nếu thiếu username/password hoặc username đã tồn tại. Mật khẩu được băm bằng scrypt với salt ngẫu nhiên; lệnh không in mật khẩu ra màn hình.
+Mật khẩu dùng `scrypt` với salt ngẫu nhiên; lệnh không in mật khẩu. Seed thất bại nếu username đã tồn tại.
 
 ## Chạy phát triển
 
 Mở hai terminal:
 
-    npm run dev:server
+```powershell
+npm run dev:backend
+```
 
-    npm run dev:client
+```powershell
+npm run dev:frontend
+```
 
-Mở http://localhost:5173. Vite chuyển tiếp /api tới Express trên cổng 3001. Cổng API có thể đổi bằng biến PORT.
+Mở `http://localhost:5173`. Vite chuyển `/api` tới Express ở cổng `3001`.
 
-## Chạy máy chủ
+## Chạy production cục bộ
 
-    npm start
+```powershell
+npm run build
+npm start
+```
 
-Build giao diện trước bằng npm run build. Phục vụ thư mục client/dist qua HTTPS khi triển khai production; cookie phiên sẽ có thuộc tính Secure khi request dùng HTTPS.
+Mở `http://localhost:3001`. Backend phục vụ `frontend/dist` và API trên cùng origin.
+
+## Xuất CSV
+
+Các màn Học sinh, Chuyên cần, Điểm và Học phí có thể xuất dữ liệu đang hiển thị ra CSV. File dùng UTF-8 BOM, mở đúng tiếng Việt trong spreadsheet và chặn công thức nguy hiểm từ nội dung dữ liệu.
+
+## Thời gian
+
+Giờ học lưu theo giờ địa phương của máy chủ dạng `YYYY-MM-DDTHH:mm:ss`, không quy đổi UTC. Nhờ vậy buổi học 00:30 hay 19:00 vẫn thuộc đúng ngày và đúng tháng báo cáo, và mở lại form sửa không bị lệch giờ. Máy chủ cần đặt đúng múi giờ (ví dụ `Asia/Ho_Chi_Minh`) để giờ hiển thị khớp với lịch thực tế.
 
 ## Dữ liệu và sao lưu
 
-SQLite lưu tại server/data.sqlite. Để sao lưu hoặc khôi phục thủ công, dừng máy chủ trước rồi sao chép file này. Không sao chép nóng file database khi SQLite đang chạy/WAL còn mở.
+SQLite nằm tại `backend/data.sqlite`. Luôn dừng backend trước khi sao lưu hoặc khôi phục, rồi sao chép toàn bộ file SQLite. Không sao chép nóng database khi SQLite/WAL đang chạy.
 
 ## Kiểm tra
 
-    npm test
-    npm run build
+```powershell
+npm run lint     # ESLint cho backend ESM và frontend JSX
+npm test
+npm run build
+npm run verify   # chạy cả ba bước trên
+```
 
-Test API dùng HTTP loopback cục bộ. Nếu môi trường phát triển chặn loopback, cho phép tiến trình test kết nối tới 127.0.0.1.
+`npm run format` chạy Prettier cho mã nguồn (không đụng tài liệu).
 
 ## Phân quyền
 
-- Admin quản lý toàn bộ dữ liệu và báo cáo.
-- Giáo viên chỉ xem/sửa thông tin cơ bản học sinh có enrollment active trong lớp được gán; chỉ CRUD lịch thuộc lớp được gán.
-- API kiểm tra quyền từ session và SQLite; role không lấy từ dữ liệu client.
-- Một học sinh rút rồi nhập lại lớp sẽ có đợt ghi danh mới. Điểm danh kiểm tra lớp và hiệu lực đợt ghi danh vào ngày học.
-- Lịch tạo theo từng buổi; không hỗ trợ lịch lặp, đồng bộ đám mây, gửi tin, xuất file hay kế toán.
+- Admin quản lý toàn bộ dữ liệu, giáo viên và báo cáo.
+- Giáo viên chỉ xem/sửa thông tin học sinh thuộc lớp được gán; CRUD lịch và điểm danh buổi học thuộc lớp được gán.
+- Giáo viên không xem được điểm, học phí và báo cáo.
+- Backend kiểm tra session và phân quyền; frontend không phải ranh giới bảo mật.
+- Học sinh rút rồi nhập lại tạo đợt ghi danh mới. Chuyên cần kiểm tra hiệu lực đợt học ở ngày buổi học.
+
+## Giới hạn
+
+- Một máy, SQLite, không đồng bộ đám mây.
+- Không lịch lặp, gửi tin, xuất PDF hoặc kế toán đầy đủ.
+- Sao lưu là thao tác thủ công.

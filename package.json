@@ -1,13 +1,26 @@
 {
   "name": "quan-ly-hoc-sinh",
   "private": true,
-  "workspaces": ["server", "client"],
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
   "scripts": {
-    "dev": "npm run dev --workspace server & npm run dev --workspace client",
-    "dev:server": "npm run dev --workspace server",
-    "dev:client": "npm run dev --workspace client",
-    "start": "npm run start --workspace server",
+    "dev:backend": "npm run dev --workspace backend",
+    "dev:frontend": "npm run dev --workspace frontend",
+    "start": "npm run start --workspace backend",
     "test": "npm run test --workspaces --if-present",
-    "build": "npm run build --workspace client"
+    "build": "npm run build --workspace frontend",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write \"backend/**/*.js\" \"frontend/src/**/*.{js,jsx,css}\" \"frontend/test/**/*.js\" \"eslint.config.mjs\"",
+    "verify": "npm run lint && npm test && npm run build"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.2"
   }
 }
