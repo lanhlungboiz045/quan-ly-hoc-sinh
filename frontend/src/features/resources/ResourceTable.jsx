@@ -14,6 +14,7 @@ export default function ResourceTable({
   onAssign,
   onEnroll,
   onViewStudents,
+  onViewClass,
   onLeave,
   onToggle,
   onRemove,
@@ -72,6 +73,19 @@ export default function ResourceTable({
   }
 
   function renderCell(row, column) {
+    if (resource === "classes" && column.key === "name") {
+      return (
+        <button
+          type="button"
+          className="text-action class-detail-link"
+          disabled={busy}
+          aria-label={`Xem chi tiết lớp ${row.name}`}
+          onClick={() => onViewClass(row)}
+        >
+          {row.name}
+        </button>
+      );
+    }
     if (resource === "classes" && column.key === "student_count") {
       return (
         <button

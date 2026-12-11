@@ -3,11 +3,11 @@ export const relation = { classes: "classes", schedules: "schedules", enrollment
 
 export const staticChoices = {
   status: [["ACTIVE", "Đang học"], ["INACTIVE", "Đã nghỉ"]],
-  attendanceStatus: [["PRESENT", "Có mặt"], ["ABSENT", "Vắng"], ["LATE", "Đi trễ"], ["EXCUSED", "Có phép"]],
+  attendanceStatus: [["PRESENT", "Có mặt"], ["LATE", "Đi trễ"], ["EXCUSED", "Có phép"], ["ABSENT", "Vắng"]],
 };
 
 export const schemas = {
-  students: { fields: [["full_name", "Họ và tên", "text", true], ["date_of_birth", "Ngày sinh", "date"], ["contact_phone", "Điện thoại liên hệ", "tel"], ["address", "Địa chỉ", "text"], ["notes", "Ghi chú", "textarea"], ["status", "Tình trạng", "status"]], cols: [["full_name", "Họ tên"], ["date_of_birth", "Ngày sinh"], ["contact_phone", "Liên hệ"], ["classes", "Lớp đang học"], ["status", "Tình trạng"]] },
+  students: { fields: [["full_name", "Họ và tên", "text", true], ["date_of_birth", "Ngày sinh", "date"], ["contact_phone", "Điện thoại liên hệ", "tel"], ["address", "Địa chỉ", "text"], ["notes", "Ghi chú", "textarea"], ["status", "Tình trạng", "status"]], cols: [["full_name", "Họ tên"], ["contact_phone", "Điện thoại"], ["date_of_birth", "Ngày sinh"], ["classes", "Lớp đang học"], ["status", "Tình trạng"]] },
   classes: { fields: [["name", "Tên lớp", "text", true], ["description", "Mô tả", "textarea"], ["monthly_fee_vnd", "Học phí tháng (VND)", "number"]], cols: [["id", "Mã"], ["name", "Lớp"], ["student_count", "Số học sinh"], ["description", "Mô tả"], ["monthly_fee_vnd", "Học phí tháng"], ["teachers", "Giáo viên"], ["is_active", "Tình trạng"]] },
   schedules: { fields: [["class_id", "Lớp", "classes", true], ["starts_at", "Bắt đầu", "datetime-local", true], ["ends_at", "Kết thúc", "datetime-local", true], ["location", "Địa điểm", "text"], ["notes", "Ghi chú", "textarea"]], cols: [["class_name", "Lớp"], ["starts_at", "Bắt đầu"], ["ends_at", "Kết thúc"], ["location", "Địa điểm"]] },
   attendance: { fields: [["schedule_id", "Buổi học", "schedules", true], ["enrollment_id", "Học sinh / lớp", "enrollments", true], ["status", "Tình trạng", "attendanceStatus", true], ["note", "Ghi chú", "text"]], cols: [["full_name", "Học sinh"], ["status", "Chuyên cần"], ["note", "Ghi chú"]] },

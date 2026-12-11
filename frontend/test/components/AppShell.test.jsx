@@ -19,4 +19,20 @@ describe("AppShell", () => {
     expect(screen.getByRole("link", { name: "Bỏ qua điều hướng" })).toHaveAttribute("href", "#main-content");
     expect(screen.getByRole("button", { name: "Học sinh" })).toHaveAttribute("aria-current", "page");
   });
+
+  it("uses the light dashboard shell and keeps logout available", () => {
+    render(
+      <ToastContext.Provider value={{ toasts: [], dismiss: vi.fn() }}>
+        <SessionContext.Provider value={{ user: { display_name: "Quản lý", role: "ADMIN" }, onLogout: vi.fn() }}>
+          <AppShell view="overview" nav={[["overview", "Tổng quan"]]} onView={vi.fn()}>
+            <p>Số liệu</p>
+          </AppShell>
+        </SessionContext.Provider>
+      </ToastContext.Provider>,
+    );
+
+    expect(screen.getByRole("heading", { name: "Tổng quan hệ thống" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Đăng xuất" })).toBeInTheDocument();
+    expect(document.querySelector(".app-frame")).toHaveClass("overview-shell");
+  });
 });

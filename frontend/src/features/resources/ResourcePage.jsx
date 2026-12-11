@@ -10,7 +10,7 @@ import { titles } from "../../lib/nav.js";
 import { useSession } from "../../lib/session.js";
 import { TableSkeleton } from "../../components/LoadingSkeleton.jsx";
 import {
-  ClassStudentsDialog,
+  ClassDetailsDialog,
   EnrollmentDialog,
   LeaveClassDialog,
   TeacherAssignmentDialog,
@@ -104,7 +104,8 @@ export default function ResourcePage({ resource }) {
   const controller = useResourceController(resource, user, notify);
   const client = useQueryClient();
   const [pendingDelete, setPendingDelete] = useState(null);
-  const [studentsTarget, setStudentsTarget] = useState(null);
+  const [studentStatus, setStudentStatus] = useState("");
+  const [classTarget, setClassTarget] = useState(null);
   const [enrollTarget, setEnrollTarget] = useState(null);
   const [enrollStudentId, setEnrollStudentId] = useState("");
   const [assignTarget, setAssignTarget] = useState(null);
@@ -113,6 +114,10 @@ export default function ResourcePage({ resource }) {
   const [leaveEnrollmentId, setLeaveEnrollmentId] = useState("");
   const [actionBusy, setActionBusy] = useState(false);
   const busy = controller.busy || actionBusy;
+  const visibleRows =
+    resource === "students" && studentStatus
+      ? controller.rows.filter((row) => row.status === studentStatus)
+      : controller.rows;
   const exportable = ["students", "attendance", "grades", "payments"].includes(resource);
   const canCreate = !controller.teacher || resource === "schedules";
   const createLabel =
@@ -235,32 +240,50 @@ export default function ResourcePage({ resource }) {
 
   return (
     <section>
-      <div className="page-heading">
-        <div>
-          <h1>{titles[resource]}</h1>
-          <p className="muted">
-            {controller.rows.length} {resource === "classes" ? "lớp học" : "bản ghi"}
-          </p>
-          {resource === "classes" && <p className="muted">Bấm vào số học sinh để xem danh sách đang học trong lớp.</p>}
-        </div>
-        <div className="page-actions">
-          {exportable && (
+      {resource === "students" ? (
+        <div className="student-toolbar">
+          <label className="student-search">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.3" /><path d="m15.5 15.5 4.2 4.2" /></svg>
+            <span className="sr-only">Tìm học sinh</span>
+            <input
+              placeholder="Tìm kiếm học sinh..."
+              value={controller.query}
+              onChange={(event) => controller.setQuery(event.target.value)}
+            />
+          </label>
+          <label className="student-filter">
+            <span className="sr-only">Lọc theo trạng thái</span>
+            <select value={studentStatus} onChange={(event) => setStudentStatus(event.target.value)}>
+              <option value="">Tất cả trạng thái</option>
+              <option value="ACTIVE">Đang học</option>
+              <option value="INACTIVE">Đã nghỉ</option>
+            </select>
+          </label>
+          <div className="student-toolbar-actions">
             <button type="button" className="plain-button" disabled={controller.loading} onClick={exportRows}>
               Xuất CSV
             </button>
-          )}
-          {canCreate && <button onClick={() => controller.openForm(null)}>Thêm {createLabel}</button>}
+            {canCreate && <button onClick={() => controller.openForm(null)}>Thêm học sinh</button>}
+          </div>
         </div>
-      </div>
-      {resource === "students" && (
-        <label className="search-control">
-          Tìm học sinh
-          <input
-            placeholder="Tên hoặc số điện thoại"
-            value={controller.query}
-            onChange={(event) => controller.setQuery(event.target.value)}
-          />
-        </label>
+      ) : (
+        <div className="page-heading">
+          <div>
+            <h1>{titles[resource]}</h1>
+            <p className="muted">
+              {controller.rows.length} {resource === "classes" ? "lớp học" : "bản ghi"}
+            </p>
+            {resource === "classes" && <p className="muted">Bấm vào tên lớp hoặc sĩ số để xem thông tin và danh sách học sinh.</p>}
+          </div>
+          <div className="page-actions">
+            {exportable && (
+              <button type="button" className="plain-button" disabled={controller.loading} onClick={exportRows}>
+                Xuất CSV
+              </button>
+            )}
+            {canCreate && <button onClick={() => controller.openForm(null)}>Thêm {createLabel}</button>}
+          </div>
+        </div>
       )}
       {controller.error && (
         <div className="notice error" role="alert">
@@ -272,10 +295,14 @@ export default function ResourcePage({ resource }) {
       )}
       {controller.loading ? (
         <TableSkeleton columns={controller.schema.cols.length + 1} />
-      ) : !controller.rows.length ? (
+      ) : !visibleRows.length ? (
         <div className="empty-state">
-          <strong>Chưa có {titles[resource].toLocaleLowerCase("vi")} nào.</strong>
-          <p>Dữ liệu sẽ xuất hiện ở đây sau khi được ghi vào sổ lớp.</p>
+          <strong>
+            {controller.rows.length
+              ? "Không tìm thấy học sinh phù hợp."
+              : `Chưa có ${titles[resource].toLocaleLowerCase("vi")} nào.`}
+          </strong>
+          <p>{controller.rows.length ? "Thử đổi từ khóa hoặc trạng thái lọc." : "Dữ liệu sẽ xuất hiện ở đây sau khi được ghi vào sổ lớp."}</p>
           {canCreate && (
             <button type="button" onClick={() => controller.openForm(null)}>
               Thêm {createLabel}
@@ -286,13 +313,14 @@ export default function ResourcePage({ resource }) {
         <ResourceTable
           resource={resource}
           schema={controller.schema}
-          rows={controller.rows}
+          rows={visibleRows}
           user={user}
           busy={busy}
           onEdit={controller.openForm}
           onAssign={openAssignment}
           onEnroll={enroll}
-          onViewStudents={setStudentsTarget}
+          onViewStudents={setClassTarget}
+          onViewClass={setClassTarget}
           onLeave={openLeave}
           onToggle={controller.toggleRow}
           onRemove={setPendingDelete}
@@ -317,7 +345,7 @@ export default function ResourcePage({ resource }) {
           onConfirm={confirmRemove}
         />
       )}
-      {studentsTarget && <ClassStudentsDialog target={studentsTarget} onClose={() => setStudentsTarget(null)} />}
+      {classTarget && <ClassDetailsDialog target={classTarget} onClose={() => setClassTarget(null)} />}
       <EnrollmentDialog
         target={enrollTarget}
         students={enrollTarget?.students || []}

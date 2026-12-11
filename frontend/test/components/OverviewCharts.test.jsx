@@ -6,10 +6,10 @@ import AttendanceChart from "../../src/features/overview/AttendanceChart.jsx";
 describe("overview charts", () => {
   it("renders zero revenue with finite bars and an accessible data table", () => {
     render(<RevenueChart rows={[{ month: "2026-01", due_vnd: 0, paid_vnd: 0 }]} />);
-    const chart = screen.getByRole("img", { name: /Doanh thu sáu tháng/ });
+    const chart = screen.getByRole("img", { name: /Học phí thực thu sáu tháng/ });
     expect(chart.innerHTML).not.toMatch(/NaN|Infinity/);
-    expect([...chart.querySelectorAll(".chart-axis-label")].map((label) => label.textContent)).toEqual(["0 ₫", "01/26"]);
-    expect(within(screen.getByRole("table", { name: /Doanh thu theo tháng/ })).getAllByText("0 ₫")).toHaveLength(2);
+    expect([...chart.querySelectorAll(".chart-month-label")].map((label) => label.textContent)).toEqual(["Th 01"]);
+    expect(within(screen.getByRole("table", { name: /Học phí theo tháng/ })).getAllByText("0 ₫")).toHaveLength(2);
   });
 
   it("labels zero attendance and an empty class list without a blank chart", () => {

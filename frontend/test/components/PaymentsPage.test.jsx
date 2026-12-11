@@ -67,6 +67,28 @@ describe("PaymentsPage", () => {
     expect(screen.getByTestId("search-params")).toHaveTextContent("class=3");
   });
 
+  it("filters outstanding invoices without changing the month summary", async () => {
+    api.listPayments.mockResolvedValueOnce([
+      payment,
+      {
+        ...payment,
+        id: 2,
+        full_name: "Lê Chi",
+        paid_amount_vnd: 500000,
+        status: "PAID",
+      },
+    ]);
+    renderPage(vi.fn());
+    await screen.findByText("Nguyễn An");
+    fireEvent.change(screen.getByRole("combobox", { name: "Trạng thái" }), {
+      target: { value: "OUTSTANDING" },
+    });
+
+    expect(screen.getByText("Nguyễn An")).toBeInTheDocument();
+    expect(screen.queryByText("Lê Chi")).not.toBeInTheDocument();
+    expect(screen.getByText("Đã thu tháng 2026-12").parentElement).toHaveTextContent("500.000");
+  });
+
   it("formats collections and does not claim payment success when the API fails", async () => {
     const user = userEvent.setup();
     const notify = vi.fn();

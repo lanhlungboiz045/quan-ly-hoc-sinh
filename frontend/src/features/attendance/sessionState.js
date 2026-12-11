@@ -1,4 +1,4 @@
-export const ATTENDANCE_STATUSES = ["PRESENT", "ABSENT", "LATE", "EXCUSED"];
+export const ATTENDANCE_STATUSES = ["PRESENT", "LATE", "EXCUSED", "ABSENT"];
 
 // Chọn buổi mặc định: buổi đã bắt đầu gần nhất, nếu chưa có thì buổi sắp tới gần nhất.
 export function pickDefaultSchedule(schedules, now = Date.now()) {

@@ -1,28 +1,59 @@
 import { useQuery } from "@tanstack/react-query";
 import { listStudents } from "../../api.js";
+import { formatMoney } from "../../lib/clock.js";
+import { show } from "../../lib/format.js";
 import { keys } from "../../lib/queries.js";
 import { printDocument } from "../../lib/print.js";
 import Dialog from "../../components/Dialog.jsx";
 import { TableSkeleton } from "../../components/LoadingSkeleton.jsx";
 
-export function ClassStudentsDialog({ target, onClose }) {
+export function ClassDetailsDialog({ target, onClose }) {
   const rosterQuery = useQuery({
     queryKey: keys.students("", target.id),
     queryFn: () => listStudents("", target.id),
   });
   // Admin có thể xem cả học sinh đã nghỉ; sĩ số lớp chỉ tính người đang học.
   const students = (rosterQuery.data || []).filter((student) => student.status === "ACTIVE");
+  const studentCount =
+    rosterQuery.data && !rosterQuery.isFetching ? students.length : (target.student_count ?? 0);
   return (
     <Dialog
-      title={`Học sinh lớp ${target.name}`}
+      title={`Chi tiết lớp ${target.name}`}
       description={
         rosterQuery.data && !rosterQuery.isFetching
           ? `${students.length} học sinh đang học. Không tính học sinh đã nghỉ hoặc đã rút khỏi lớp.`
-          : "Danh sách học sinh đang học trong lớp, không tính học sinh đã nghỉ hoặc đã rút lớp."
+          : "Thông tin lớp và danh sách học sinh đang học."
       }
       onClose={onClose}
       className="class-students-dialog"
     >
+      <dl className="class-detail-grid">
+        <div>
+          <dt>Mã lớp</dt>
+          <dd>{target.id}</dd>
+        </div>
+        <div>
+          <dt>Tình trạng</dt>
+          <dd>{target.is_active ? "Đang hoạt động" : "Đã khóa"}</dd>
+        </div>
+        <div>
+          <dt>Học phí tháng</dt>
+          <dd>{formatMoney(target.monthly_fee_vnd)}</dd>
+        </div>
+        <div>
+          <dt>Giáo viên phụ trách</dt>
+          <dd>{show(target, "teachers")}</dd>
+        </div>
+        <div>
+          <dt>Sĩ số đang học</dt>
+          <dd>{studentCount} học sinh</dd>
+        </div>
+        <div className="class-detail-description">
+          <dt>Mô tả</dt>
+          <dd>{target.description || "—"}</dd>
+        </div>
+      </dl>
+      <h3 className="class-roster-title">Danh sách học sinh</h3>
       {rosterQuery.isPending || rosterQuery.isFetching ? (
         <TableSkeleton columns={3} rows={4} />
       ) : rosterQuery.isError ? (

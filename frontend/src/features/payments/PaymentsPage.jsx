@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { generateInvoices, listPayments, listResource, updatePayment } from "../../api.js";
@@ -11,6 +11,8 @@ import { CollectDialog, GenerateDialog, ReceiptDialog } from "./PaymentDialogs.j
 import { paymentPayload, remainingOf, summarize } from "./paymentState.js";
 import { MetricSkeleton, TableSkeleton } from "../../components/LoadingSkeleton.jsx";
 
+const EMPTY_PAYMENTS = [];
+
 export default function PaymentsPage() {
   const { notify } = useSession();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -18,6 +20,8 @@ export default function PaymentsPage() {
   const monthParam = searchParams.get("month") || "";
   const period = monthPattern.test(monthParam) ? monthParam : currentMonth;
   const classId = searchParams.get("class") || "";
+  const [statusFilter, setStatusFilter] = useState("");
+  const [page, setPage] = useState(1);
   // Giữ nguyên tháng trên URL khi đổi lớp, và ngược lại.
   const setParams = useCallback(
     (patch) => {
@@ -44,8 +48,19 @@ export default function PaymentsPage() {
     queryKey: keys.payments(period, classId),
     queryFn: () => listPayments(period, classId),
   });
-  const rows = rowsQuery.data || [];
+  const rows = rowsQuery.data || EMPTY_PAYMENTS;
   const loading = rowsQuery.isPending;
+  const filteredRows = useMemo(
+    () => rows.filter((row) => {
+      if (statusFilter === "OUTSTANDING") return remainingOf(row) > 0;
+      return !statusFilter || row.status === statusFilter;
+    }),
+    [rows, statusFilter],
+  );
+  const pageSize = 20;
+  const pageCount = Math.max(1, Math.ceil(filteredRows.length / pageSize));
+  const currentPage = Math.min(page, pageCount);
+  const pageRows = filteredRows.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
   useEffect(() => {
     if (rowsQuery.error) notify(rowsQuery.error.message, "error");
@@ -53,6 +68,9 @@ export default function PaymentsPage() {
   useEffect(() => {
     if (classesQuery.error) notify(classesQuery.error.message, "error");
   }, [classesQuery.error, notify]);
+  useEffect(() => {
+    setPage(1);
+  }, [period, classId, statusFilter]);
 
   const totals = summarize(rows);
   const activeClasses = classes.filter((item) => item.is_active);
@@ -119,25 +137,25 @@ export default function PaymentsPage() {
   }
 
   return (
-    <section>
-      <div className="page-heading">
-        <div>
-          <h1>Học phí</h1>
-          <p className="muted">
-            {rows.length} hoá đơn · tháng {period}
-          </p>
+    <section className="payments-page">
+      {loading ? <MetricSkeleton count={3} /> : (
+        <div className="money-summary">
+          <div className="money-card is-paid">
+            <span>Đã thu tháng {period}</span>
+            <strong>{formatMoney(totals.paid)}</strong>
+          </div>
+          <div className="money-card is-due">
+            <span>Còn phải thu</span>
+            <strong>{formatMoney(totals.remaining)}</strong>
+          </div>
+          <div className="money-card">
+            <span>Khoản cần theo dõi</span>
+            <strong>{rows.filter((row) => remainingOf(row) > 0).length} hóa đơn</strong>
+          </div>
         </div>
-        <div className="page-actions">
-          <button type="button" className="plain-button" disabled={!rows.length} onClick={exportCsv}>
-            Xuất CSV
-          </button>
-          <button type="button" disabled={!activeClasses.length} onClick={() => setGenerateOpen(true)}>
-            Tạo hoá đơn tháng
-          </button>
-        </div>
-      </div>
+      )}
 
-      <div className="session-bar">
+      <div className="payment-toolbar">
         <label>
           Tháng
           <input type="month" value={period} onChange={(event) => setParams({ month: event.target.value })} />
@@ -147,33 +165,25 @@ export default function PaymentsPage() {
           <select value={classId} onChange={(event) => setParams({ class: event.target.value })}>
             <option value="">Tất cả lớp</option>
             {classes.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.name}
-              </option>
+              <option key={item.id} value={item.id}>{item.name}</option>
             ))}
           </select>
         </label>
-        {classId && (
-          <button type="button" className="plain-button" onClick={() => setParams({ class: "" })}>
-            Bỏ lọc lớp
-          </button>
-        )}
+        <label>
+          Trạng thái
+          <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+            <option value="">Tất cả trạng thái</option>
+            <option value="PAID">Đã thu đủ</option>
+            <option value="OUTSTANDING">Còn phải thu</option>
+            <option value="PARTIAL">Thu một phần</option>
+            <option value="UNPAID">Chưa thu</option>
+          </select>
+        </label>
+        <div className="payment-toolbar-actions">
+          <button type="button" className="plain-button" disabled={!rows.length} onClick={exportCsv}>Xuất CSV</button>
+          <button type="button" disabled={!activeClasses.length} onClick={() => setGenerateOpen(true)}>Tạo hóa đơn</button>
+        </div>
       </div>
-
-      {loading ? <MetricSkeleton count={3} /> : <div className="money-summary">
-        <div className="money-card">
-          <span>Đến hạn</span>
-          <strong>{formatMoney(totals.due)}</strong>
-        </div>
-        <div className="money-card is-paid">
-          <span>Đã thu</span>
-          <strong>{formatMoney(totals.paid)}</strong>
-        </div>
-        <div className="money-card is-due">
-          <span>Còn nợ</span>
-          <strong>{formatMoney(totals.remaining)}</strong>
-        </div>
-      </div>}
 
       {rowsQuery.error && (
         <div className="notice error" role="alert">
@@ -185,37 +195,38 @@ export default function PaymentsPage() {
       )}
       {loading ? (
         <TableSkeleton columns={7} />
-      ) : !rows.length ? (
+      ) : !filteredRows.length ? (
         <div className="empty-state">
-          <strong>Chưa có hoá đơn cho tháng {period}.</strong>
+          <strong>{rows.length ? "Không có hóa đơn phù hợp với bộ lọc." : `Chưa có hóa đơn cho tháng ${period}.`}</strong>
           <p>
-            Bấm “Tạo hoá đơn tháng” để sinh hoá đơn cho cả lớp theo học phí đã khai báo, sau đó ghi nhận thu tiền từng
-            học sinh.
+            {rows.length
+              ? "Hãy đổi trạng thái hoặc lớp để xem các khoản khác."
+              : "Tạo hóa đơn cho lớp theo học phí đã khai báo, sau đó ghi nhận thu tiền từng học sinh."}
           </p>
         </div>
       ) : (
         <div className="table-scroll payments-table-scroll">
           <table className="payments-table">
-            <caption className="sr-only">Học phí tháng {period}</caption>
+            <caption className="sr-only">Học phí tháng {period}, {filteredRows.length} hóa đơn</caption>
             <thead>
               <tr>
                 <th scope="col">Học sinh</th>
                 <th scope="col">Lớp</th>
+                <th scope="col">Tháng</th>
                 <th scope="col">Đến hạn</th>
                 <th scope="col">Đã thu</th>
-                <th scope="col">Còn nợ</th>
                 <th scope="col">Tình trạng</th>
                 <th scope="col">Thao tác</th>
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => (
+              {pageRows.map((row) => (
                 <tr key={row.id}>
                   <td data-label="Học sinh">{row.full_name}</td>
                   <td data-label="Lớp">{row.class_name}</td>
+                  <td data-label="Tháng">{row.billing_month}</td>
                   <td data-label="Đến hạn" className="num">{formatMoney(row.due_amount_vnd)}</td>
                   <td data-label="Đã thu" className="num">{formatMoney(row.paid_amount_vnd)}</td>
-                  <td data-label="Còn nợ" className={`num${remainingOf(row) ? " is-owed" : ""}`}>{formatMoney(remainingOf(row))}</td>
                   <td data-label="Tình trạng">
                     <span className={`status-pill is-${String(row.status).toLowerCase()}`}>
                       {statusNames[row.status] || row.status}
@@ -237,23 +248,20 @@ export default function PaymentsPage() {
                 </tr>
               ))}
             </tbody>
-            <tfoot>
-              <tr>
-                <th scope="row" colSpan={2} data-label="Tổng">
-                  Tổng
-                </th>
-                <td data-label="Đến hạn" className="num">{formatMoney(totals.due)}</td>
-                <td data-label="Đã thu" className="num">{formatMoney(totals.paid)}</td>
-                <td data-label="Còn nợ" className={`num${totals.remaining ? " is-owed" : ""}`}>{formatMoney(totals.remaining)}</td>
-                <td colSpan={2} />
-              </tr>
-            </tfoot>
           </table>
-          <div className="payment-total-mobile" aria-label="Tổng học phí">
-            <strong>Tổng</strong>
-            <span>Đến hạn <b>{formatMoney(totals.due)}</b></span>
-            <span>Đã thu <b>{formatMoney(totals.paid)}</b></span>
-            <span>Còn nợ <b>{formatMoney(totals.remaining)}</b></span>
+          <div className="payment-pagination">
+            <span>
+              Hiển thị {filteredRows.length ? (currentPage - 1) * pageSize + 1 : 0}–
+              {Math.min(currentPage * pageSize, filteredRows.length)} trên {filteredRows.length} hóa đơn
+            </span>
+            <div>
+              <button type="button" className="plain-button" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>
+                Trước
+              </button>
+              <button type="button" className="plain-button" disabled={currentPage >= pageCount} onClick={() => setPage(currentPage + 1)}>
+                Sau
+              </button>
+            </div>
           </div>
         </div>
       )}

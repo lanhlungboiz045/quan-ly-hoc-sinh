@@ -94,6 +94,8 @@ export default function AttendanceSessionPage() {
   const classOrdered = useMemo(() => schedulesOfClass(schedules, currentClassId), [schedules, currentClassId]);
   const classIndex = classOrdered.findIndex((item) => String(item.id) === scheduleId);
   const marked = countMarked(draft);
+  const present = Object.values(draft).filter((entry) => entry.status === "PRESENT").length;
+  const unmarked = Math.max(0, roster.length - marked);
 
   function editDraft(transform) {
     if (busy || !session) return;
@@ -156,7 +158,6 @@ export default function AttendanceSessionPage() {
       <section>
         <div className="page-heading">
           <div>
-            <h1>Chuyên cần</h1>
             <p className="muted">Điểm danh theo buổi học</p>
           </div>
         </div>
@@ -167,7 +168,6 @@ export default function AttendanceSessionPage() {
   if (schedulesQuery.isError && !schedules.length)
     return (
       <section>
-        <h1>Chuyên cần</h1>
         <p role="alert">Không tải được lịch học.</p>
         <button type="button" onClick={() => schedulesQuery.refetch()}>
           Thử lại
@@ -181,7 +181,6 @@ export default function AttendanceSessionPage() {
       <section>
         <div className="page-heading">
           <div>
-            <h1>Chuyên cần</h1>
             <p className="muted">Điểm danh theo buổi học</p>
           </div>
         </div>
@@ -198,68 +197,43 @@ export default function AttendanceSessionPage() {
   }
 
   return (
-    <section>
-      <div className="page-heading">
-        <div>
-          <h1>Chuyên cần</h1>
-          <p className="muted">
-            {session
-              ? `${session.schedule.class_name} · ${formatDateTime(session.schedule.starts_at)} · ${roster.length} học sinh`
-              : "Chọn buổi học để điểm danh"}
-          </p>
+    <section className="attendance-page">
+      <div className="attendance-controls">
+        <div className="attendance-session-select">
+          <label>
+            Buổi học
+            <select disabled={busy} value={scheduleId} onChange={(event) => changeSchedule(event.target.value)}>
+              {grouped.map((group) => (
+                <optgroup key={group.classId} label={group.className}>
+                  {group.items.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {group.className} · {formatDateTime(item.starts_at)}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          </label>
+          <div className="attendance-session-nav">
+            <button type="button" className="plain-button" aria-label="Buổi trước" disabled={busy || classIndex <= 0}
+              onClick={() => changeSchedule(String(classOrdered[classIndex - 1].id))}>‹</button>
+            <button type="button" className="plain-button" aria-label="Buổi sau" disabled={busy || classIndex < 0 || classIndex >= classOrdered.length - 1}
+              onClick={() => changeSchedule(String(classOrdered[classIndex + 1].id))}>›</button>
+          </div>
         </div>
-        <div className="page-actions">
-          <button type="button" className="plain-button" disabled={!roster.length} onClick={exportCsv}>
-            Xuất CSV
-          </button>
-          <button
-            type="button"
-            className="plain-button"
-            disabled={!roster.length || busy}
-            onClick={() => editDraft((current) => markAll(roster, current, "PRESENT"))}
-          >
-            Tất cả có mặt
-          </button>
+        <div className="attendance-session-summary">
+          <span>{marked}/{roster.length} đã điểm danh{dirty ? " · chưa lưu" : ""}</span>
+          <span><strong>{present}</strong> có mặt</span>
+          <span><strong>{unmarked}</strong> chưa điểm danh</span>
+        </div>
+        <div className="attendance-actions">
+          <button type="button" className="plain-button" disabled={!roster.length} onClick={exportCsv}>Xuất CSV</button>
+          <button type="button" className="plain-button" disabled={!roster.length || busy}
+            onClick={() => editDraft((current) => markAll(roster, current, "PRESENT"))}>Tất cả có mặt</button>
           <button type="button" disabled={!dirty || busy} onClick={save}>
             {busy ? "Đang lưu…" : dirty ? "Lưu buổi học" : "Đã lưu"}
           </button>
         </div>
-      </div>
-
-      <div className="session-bar">
-        <button
-          type="button"
-          className="plain-button"
-          disabled={busy || classIndex <= 0}
-          onClick={() => changeSchedule(String(classOrdered[classIndex - 1].id))}
-        >
-          ‹ Buổi trước
-        </button>
-        <label>
-          Buổi học
-          <select disabled={busy} value={scheduleId} onChange={(event) => changeSchedule(event.target.value)}>
-            {grouped.map((group) => (
-              <optgroup key={group.classId} label={group.className}>
-                {group.items.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {formatDateTime(item.starts_at)}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
-        </label>
-        <button
-          type="button"
-          className="plain-button"
-          disabled={busy || classIndex < 0 || classIndex >= classOrdered.length - 1}
-          onClick={() => changeSchedule(String(classOrdered[classIndex + 1].id))}
-        >
-          Buổi sau ›
-        </button>
-        <span className={`session-progress${dirty ? " is-dirty" : ""}`}>
-          {marked}/{roster.length} đã điểm danh{dirty ? " · chưa lưu" : ""}
-        </span>
       </div>
 
       {sessionQuery.isError && (
@@ -284,7 +258,7 @@ export default function AttendanceSessionPage() {
             <thead>
               <tr>
                 <th scope="col">Học sinh</th>
-                <th scope="col">Chuyên cần</th>
+                <th scope="col">Trạng thái</th>
                 <th scope="col">Ghi chú</th>
               </tr>
             </thead>
