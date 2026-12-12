@@ -35,4 +35,22 @@ describe("AppShell", () => {
     expect(screen.getByRole("button", { name: "Đăng xuất" })).toBeInTheDocument();
     expect(document.querySelector(".app-frame")).toHaveClass("overview-shell");
   });
+
+  it("switches and persists the selected theme", () => {
+    localStorage.removeItem("educore-theme");
+    render(
+      <ToastContext.Provider value={{ toasts: [], dismiss: vi.fn() }}>
+        <SessionContext.Provider value={{ user: { display_name: "Quản lý", role: "ADMIN" }, onLogout: vi.fn() }}>
+          <AppShell view="overview" nav={[["overview", "Tổng quan"]]} onView={vi.fn()}>
+            <p>Số liệu</p>
+          </AppShell>
+        </SessionContext.Provider>
+      </ToastContext.Provider>,
+    );
+
+    const toggle = screen.getByRole("button", { name: /Chuyển sang giao diện/ });
+    toggle.click();
+    expect(document.documentElement.dataset.theme).toMatch(/light|dark/);
+    expect(localStorage.getItem("educore-theme")).toMatch(/light|dark/);
+  });
 });

@@ -441,7 +441,7 @@ tbody tr:hover{
   background:var(--overview-surface);
   border-right:1px solid var(--overview-outline);
   color:var(--overview-ink);
-  flex-basis:256px;
+  flex-basis:210px;
   padding:16px 8px 0
 }
 .overview-shell .brand{
@@ -493,7 +493,7 @@ tbody tr:hover{
 }
 .overview-shell .nav-link.active{
   background:var(--overview-secondary-container);
-  color:#173532;
+  color:var(--overview-ink);
   font-weight:700
 }
 .nav-icon{
@@ -549,8 +549,8 @@ tbody tr:hover{
 .overview-shell .topbar{
   background:var(--overview-surface);
   border-bottom:1px solid var(--overview-outline);
-  min-height:68px;
-  padding:12px 24px
+  min-height:62px;
+  padding:10px 24px
 }
 .overview-shell .topbar h1{
   color:var(--overview-ink);
@@ -580,7 +580,11 @@ tbody tr:hover{
   border:0;
   border-radius:0;
   margin:0;
-  padding:20px 24px 32px
+  padding:18px 24px 24px
+}
+.overview-shell .overview-summary{
+  gap:16px;
+  grid-template-columns:minmax(0,58.5fr) minmax(280px,41.5fr)
 }
 .overview-shell .summary-panel,
 .overview-shell .overview-chart{
@@ -590,8 +594,8 @@ tbody tr:hover{
 }
 .overview-shell .summary-heading{
   border-color:var(--overview-outline);
-  min-height:54px;
-  padding:12px 16px
+  min-height:42px;
+  padding:10px 16px
 }
 @media(max-width:760px){
   .overview-shell .sidebar{
@@ -629,8 +633,8 @@ tbody tr:hover{
 }
 .overview-shell .summary-metrics .metric,
 .overview-shell .summary-financial-grid .metric{
-  min-height:136px;
-  padding:16px
+  min-height:118px;
+  padding:14px 16px
 }
 .overview-shell .summary-metrics .metric+.metric,
 .overview-shell .summary-financial-grid .metric+.metric{
@@ -679,16 +683,23 @@ tbody tr:hover{
   width:52%
 }
 .overview-shell .overview-toolbar{
-  margin-bottom:14px
+  margin-bottom:16px
 }
 .overview-shell .overview-toolbar>p,
 .overview-shell .overview-month>span{
   color:var(--overview-muted)
 }
 .overview-shell .overview-month input{
-  border-color:var(--overview-outline);
-  color:var(--overview-ink);
-  min-height:38px
+  background:#202a31;
+  border:1px solid #202a31;
+  border-radius:6px;
+  color:#ffffff;
+  min-height:38px;
+  width:162px
+}
+.overview-shell .overview-month input::-webkit-calendar-picker-indicator{
+  filter:invert(1);
+  opacity:.8
 }
 .overview-shell .plain-button{
   border-color:var(--overview-outline);
@@ -699,10 +710,11 @@ tbody tr:hover{
 }
 .overview-shell .overview-charts{
   gap:16px;
-  grid-template-columns:minmax(0,7fr) minmax(0,5fr);
+  grid-template-columns:minmax(0,58.5fr) minmax(0,41.5fr);
   margin-top:16px
 }
 .overview-shell .overview-chart{
+  height:400px;
   padding:16px
 }
 .overview-shell .chart-heading{
@@ -773,9 +785,30 @@ tbody tr:hover{
 .edu-shell:not(.overview-shell) .sidebar{
   background:#FFFFFF;
   border-right:1px solid #BDC9C6;
-  color:#181C1C;
+  color:var(--ink);
   flex-basis:256px;
   padding:16px 8px 0
+}
+.edu-shell:not(.overview-shell){
+  background:var(--paper);
+  color:var(--ink)
+}
+.edu-shell:not(.overview-shell) .workspace,
+.edu-shell:not(.overview-shell) .content-sheet{
+  background:var(--paper)
+}
+.edu-shell:not(.overview-shell) input,
+.edu-shell:not(.overview-shell) textarea,
+.edu-shell:not(.overview-shell) select{
+  background:#FFFFFF;
+  border-color:#BDC9C6;
+  color:var(--ink);
+  color-scheme:light
+}
+.edu-shell:not(.overview-shell) td,
+.edu-shell:not(.overview-shell) tbody,
+.edu-shell:not(.overview-shell) table{
+  color:var(--ink)
 }
 .edu-shell:not(.overview-shell) .brand{
   border-bottom:1px solid #BDC9C6;
@@ -785,7 +818,7 @@ tbody tr:hover{
 }
 .edu-shell .brand-mark{
   background:transparent;
-  color:#005C55;
+  color:var(--sun);
   height:32px;
   width:32px
 }
@@ -799,11 +832,11 @@ tbody tr:hover{
   width:23px
 }
 .edu-shell:not(.overview-shell) .brand strong{
-  color:#181C1C;
+  color:var(--ink);
   font-size:16px
 }
 .edu-shell:not(.overview-shell) .brand small{
-  color:#3E4947;
+  color:var(--ink-soft);
   font-size:12px
 }
 .edu-shell:not(.overview-shell) .sidebar nav{
@@ -814,7 +847,7 @@ tbody tr:hover{
   align-items:center;
   border:0;
   border-radius:6px;
-  color:#3E4947;
+  color:var(--sidebar-muted);
   display:flex;
   gap:10px;
   min-height:42px;
@@ -822,17 +855,17 @@ tbody tr:hover{
 }
 .edu-shell:not(.overview-shell) .nav-link:hover{
   background:#F1F4F3;
-  color:#181C1C
+  color:var(--ink)
 }
 .edu-shell:not(.overview-shell) .nav-link.active{
   background:#C5E6E1;
-  color:#173532;
+  color:var(--ink-hover);
   font-weight:700
 }
 .edu-shell:not(.overview-shell) .sidebar-foot{
   align-items:center;
   border-top:1px solid #BDC9C6;
-  color:#181C1C;
+  color:var(--ink);
   display:flex;
   justify-content:space-between;
   margin:0;
@@ -843,7 +876,7 @@ tbody tr:hover{
   font-weight:700
 }
 .edu-shell:not(.overview-shell) .sidebar-foot small{
-  color:#3E4947;
+  color:var(--ink-soft);
   font-size:12px;
   margin-top:3px
 }
@@ -869,7 +902,7 @@ tbody tr:hover{
   padding:10px 24px
 }
 .edu-shell:not(.overview-shell) .topbar h1{
-  color:#181C1C;
+  color:var(--ink);
   font-size:24px;
   font-weight:700;
   letter-spacing:-.02em;
@@ -878,7 +911,7 @@ tbody tr:hover{
 }
 .edu-shell:not(.overview-shell) .overview-topbar-meta{
   align-items:center;
-  color:#3E4947;
+  color:var(--ink-soft);
   display:flex;
   font-size:12px;
   gap:16px
@@ -903,7 +936,7 @@ tbody tr:hover{
   padding-bottom:0
 }
 .edu-shell .page-heading p{
-  color:#3E4947
+  color:var(--ink-soft)
 }
 .edu-shell .page-heading h1+p{
   margin:0
@@ -921,7 +954,7 @@ tbody tr:hover{
 }
 .edu-shell th{
   background:#F1F4F3;
-  color:#3E4947;
+  color:var(--ink-soft);
   font-size:12px;
   font-weight:600;
   padding:10px 12px
@@ -935,13 +968,13 @@ tbody tr:hover{
   background:#F7FAF8
 }
 .edu-shell .text-action{
-  color:#005C55;
+  color:var(--link);
   font-size:12px;
   min-height:32px;
   padding:5px 4px
 }
 .edu-shell .table-sort{
-  color:#3E4947;
+  color:var(--ink-soft);
   font-size:12px;
   font-weight:600
 }
@@ -949,7 +982,7 @@ tbody tr:hover{
   align-items:center;
   background:#F7FAF8;
   border-top:1px solid #D9E5E2;
-  color:#65736F;
+  color:var(--ink-soft);
   display:flex;
   font-size:12px;
   justify-content:space-between;
@@ -1230,12 +1263,12 @@ tbody tr:hover{
   border-bottom:0
 }
 .class-detail-grid dt{
-  color:#3E4947;
+  color:var(--ink-soft);
   font-size:12px;
   margin-bottom:4px
 }
 .class-detail-grid dd{
-  color:#181C1C;
+  color:var(--ink);
   font-size:14px;
   font-weight:600;
   margin:0;
@@ -2155,6 +2188,53 @@ textarea::placeholder{
     max-height:none;
     overflow:visible
   }
+  .edu-shell:not(.overview-shell) .data-table-scroll{
+    background:#FFFFFF
+  }
+  .edu-shell:not(.overview-shell) .data-table,
+  .edu-shell:not(.overview-shell) .data-table tbody,
+  .edu-shell:not(.overview-shell) .data-table tr,
+  .edu-shell:not(.overview-shell) .data-table td{
+    display:block;
+    width:100%
+  }
+  .edu-shell:not(.overview-shell) .data-table{
+    min-width:0
+  }
+  .edu-shell:not(.overview-shell) .data-table thead{
+    display:none
+  }
+  .edu-shell:not(.overview-shell) .data-table tr{
+    background:#FFFFFF;
+    border:1px solid #D9E5E2;
+    border-radius:8px;
+    margin-bottom:12px;
+    padding:8px 12px
+  }
+  .edu-shell:not(.overview-shell) .data-table td{
+    align-items:start;
+    border:0;
+    display:grid;
+    gap:8px;
+    grid-template-columns:minmax(88px,34%) minmax(0,1fr);
+    overflow-wrap:anywhere;
+    padding:7px 0;
+    text-align:left
+  }
+  .edu-shell:not(.overview-shell) .data-table td::before{
+    color:var(--ink-soft);
+    content:attr(data-label);
+    font-weight:650;
+    overflow-wrap:anywhere
+  }
+  .edu-shell:not(.overview-shell) .data-table td.row-actions{
+    display:flex;
+    flex-wrap:wrap;
+    gap:4px 10px
+  }
+  .edu-shell:not(.overview-shell) .data-table td.row-actions::before{
+    flex-basis:100%
+  }
   .resource-table,
   .payments-table{
     min-width:0
@@ -2282,7 +2362,7 @@ textarea::placeholder{
   fill:none;
   flex:0 0 18px;
   height:18px;
-  stroke:#65736F;
+  stroke:var(--ink-soft);
   stroke-linecap:round;
   stroke-width:1.8;
   width:18px
@@ -2290,7 +2370,7 @@ textarea::placeholder{
 .student-search input{
   background:transparent;
   border:0;
-  color:#181C1C;
+  color:var(--ink);
   min-height:38px;
   outline:0;
   padding:5px 0;
@@ -2302,7 +2382,7 @@ textarea::placeholder{
   background:#FFFFFF;
   border:1px solid #BDC9C6;
   border-radius:6px;
-  color:#181C1C;
+  color:var(--ink);
   min-height:40px;
   padding:7px 10px
 }
@@ -2331,20 +2411,20 @@ textarea::placeholder{
   padding:15px 16px
 }
 .payments-page .money-card span{
-  color:#3E4947;
+  color:var(--ink-soft);
   font-size:12px
 }
 .payments-page .money-card strong{
-  color:#181C1C;
+  color:var(--ink);
   display:block;
   font-size:22px;
   margin-top:7px
 }
 .payments-page .money-card.is-paid strong{
-  color:#15803D
+  color:var(--leaf)
 }
 .payments-page .money-card.is-due strong{
-  color:#B45309
+  color:var(--warning-text)
 }
 .payment-toolbar{
   align-items:end;
@@ -2358,7 +2438,7 @@ textarea::placeholder{
   padding:12px
 }
 .payment-toolbar label{
-  color:#3E4947;
+  color:var(--ink-soft);
   display:grid;
   font-size:12px;
   gap:5px
@@ -2374,7 +2454,7 @@ textarea::placeholder{
   align-items:center;
   background:#FFFFFF;
   border-top:1px solid #D9E5E2;
-  color:#65736F;
+  color:var(--ink-soft);
   display:flex;
   font-size:12px;
   justify-content:space-between;
@@ -2408,7 +2488,7 @@ textarea::placeholder{
   max-width:460px
 }
 .attendance-session-select label{
-  color:#3E4947;
+  color:var(--ink-soft);
   display:grid;
   flex:1;
   font-size:12px;
@@ -2418,7 +2498,7 @@ textarea::placeholder{
   background:#FFFFFF;
   border:1px solid #BDC9C6;
   border-radius:6px;
-  color:#181C1C;
+  color:var(--ink);
   min-height:40px;
   padding:7px 10px;
   width:100%
@@ -2436,7 +2516,7 @@ textarea::placeholder{
 }
 .attendance-session-summary{
   align-items:center;
-  color:#3E4947;
+  color:var(--ink-soft);
   display:flex;
   flex:1 1 270px;
   flex-wrap:wrap;
@@ -2444,7 +2524,7 @@ textarea::placeholder{
   gap:6px 16px
 }
 .attendance-session-summary strong{
-  color:#181C1C;
+  color:var(--ink);
   font-size:14px
 }
 .attendance-actions{
@@ -2579,10 +2659,11 @@ textarea::placeholder{
     font-size:19px
   }
   .student-toolbar-actions{
+    flex-wrap:wrap;
     width:100%
   }
   .student-toolbar-actions button{
-    flex:1
+    flex:1 1 120px
   }
   .payments-page .money-card{
     min-height:78px;
@@ -2602,6 +2683,280 @@ textarea::placeholder{
     flex:1
   }
 }
+
+.theme-toggle{
+  align-items:center;
+  background:var(--surface)!important;
+  border:1px solid var(--rule)!important;
+  border-radius:6px;
+  color:var(--ink)!important;
+  display:inline-flex;
+  height:36px;
+  justify-content:center;
+  min-height:36px!important;
+  padding:8px!important;
+  width:36px
+}
+.theme-toggle svg{
+  fill:none;
+  height:18px;
+  stroke:currentColor;
+  stroke-linecap:round;
+  stroke-linejoin:round;
+  stroke-width:1.8;
+  width:18px
+}
+.login-theme-toggle{
+  position:absolute;
+  right:20px;
+  top:20px
+}
+
+:root[data-theme="dark"] .edu-shell:not(.overview-shell){
+  background:var(--paper);
+  color:var(--ink)
+}
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) .sidebar,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) .topbar,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) .content-sheet,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) .table-scroll,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) .student-search,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) .student-filter select,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) input,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) textarea,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) select,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) .payment-toolbar,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) .attendance-controls,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) .money-card,
+:root[data-theme="dark"] .modal-sheet,
+:root[data-theme="dark"] .dialog-card,
+:root[data-theme="dark"] .confirm-dialog,
+:root[data-theme="dark"] .receipt-sheet{
+  background:var(--surface)
+}
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) .workspace,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) .sidebar,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) .topbar,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) .content-sheet,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) td,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) th,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) .page-heading,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) .student-toolbar,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) .student-search input,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) .student-filter select,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) input,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) textarea,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) select,
+:root[data-theme="dark"] .modal-sheet,
+:root[data-theme="dark"] .dialog-card,
+:root[data-theme="dark"] .confirm-dialog,
+:root[data-theme="dark"] .receipt-sheet{
+  color:var(--ink)
+}
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) .sidebar,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) .topbar,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) .brand,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) .sidebar-foot,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) .table-scroll,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) td,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) th,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) .payment-toolbar,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) .attendance-controls,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) .money-card,
+:root[data-theme="dark"] .modal-sheet,
+:root[data-theme="dark"] .dialog-card,
+:root[data-theme="dark"] .confirm-dialog,
+:root[data-theme="dark"] .receipt-sheet{
+  border-color:var(--rule)
+}
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) th,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) .data-table-pagination,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) .payment-pagination,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) tbody tr:hover,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) .nav-link:hover,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) .student-search,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) .student-filter select,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) input,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) textarea,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) select{
+  background:var(--wash)
+}
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) .nav-link,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) .brand small,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) .sidebar-foot small,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) .overview-topbar-meta,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) .muted,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) td,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) th{
+  color:var(--ink-soft)
+}
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) .nav-link.active{
+  background:#244C49;
+  color:var(--ink)
+}
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) .brand strong,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) .sidebar-foot span,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) .topbar h1,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) .page-heading h2,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) .empty-state strong,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) .money-card strong{
+  color:var(--ink)
+}
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) .page-heading p,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) .data-table-pagination,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) .payment-pagination,
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) .student-search svg{
+  color:var(--ink-soft)
+}
+:root[data-theme="dark"] .edu-shell:not(.overview-shell) .brand-mark{
+  color:var(--sun)
+}
+:root[data-theme="dark"] .overview-shell{
+  --overview-bg:var(--paper);
+  --overview-surface:var(--surface);
+  --overview-ink:var(--ink);
+  --overview-muted:var(--ink-soft);
+  --overview-primary:var(--sun);
+  --overview-primary-container:#244C49;
+  --overview-secondary:var(--ink-hover);
+  --overview-secondary-container:#244C49;
+  --overview-success:var(--leaf);
+  --overview-success-container:#173E2A;
+  --overview-warning:var(--warning-text);
+  --overview-warning-container:#4A3A16;
+  --overview-outline:var(--rule);
+  --overview-outline-strong:var(--input-hover);
+  --overview-surface-low:var(--wash)
+}
+
+:root[data-theme="dark"] .app-frame,
+:root[data-theme="dark"] .login-page,
+:root[data-theme="dark"] .login-sheet,
+:root[data-theme="dark"] .modal-sheet,
+:root[data-theme="dark"] .dialog-card,
+:root[data-theme="dark"] .confirm-dialog,
+:root[data-theme="dark"] .receipt-sheet{
+  color:var(--ink)
+}
+:root[data-theme="dark"] .app-frame h1,
+:root[data-theme="dark"] .app-frame h2,
+:root[data-theme="dark"] .app-frame h3,
+:root[data-theme="dark"] .login-page h1,
+:root[data-theme="dark"] .modal-sheet h1,
+:root[data-theme="dark"] .modal-sheet h2,
+:root[data-theme="dark"] .modal-sheet h3,
+:root[data-theme="dark"] .dialog-card h1,
+:root[data-theme="dark"] .dialog-card h2,
+:root[data-theme="dark"] .dialog-card h3,
+:root[data-theme="dark"] .confirm-dialog h2{
+  color:var(--ink)
+}
+:root[data-theme="dark"] .app-frame p,
+:root[data-theme="dark"] .app-frame small,
+:root[data-theme="dark"] .app-frame dt,
+:root[data-theme="dark"] .app-frame label,
+:root[data-theme="dark"] .app-frame .muted,
+:root[data-theme="dark"] .app-frame .ink-soft,
+:root[data-theme="dark"] .login-page p,
+:root[data-theme="dark"] .login-page label,
+:root[data-theme="dark"] .modal-sheet p,
+:root[data-theme="dark"] .modal-sheet small,
+:root[data-theme="dark"] .modal-sheet dt,
+:root[data-theme="dark"] .modal-sheet label,
+:root[data-theme="dark"] .dialog-card p,
+:root[data-theme="dark"] .dialog-card dt,
+:root[data-theme="dark"] .dialog-card label,
+:root[data-theme="dark"] .confirm-dialog p,
+:root[data-theme="dark"] .receipt-sheet p,
+:root[data-theme="dark"] .receipt-sheet dt,
+:root[data-theme="dark"] .receipt-sheet dd{
+  color:var(--ink-soft)
+}
+:root[data-theme="dark"] .app-frame td,
+:root[data-theme="dark"] .app-frame td::before,
+:root[data-theme="dark"] .app-frame th,
+:root[data-theme="dark"] .app-frame caption,
+:root[data-theme="dark"] .modal-sheet td,
+:root[data-theme="dark"] .modal-sheet th,
+:root[data-theme="dark"] .dialog-card td,
+:root[data-theme="dark"] .dialog-card th,
+:root[data-theme="dark"] .receipt-sheet td,
+:root[data-theme="dark"] .receipt-sheet th{
+  color:var(--ink)
+}
+:root[data-theme="dark"] .class-detail-grid,
+:root[data-theme="dark"] .payment-toolbar,
+:root[data-theme="dark"] .attendance-controls,
+:root[data-theme="dark"] .payments-page .money-card,
+:root[data-theme="dark"] .session-bar,
+:root[data-theme="dark"] .student-search,
+:root[data-theme="dark"] .resource-table tr,
+:root[data-theme="dark"] .payments-table tr,
+:root[data-theme="dark"] .data-table tr,
+:root[data-theme="dark"] .receipt-sheet,
+:root[data-theme="dark"] .login-sheet,
+:root[data-theme="dark"] .modal-sheet,
+:root[data-theme="dark"] .dialog-card,
+:root[data-theme="dark"] .confirm-dialog{
+  background:var(--surface)
+}
+:root[data-theme="dark"] .class-detail-grid,
+:root[data-theme="dark"] .class-detail-grid>div,
+:root[data-theme="dark"] .payment-toolbar,
+:root[data-theme="dark"] .attendance-controls,
+:root[data-theme="dark"] .payments-page .money-card,
+:root[data-theme="dark"] .session-bar,
+:root[data-theme="dark"] .student-search,
+:root[data-theme="dark"] .resource-table tr,
+:root[data-theme="dark"] .payments-table tr,
+:root[data-theme="dark"] .data-table tr,
+:root[data-theme="dark"] .receipt-sheet,
+:root[data-theme="dark"] .login-sheet,
+:root[data-theme="dark"] .modal-sheet,
+:root[data-theme="dark"] .dialog-card,
+:root[data-theme="dark"] .confirm-dialog{
+  border-color:var(--rule)
+}
+:root[data-theme="dark"] .app-frame input,
+:root[data-theme="dark"] .app-frame textarea,
+:root[data-theme="dark"] .app-frame select,
+:root[data-theme="dark"] .login-page input,
+:root[data-theme="dark"] .login-page textarea,
+:root[data-theme="dark"] .modal-sheet input,
+:root[data-theme="dark"] .modal-sheet textarea,
+:root[data-theme="dark"] .modal-sheet select,
+:root[data-theme="dark"] .dialog-card input,
+:root[data-theme="dark"] .dialog-card textarea,
+:root[data-theme="dark"] .dialog-card select{
+  background:var(--wash);
+  border-color:var(--rule);
+  color:var(--ink);
+  color-scheme:dark
+}
+:root[data-theme="dark"] .app-frame input::placeholder,
+:root[data-theme="dark"] .app-frame textarea::placeholder,
+:root[data-theme="dark"] .login-page input::placeholder,
+:root[data-theme="dark"] .modal-sheet input::placeholder,
+:root[data-theme="dark"] .modal-sheet textarea::placeholder,
+:root[data-theme="dark"] .dialog-card input::placeholder,
+:root[data-theme="dark"] .dialog-card textarea::placeholder{
+  color:var(--input-hover)
+}
+:root[data-theme="dark"] .plain-button,
+:root[data-theme="dark"] .text-action,
+:root[data-theme="dark"] .table-sort,
+:root[data-theme="dark"] .password-toggle,
+:root[data-theme="dark"] .status-choice,
+:root[data-theme="dark"] .theme-toggle{
+  color:var(--ink)
+}
+:root[data-theme="dark"] .plain-button,
+:root[data-theme="dark"] .status-choice,
+:root[data-theme="dark"] .theme-toggle{
+  background:var(--surface);
+  border-color:var(--rule)
+}
+
 @media print{
   @page{
     margin:14mm

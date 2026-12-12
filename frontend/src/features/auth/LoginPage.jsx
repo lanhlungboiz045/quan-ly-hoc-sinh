@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { getPreferredTheme, getStoredTheme, setTheme } from "../../lib/theme.js";
 
 export default function LoginPage({ onLogin, error }) {
   const [username, setUsername] = useState(() => localStorage.getItem("login-username") || "");
@@ -6,6 +7,13 @@ export default function LoginPage({ onLogin, error }) {
   const [showPassword, setShowPassword] = useState(false);
   const [rememberUsername, setRememberUsername] = useState(() => Boolean(localStorage.getItem("login-username")));
   const [busy, setBusy] = useState(false);
+  const [theme, setThemeState] = useState(() => getStoredTheme() || getPreferredTheme());
+
+  useEffect(() => setTheme(theme), [theme]);
+
+  function toggleTheme() {
+    setThemeState((current) => (current === "dark" ? "light" : "dark"));
+  }
 
   async function submit(event) {
     event.preventDefault();
@@ -23,6 +31,15 @@ export default function LoginPage({ onLogin, error }) {
 
   return (
     <main className="login-page">
+      <button
+        type="button"
+        className="theme-toggle login-theme-toggle"
+        aria-label={theme === "dark" ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"}
+        aria-pressed={theme === "dark"}
+        onClick={toggleTheme}
+      >
+        {theme === "dark" ? "Sáng" : "Tối"}
+      </button>
       <section className="login-sheet" aria-labelledby="login-title">
         <header className="login-header">
           <div className="login-brand" aria-label="EduCore">
