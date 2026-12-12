@@ -66,3 +66,56 @@
   --chart-neutral: #C5E6E1;
   --chart-track: #EBEFED;
 }
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --paper: #101923;
+    --surface: #182430;
+    --input-bg: #182430;
+    --ink: #EDF4F2;
+    --ink-soft: #BBC7C4;
+    --leaf: #66D79A;
+    --sun: #7DCCC4;
+    --brick: #FFB4AB;
+    --rule: #3A4A55;
+    --wash: #1A2833;
+    --sidebar-bg: #182430;
+    --sidebar-ink: #EDF4F2;
+    --sidebar-muted: #BBC7C4;
+    --sidebar-rule: #3A4A55;
+    --sidebar-hover: #22323F;
+    --sidebar-active: #244C49;
+    --topbar-bg: #182430;
+    --table-header: #1A2833;
+    --row-hover: #1A2833;
+    --empty-bg: #1A2833;
+    --empty-border: #3A4A55;
+    --input-border: #3A4A55;
+    --input-divider: #31424E;
+    --input-hover: #8CA09A;
+    --link: #7DCCC4;
+    --ink-hover: #BCE4DF;
+    --danger-hover: #FFB4AB;
+    --success-bg: #173E2A;
+    --success-text: #66D79A;
+    --error-bg: #54232A;
+    --error-text: #FFB4AB;
+    --warning-bg: #4A3A16;
+    --warning-text: #FDE68A;
+    --info-bg: #244C49;
+    --info-text: #BCE4DF;
+    --backdrop: #00000099;
+    --dialog-shadow: 0 20px 50px #00000066;
+    --receipt-shadow: 0 18px 48px #00000055;
+    --button-bg: #7DCCC4;
+    --button-text: #102321;
+    --button-hover: #A6DDD7;
+    --danger-button-bg: #FFB4AB;
+    --danger-button-hover: #FFDAD6;
+    --danger-button-text: #5B1B1B;
+    --chart-accent: #7DCCC4;
+    --chart-neutral: #244C49;
+    --chart-track: #293943;
+  }
+}

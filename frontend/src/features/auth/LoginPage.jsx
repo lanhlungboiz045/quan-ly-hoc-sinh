@@ -62,6 +62,7 @@ export default function LoginPage({ onLogin, error }) {
               <input
                 required
                 type={showPassword ? "text" : "password"}
+                aria-label="Mật khẩu"
                 autoComplete="current-password"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}

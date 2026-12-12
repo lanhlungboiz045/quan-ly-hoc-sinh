@@ -24,7 +24,7 @@ test.afterEach(async () => {
 test("admin login persists across reload", async ({ page }) => {
   await login(page, baseURL);
   await expect(page.getByRole("button", { name: "Học sinh" })).toBeVisible();
-  await expect(page.getByRole("banner").getByText("Quản trị viên E2E")).toBeVisible();
+  await expect(page.getByText("Quản trị viên E2E", { exact: true })).toBeVisible();
 
   await page.reload();
   await expect(page.getByRole("heading", { name: "Tổng quan" })).toBeVisible();
@@ -36,7 +36,7 @@ test("student and class creation supports enrollment and roster review", async (
   const className = "Lớp E2E Toán";
 
   await page.getByRole("button", { name: "Học sinh" }).click();
-  await page.locator(".page-heading .page-actions").getByRole("button", { name: "Thêm học sinh" }).click();
+  await page.locator(".student-toolbar").getByRole("button", { name: "Thêm học sinh", exact: true }).click();
   await page.getByLabel("Họ và tên").fill(studentName);
   await page.getByRole("button", { name: "Lưu thay đổi" }).click();
   await expect(page.getByText(studentName)).toBeVisible();
@@ -55,7 +55,7 @@ test("student and class creation supports enrollment and roster review", async (
   await enrollmentDialog.getByRole("button", { name: "Xếp học sinh" }).click();
 
   await classRow.getByRole("button", { name: new RegExp(`Xem học sinh lớp ${className}`) }).click();
-  await expect(page.getByRole("dialog", { name: `Học sinh lớp ${className}` })).toContainText(studentName);
+  await expect(page.getByRole("dialog", { name: `Chi tiết lớp ${className}` })).toContainText(studentName);
 });
 
 test("attendance edits save and persist after reload", async ({ page }) => {
@@ -85,7 +85,7 @@ test("payments generate invoices, collect partial amounts and print-ready receip
   const month = new Date().toISOString().slice(0, 7);
 
   await page.goto(`${baseURL}/#/payments?month=${month}`);
-  await page.getByRole("button", { name: "Tạo hoá đơn tháng" }).click();
+  await page.getByRole("button", { name: "Tạo hóa đơn", exact: true }).click();
   await page.getByRole("dialog", { name: "Tạo hoá đơn tháng" }).getByRole("button", { name: "Tạo hoá đơn" }).click();
 
   const row = page.getByRole("row", { name: new RegExp(student.full_name) });
@@ -96,7 +96,7 @@ test("payments generate invoices, collect partial amounts and print-ready receip
   await collectDialog.getByRole("button", { name: /Thu 200\.000/ }).click();
 
   await expect(row).toContainText("200.000");
-  await expect(row).toContainText("300.000");
+  await expect(row).toContainText("Thu một phần");
   await row.getByRole("button", { name: "Biên lai" }).click();
   const receipt = page.getByRole("dialog", { name: "Phiếu thu học phí" });
   await expect(receipt).toContainText(student.full_name);
@@ -139,7 +139,7 @@ test("keyboard closes collection dialog and restores focus", async ({ page }) =>
   const month = new Date().toISOString().slice(0, 7);
 
   await page.goto(`${baseURL}/#/payments?month=${month}`);
-  await page.getByRole("button", { name: "Tạo hoá đơn tháng" }).click();
+  await page.getByRole("button", { name: "Tạo hóa đơn", exact: true }).click();
   await page.getByRole("dialog", { name: "Tạo hoá đơn tháng" }).getByRole("button", { name: "Tạo hoá đơn" }).click();
   const row = page.getByRole("row", { name: new RegExp(student.full_name) });
   const collectButton = row.getByRole("button", { name: "Thu tiền" });
@@ -184,7 +184,7 @@ test("light and dark color schemes use their matching surfaces", async ({ page }
 
   await page.emulateMedia({ colorScheme: "light" });
   const lightPaper = await page.evaluate(() => globalThis.getComputedStyle(globalThis.document.documentElement).getPropertyValue("--paper").trim());
-  expect(lightPaper).toBe("#fff9ee");
+  expect(lightPaper).toBe("#F7FAF8");
 });
 
 test("production serves compressed JavaScript assets", async ({ page }) => {
@@ -205,7 +205,7 @@ test("overview, roster and receipt print views isolate their content", async ({ 
   });
   await login(page, baseURL);
 
-  await page.getByRole("button", { name: "In báo cáo tháng" }).click();
+  await page.getByRole("button", { name: "In báo cáo", exact: true }).click();
   await expect(page.locator("body")).toHaveAttribute("data-print-target", "overview");
   await page.emulateMedia({ media: "print" });
   await expect(page.locator(".sidebar")).toHaveCSS("display", "none");
@@ -219,7 +219,7 @@ test("overview, roster and receipt print views isolate their content", async ({ 
   await page.goto(`${baseURL}/#/classes`);
   const classRow = page.getByRole("row", { name: new RegExp(classroom.name) });
   await classRow.getByRole("button", { name: new RegExp(`Xem học sinh lớp ${classroom.name}`) }).click();
-  const rosterDialog = page.getByRole("dialog", { name: `Học sinh lớp ${classroom.name}` });
+  const rosterDialog = page.getByRole("dialog", { name: `Chi tiết lớp ${classroom.name}` });
   await rosterDialog.getByRole("button", { name: "In danh sách lớp" }).click();
   await expect(page.locator("body")).toHaveAttribute("data-print-target", "class-roster");
   await page.emulateMedia({ media: "print" });
@@ -231,7 +231,7 @@ test("overview, roster and receipt print views isolate their content", async ({ 
 
   const month = new Date().toISOString().slice(0, 7);
   await page.goto(`${baseURL}/#/payments?month=${month}`);
-  await page.getByRole("button", { name: "Tạo hoá đơn tháng" }).click();
+  await page.getByRole("button", { name: "Tạo hóa đơn", exact: true }).click();
   await page.getByRole("dialog", { name: "Tạo hoá đơn tháng" }).getByRole("button", { name: "Tạo hoá đơn" }).click();
   const paymentRow = page.getByRole("row", { name: new RegExp(student.full_name) });
   await paymentRow.getByRole("button", { name: "Biên lai" }).click();

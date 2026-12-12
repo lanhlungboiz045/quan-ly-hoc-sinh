@@ -97,8 +97,8 @@ export async function createE2eEnvironment() {
 
 export async function login(page, baseURL, credentials = adminCredentials, expectedHeading = "Tổng quan") {
   await page.goto(baseURL);
-  await page.getByLabel("Tên đăng nhập").fill(credentials.username);
-  await page.getByLabel("Mật khẩu").fill(credentials.password);
+  await page.getByRole("textbox", { name: "Tên đăng nhập", exact: true }).fill(credentials.username);
+  await page.getByLabel("Mật khẩu", { exact: true }).fill(credentials.password);
   await page.getByRole("button", { name: "Đăng nhập" }).click();
   await page.getByRole("heading", { name: expectedHeading }).waitFor();
 }
