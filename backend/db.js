@@ -123,6 +123,38 @@ const migrations = [
     UPDATE schedules SET starts_at = replace(datetime(starts_at, 'localtime'), ' ', 'T') WHERE starts_at LIKE '%Z';
     UPDATE schedules SET ends_at = replace(datetime(ends_at, 'localtime'), ' ', 'T') WHERE ends_at LIKE '%Z';
   `,
+  `
+    ALTER TABLE students ADD COLUMN grade_level INTEGER CHECK(grade_level IS NULL OR grade_level BETWEEN 1 AND 12);
+    ALTER TABLE classes ADD COLUMN grade_level INTEGER CHECK(grade_level IS NULL OR grade_level BETWEEN 1 AND 12);
+  `,
+  `
+    UPDATE students SET grade_level = NULL WHERE grade_level IS NOT NULL AND grade_level NOT BETWEEN 6 AND 9;
+    UPDATE classes SET grade_level = NULL WHERE grade_level IS NOT NULL AND grade_level NOT BETWEEN 6 AND 9;
+    CREATE TRIGGER students_grade_level_scope_insert
+    BEFORE INSERT ON students
+    WHEN NEW.grade_level IS NOT NULL AND NEW.grade_level NOT BETWEEN 6 AND 9
+    BEGIN
+      SELECT RAISE(ABORT, 'Khối phải từ 6 đến 9.');
+    END;
+    CREATE TRIGGER students_grade_level_scope_update
+    BEFORE UPDATE OF grade_level ON students
+    WHEN NEW.grade_level IS NOT NULL AND NEW.grade_level NOT BETWEEN 6 AND 9
+    BEGIN
+      SELECT RAISE(ABORT, 'Khối phải từ 6 đến 9.');
+    END;
+    CREATE TRIGGER classes_grade_level_scope_insert
+    BEFORE INSERT ON classes
+    WHEN NEW.grade_level IS NOT NULL AND NEW.grade_level NOT BETWEEN 6 AND 9
+    BEGIN
+      SELECT RAISE(ABORT, 'Khối phải từ 6 đến 9.');
+    END;
+    CREATE TRIGGER classes_grade_level_scope_update
+    BEFORE UPDATE OF grade_level ON classes
+    WHEN NEW.grade_level IS NOT NULL AND NEW.grade_level NOT BETWEEN 6 AND 9
+    BEGIN
+      SELECT RAISE(ABORT, 'Khối phải từ 6 đến 9.');
+    END;
+  `,
 ];
 
 export function createDatabase(filename) {

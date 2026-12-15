@@ -134,6 +134,7 @@ export const router = createHashRouter([
       { path: "overview", element: <Route element={<OverviewScreen />} /> },
       { path: "students", element: <Route element={<StudentsScreen />} /> },
       { path: "classes", element: <Route element={<ClassesScreen />} /> },
+      { path: "classes/:classId", element: <Route element={<ClassesScreen />} /> },
       { path: "schedules", element: <Route element={<SchedulesScreen />} /> },
       { path: "attendance", element: <Route element={<AttendanceScreen />} /> },
       { path: "grades", element: <Route element={<GradesScreen />} /> },

@@ -1,6 +1,6 @@
 import express from "express";
 import { requireAdmin } from "../auth.js";
-import { intId, requiredString, validateMoney, wrap } from "../http.js";
+import { gradeLevel, intId, requiredString, validateMoney, wrap } from "../http.js";
 
 export function createClassesRouter(db, store) {
   const router = express.Router();
@@ -9,12 +9,18 @@ export function createClassesRouter(db, store) {
     const name = requiredString(req.body?.name, "Tên lớp");
     const monthlyFeeVnd = req.body?.monthly_fee_vnd ?? 0;
     validateMoney(monthlyFeeVnd);
-    res.status(201).json(store.createClass({ name, description: req.body.description, monthlyFeeVnd }));
+    res.status(201).json(store.createClass({ name, description: req.body.description, monthlyFeeVnd, gradeLevel: gradeLevel(req.body?.grade_level) }));
   }));
   router.patch("/:id", requireAdmin, wrap((req, res) => {
     const monthlyFeeVnd = req.body?.monthly_fee_vnd ?? 0;
     validateMoney(monthlyFeeVnd);
-    const row = store.updateClass(intId(req.params.id), { name: requiredString(req.body?.name, "Tên lớp"), description: req.body.description, monthlyFeeVnd, isActive: req.body.is_active !== false });
+    const row = store.updateClass(intId(req.params.id), {
+      name: requiredString(req.body?.name, "Tên lớp"),
+      description: req.body.description,
+      monthlyFeeVnd,
+      gradeLevel: req.body?.grade_level === undefined ? undefined : gradeLevel(req.body.grade_level),
+      isActive: req.body.is_active !== false,
+    });
     if (!row) return res.status(404).json({ error: "Không tìm thấy lớp học." });
     res.json(row);
   }));

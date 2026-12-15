@@ -10,9 +10,16 @@ export function createEnrollmentsRouter(db, store) {
   })));
   router.post("/", requireAdmin, wrap((req, res) => {
     const classId = intId(req.body?.class_id);
-    const studentId = intId(req.body?.student_id);
     const joinedOn = requiredString(req.body?.joined_on, "Ngày nhập học");
-    if (!Number.isInteger(classId) || !Number.isInteger(studentId) || !/^\d{4}-\d{2}-\d{2}$/.test(joinedOn)) throw new Error("Thông tin xếp lớp không hợp lệ.");
+    if (!Number.isInteger(classId) || !/^\d{4}-\d{2}-\d{2}$/.test(joinedOn)) throw new Error("Thông tin xếp lớp không hợp lệ.");
+    if (Array.isArray(req.body?.student_ids)) {
+      const studentIds = req.body.student_ids.map(intId);
+      if (!studentIds.length || studentIds.some((id) => !Number.isInteger(id))) throw new Error("Chọn ít nhất một học sinh hợp lệ.");
+      res.status(201).json(store.createEnrollments({ classId, studentIds, joinedOn }));
+      return;
+    }
+    const studentId = intId(req.body?.student_id);
+    if (!Number.isInteger(studentId)) throw new Error("Thông tin xếp lớp không hợp lệ.");
     res.status(201).json(store.createEnrollment({ classId, studentId, joinedOn }));
   }));
   router.post("/:id/leave", requireAdmin, wrap((req, res) => {

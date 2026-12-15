@@ -213,8 +213,8 @@ export default function PaymentsPage() {
                 <th scope="col">Học sinh</th>
                 <th scope="col">Lớp</th>
                 <th scope="col">Tháng</th>
-                <th scope="col">Đến hạn</th>
-                <th scope="col">Đã thu</th>
+                <th scope="col" className="num">Đến hạn</th>
+                <th scope="col" className="num">Đã thu</th>
                 <th scope="col">Tình trạng</th>
                 <th scope="col">Thao tác</th>
               </tr>

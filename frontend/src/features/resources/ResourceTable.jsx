@@ -13,7 +13,6 @@ export default function ResourceTable({
   onEdit,
   onAssign,
   onEnroll,
-  onViewStudents,
   onViewClass,
   onLeave,
   onToggle,
@@ -87,17 +86,7 @@ export default function ResourceTable({
       );
     }
     if (resource === "classes" && column.key === "student_count") {
-      return (
-        <button
-          type="button"
-          className="text-action class-student-count"
-          disabled={busy}
-          aria-label={`${show(row, column.key)} học sinh · Xem học sinh lớp ${row.name}`}
-          onClick={() => onViewStudents(row)}
-        >
-          {show(row, column.key)} học sinh
-        </button>
-      );
+      return `${show(row, column.key)} học sinh`;
     }
     return show(row, column.key);
   }
@@ -108,7 +97,7 @@ export default function ResourceTable({
       columns={columns}
       rows={rows}
       renderCell={renderCell}
-      renderActions={renderActions}
+      renderActions={resource === "classes" ? undefined : renderActions}
       className="resource-table"
     />
   );

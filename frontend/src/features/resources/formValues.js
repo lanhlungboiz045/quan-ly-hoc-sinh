@@ -28,7 +28,8 @@ export function toResourcePayload(resource, form, teacher) {
   for (const [key, , type] of schemas[resource].fields) {
     if (resource === "students" && teacher && key === "status") continue;
     let value = form[key];
-    if (type === "number" || ["class_id", "schedule_id", "enrollment_id"].includes(key)) value = value === "" ? null : Number(value);
+    if (type === "gradeLevel") value = value === "" || value == null ? null : Number(value);
+    else if (type === "number" || ["class_id", "schedule_id", "enrollment_id"].includes(key)) value = value === "" ? null : Number(value);
     if (type === "datetime-local" && value) value = toWallClock(value);
     body[key] = value ?? "";
   }

@@ -27,6 +27,43 @@ Remove-Item Env:INITIAL_ADMIN_USERNAME, Env:INITIAL_ADMIN_PASSWORD, Env:INITIAL_
 
 Mật khẩu dùng `scrypt` với salt ngẫu nhiên; lệnh không in mật khẩu. Seed thất bại nếu username đã tồn tại.
 
+## Nạp dữ liệu mẫu
+
+Chạy dữ liệu demo vào database hiện tại:
+
+```powershell
+npm run seed:demo
+```
+
+Nếu database đã có dữ liệu, lệnh sẽ dừng để tránh ghi đè. Để xóa toàn bộ dữ liệu ứng dụng rồi nạp lại bộ demo:
+
+```powershell
+npm run seed:demo -- --reset
+```
+
+Luôn dừng backend trước khi seed database. Tài khoản demo:
+
+- Quản trị viên: `demo-admin` / `DemoAdmin2026!`
+- Giáo viên: `demo-giaovien1`, `demo-giaovien2`, `demo-giaovien3`
+- Mật khẩu chung của giáo viên: `GiaoVien2026!`
+
+Dữ liệu demo gồm 4 lớp, 18 học sinh, lịch học, điểm danh, điểm kiểm tra và học phí tháng 9–12/2026.
+
+## Tạo database demo riêng
+
+Tạo hoặc làm mới file `backend/data.demo.sqlite` mà không thay đổi database chính:
+
+```powershell
+npm run seed:demo:db
+```
+
+Chạy ứng dụng bằng database demo bằng cách khai báo `DATABASE_PATH`:
+
+```powershell
+$env:DATABASE_PATH = "backend/data.demo.sqlite"
+npm run dev:backend
+```
+
 ## Chạy phát triển
 
 Mở hai terminal:
@@ -89,6 +126,7 @@ Lighthouse Accessibility mục tiêu ≥95 chưa được đo trong môi trườ
 - Giáo viên không xem được điểm, học phí và báo cáo.
 - Backend kiểm tra session và phân quyền; frontend không phải ranh giới bảo mật.
 - Học sinh rút rồi nhập lại tạo đợt ghi danh mới. Chuyên cần kiểm tra hiệu lực đợt học ở ngày buổi học.
+- Ứng dụng giới hạn cho THCS (khối 6–9). Khi xếp nhiều học sinh cùng lúc, danh sách chỉ gồm học sinh đang học, cùng khối và chưa thuộc lớp. Dữ liệu cũ cần khai báo khối ở thông tin học sinh và lớp trước khi xếp mới.
 
 ## Giới hạn
 

@@ -9,6 +9,8 @@
   "scripts": {
     "dev:backend": "npm run dev --workspace backend",
     "dev:frontend": "npm run dev --workspace frontend",
+    "seed:demo": "npm run seed:demo --workspace backend",
+    "seed:demo:db": "npm run seed:demo:db --workspace backend",
     "start": "npm run start --workspace backend",
     "test": "npm run test --workspaces --if-present",
     "test:e2e": "npm run build --workspace frontend && playwright test",

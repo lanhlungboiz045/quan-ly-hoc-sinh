@@ -27,6 +27,13 @@ export function requiredString(value, label) {
   return value.trim();
 }
 
+export function gradeLevel(value) {
+  if (value === undefined || value === null || value === "") return null;
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed < 6 || parsed > 9) throw new Error("Khối phải từ 6 đến 9 (THCS).");
+  return parsed;
+}
+
 export function validateMoney(value) {
   if (!Number.isSafeInteger(value) || value < 0) throw new Error("Số tiền phải là số nguyên VND không âm.");
 }

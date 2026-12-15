@@ -6,6 +6,8 @@
     "dev": "node --watch server.js",
     "start": "node server.js",
     "seed:admin": "node seed-admin.js",
+    "seed:demo": "node seed-demo.js",
+    "seed:demo:db": "node seed-demo.js --reset --demo-db",
     "test": "node --test"
   },
   "dependencies": {

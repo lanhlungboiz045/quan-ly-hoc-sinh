@@ -29,6 +29,21 @@ export function createStore(db) {
       throw new Error("Học sinh không thuộc lớp hoặc chưa/không còn theo học vào ngày buổi học.");
     }
   }
+  function createEnrollmentRecord({ classId, studentId, joinedOn }, requireGradeMatch = false) {
+    if (!isValidDate(joinedOn)) throw new Error("Ngày nhập học không hợp lệ.");
+    const student = db.prepare("SELECT status, grade_level FROM students WHERE id = ?").get(studentId);
+    const classRow = db.prepare("SELECT is_active, grade_level FROM classes WHERE id = ?").get(classId);
+    if (!student || student.status !== "ACTIVE") throw new Error("Chỉ xếp lớp cho học sinh đang học.");
+    if (!classRow || !classRow.is_active) throw new Error("Chỉ xếp lớp vào lớp đang hoạt động.");
+    if (requireGradeMatch && (student.grade_level === null || classRow.grade_level === null)) {
+      throw new Error("Cần khai báo khối của học sinh và lớp trước khi xếp lớp.");
+    }
+    if (student.grade_level !== null && classRow.grade_level !== null && student.grade_level !== classRow.grade_level) {
+      throw new Error("Chỉ xếp học sinh cùng khối với lớp.");
+    }
+    const result = db.prepare("INSERT INTO enrollments(class_id, student_id, joined_on) VALUES (?, ?, ?)").run(classId, studentId, joinedOn);
+    return db.prepare("SELECT * FROM enrollments WHERE id = ?").get(result.lastInsertRowid);
+  }
   return {
     getUser,
     findUserByUsername(username) {
@@ -86,12 +101,12 @@ export function createStore(db) {
         FROM classes LEFT JOIN class_teachers ON class_teachers.class_id = classes.id LEFT JOIN users ON users.id = class_teachers.teacher_id
         ${includeInactive ? "" : "WHERE classes.is_active = 1"} GROUP BY classes.id ORDER BY classes.name`).all().map((row) => ({ ...row, teachers: JSON.parse(row.teachers_json) }));
     },
-    createClass({ name, description = "", monthlyFeeVnd = 0 }) {
-      const result = db.prepare("INSERT INTO classes(name, description, monthly_fee_vnd) VALUES (?, ?, ?)").run(clean(name), clean(description), monthlyFeeVnd);
+    createClass({ name, description = "", monthlyFeeVnd = 0, gradeLevel = null }) {
+      const result = db.prepare("INSERT INTO classes(name, description, monthly_fee_vnd, grade_level) VALUES (?, ?, ?, ?)").run(clean(name), clean(description), monthlyFeeVnd, gradeLevel);
       return db.prepare("SELECT * FROM classes WHERE id = ?").get(result.lastInsertRowid);
     },
-    updateClass(id, { name, description = "", monthlyFeeVnd = 0, isActive = true }) {
-      const result = db.prepare("UPDATE classes SET name = ?, description = ?, monthly_fee_vnd = ?, is_active = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(clean(name), clean(description), monthlyFeeVnd, isActive ? 1 : 0, id);
+    updateClass(id, { name, description = "", monthlyFeeVnd = 0, gradeLevel, isActive = true }) {
+      const result = db.prepare("UPDATE classes SET name = ?, description = ?, monthly_fee_vnd = ?, grade_level = COALESCE(?, grade_level), is_active = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(clean(name), clean(description), monthlyFeeVnd, gradeLevel ?? null, isActive ? 1 : 0, id);
       return result.changes ? db.prepare("SELECT * FROM classes WHERE id = ?").get(id) : undefined;
     },
     assignTeachers(classId, teacherIds) {
@@ -125,13 +140,13 @@ export function createStore(db) {
       return student && { ...student, classes: db.prepare("SELECT c.id, c.name FROM enrollments e JOIN classes c ON c.id = e.class_id WHERE e.student_id = ? AND e.status = 'ACTIVE' ORDER BY c.name").all(id) };
     },
     createStudent(data) {
-      const result = db.prepare("INSERT INTO students(full_name, date_of_birth, contact_phone, address, notes) VALUES (?, ?, ?, ?, ?)").run(clean(data.full_name), clean(data.date_of_birth), clean(data.contact_phone), clean(data.address), clean(data.notes));
+      const result = db.prepare("INSERT INTO students(full_name, date_of_birth, contact_phone, address, notes, grade_level) VALUES (?, ?, ?, ?, ?, ?)").run(clean(data.full_name), clean(data.date_of_birth), clean(data.contact_phone), clean(data.address), clean(data.notes), data.grade_level ?? null);
       return this.getStudent(result.lastInsertRowid);
     },
     updateStudent(id, data) {
       const result = data.status === undefined
-        ? db.prepare("UPDATE students SET full_name = ?, date_of_birth = ?, contact_phone = ?, address = ?, notes = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(clean(data.full_name), clean(data.date_of_birth), clean(data.contact_phone), clean(data.address), clean(data.notes), id)
-        : db.prepare("UPDATE students SET full_name = ?, date_of_birth = ?, contact_phone = ?, address = ?, notes = ?, status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(clean(data.full_name), clean(data.date_of_birth), clean(data.contact_phone), clean(data.address), clean(data.notes), data.status, id);
+        ? db.prepare("UPDATE students SET full_name = ?, date_of_birth = ?, contact_phone = ?, address = ?, notes = ?, grade_level = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(clean(data.full_name), clean(data.date_of_birth), clean(data.contact_phone), clean(data.address), clean(data.notes), data.grade_level ?? null, id)
+        : db.prepare("UPDATE students SET full_name = ?, date_of_birth = ?, contact_phone = ?, address = ?, notes = ?, status = ?, grade_level = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(clean(data.full_name), clean(data.date_of_birth), clean(data.contact_phone), clean(data.address), clean(data.notes), data.status, data.grade_level ?? null, id);
       return result.changes ? this.getStudent(id) : undefined;
     },
     setStudentStatus(id, status) {
@@ -149,13 +164,12 @@ export function createStore(db) {
       return db.prepare(`SELECT e.*, s.full_name, c.name AS class_name FROM enrollments e JOIN students s ON s.id = e.student_id JOIN classes c ON c.id = e.class_id ${conditions.length ? `WHERE ${conditions.join(" AND ")}` : ""} ORDER BY e.joined_on DESC, e.id DESC`).all(...params);
     },
     createEnrollment({ classId, studentId, joinedOn }) {
-      if (!isValidDate(joinedOn)) throw new Error("Ngày nhập học không hợp lệ.");
-      const student = db.prepare("SELECT status FROM students WHERE id = ?").get(studentId);
-      const classRow = db.prepare("SELECT is_active FROM classes WHERE id = ?").get(classId);
-      if (!student || student.status !== "ACTIVE") throw new Error("Chỉ xếp lớp cho học sinh đang học.");
-      if (!classRow || !classRow.is_active) throw new Error("Chỉ xếp lớp vào lớp đang hoạt động.");
-      const result = db.prepare("INSERT INTO enrollments(class_id, student_id, joined_on) VALUES (?, ?, ?)").run(classId, studentId, joinedOn);
-      return db.prepare("SELECT * FROM enrollments WHERE id = ?").get(result.lastInsertRowid);
+      return createEnrollmentRecord({ classId, studentId, joinedOn });
+    },
+    createEnrollments({ classId, studentIds, joinedOn }) {
+      return tx(() => [...new Set(studentIds)].map((studentId) =>
+        createEnrollmentRecord({ classId, studentId, joinedOn }, true),
+      ))();
     },
     leaveEnrollment(id, leftOn) {
       if (!isValidDate(leftOn)) throw new Error("Ngày rút lớp không hợp lệ.");

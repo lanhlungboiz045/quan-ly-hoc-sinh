@@ -2,15 +2,18 @@ import express from "express";
 import { isValidDate } from "../dates.js";
 import { requireAdmin } from "../auth.js";
 import { requireAssignedClass, teacherCanAccessStudent } from "../permissions.js";
-import { intId, requiredString, wrap } from "../http.js";
+import { gradeLevel, intId, requiredString, wrap } from "../http.js";
 
 const textFields = ["full_name", "date_of_birth", "contact_phone", "address", "notes"];
 
 function studentPayload(body = {}) {
-  return Object.fromEntries(textFields.map((key) => [
-    key,
-    typeof body[key] === "string" ? body[key].trim() : "",
-  ]));
+  return {
+    ...Object.fromEntries(textFields.map((key) => [
+      key,
+      typeof body[key] === "string" ? body[key].trim() : "",
+    ])),
+    grade_level: gradeLevel(body.grade_level),
+  };
 }
 
 function validateOptionalDate(value, label) {

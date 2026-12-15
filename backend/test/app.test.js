@@ -203,6 +203,57 @@ test("class list exposes live student counts matching active roster after enroll
   assert.deepEqual(await (await request(`/api/students?classId=${classRow.id}`)).json(), []);
 });
 
+test("student and class routes only accept middle-school grades 6 through 9", async () => {
+  const student = await request("/api/students", {
+    method: "POST",
+    body: JSON.stringify({ full_name: "Học sinh khối 8 API", grade_level: "8" }),
+  });
+  assert.equal(student.status, 201);
+  assert.equal((await student.json()).grade_level, 8);
+
+  const invalidStudent = await request("/api/students", {
+    method: "POST",
+    body: JSON.stringify({ full_name: "Học sinh tiểu học API", grade_level: 5 }),
+  });
+  assert.equal(invalidStudent.status, 400);
+
+  const classRow = await request("/api/classes", {
+    method: "POST",
+    body: JSON.stringify({ name: "Lớp khối 8 API", grade_level: 8 }),
+  });
+  assert.equal(classRow.status, 201);
+  assert.equal((await classRow.json()).grade_level, 8);
+
+  const invalidClass = await request("/api/classes", {
+    method: "POST",
+    body: JSON.stringify({ name: "Lớp THPT API", grade_level: 10 }),
+  });
+  assert.equal(invalidClass.status, 400);
+});
+
+test("batch enrollment requires every student to match the class grade and rolls back on mismatch", async () => {
+  const store = createStore(db);
+  const classRow = store.createClass({ name: "Toán khối 8", gradeLevel: 8 });
+  const first = store.createStudent({ full_name: "Học sinh khối 8 A", grade_level: 8 });
+  const second = store.createStudent({ full_name: "Học sinh khối 8 B", grade_level: 8 });
+  const wrongGrade = store.createStudent({ full_name: "Học sinh khối 7", grade_level: 7 });
+
+  const rejected = await request("/api/enrollments", {
+    method: "POST",
+    body: JSON.stringify({ class_id: classRow.id, student_ids: [first.id, wrongGrade.id], joined_on: "2026-03-01" }),
+  });
+  assert.equal(rejected.status, 400);
+  assert.equal(store.listEnrollments({ classId: classRow.id }).length, 0);
+
+  const created = await request("/api/enrollments", {
+    method: "POST",
+    body: JSON.stringify({ class_id: classRow.id, student_ids: [first.id, second.id], joined_on: "2026-03-01" }),
+  });
+  assert.equal(created.status, 201);
+  assert.equal((await created.json()).length, 2);
+  assert.deepEqual(store.listEnrollments({ classId: classRow.id }).map((row) => row.student_id).sort((a, b) => a - b), [first.id, second.id]);
+});
+
 test("teacher list excludes administrator accounts", async () => {
   const users = await request("/api/users");
   assert.ok((await users.json()).every((user) => user.role === "TEACHER"));

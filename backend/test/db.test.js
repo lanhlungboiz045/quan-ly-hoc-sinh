@@ -36,12 +36,15 @@ test("upgrades legacy student records and runs migrations once", () => {
     assert.equal(student.created_at, "2024-01-02 03:04:05");
     assert.equal(student.updated_at, "2024-01-02 03:04:05");
     assert.equal(student.status, "ACTIVE");
-    assert.deepEqual(db.prepare("SELECT version FROM schema_migrations ORDER BY version").all().map((row) => row.version), [1, 2, 3, 4]);
+    assert.equal(student.grade_level, null);
+    assert.deepEqual(db.prepare("SELECT version FROM schema_migrations ORDER BY version").all().map((row) => row.version), [1, 2, 3, 4, 5, 6]);
+    assert.throws(() => db.prepare("INSERT INTO students(full_name, grade_level) VALUES ('Học sinh ngoài THCS', 5)").run());
+    assert.throws(() => db.prepare("INSERT INTO classes(name, grade_level) VALUES ('Lớp ngoài THCS', 10)").run());
     db.close();
     db = undefined;
 
     db = createDatabase(filename);
-    assert.equal(db.prepare("SELECT COUNT(*) AS count FROM schema_migrations").get().count, 4);
+    assert.equal(db.prepare("SELECT COUNT(*) AS count FROM schema_migrations").get().count, 6);
     assert.equal(db.prepare("SELECT COUNT(*) AS count FROM students").get().count, 1);
   } finally {
     db?.close();

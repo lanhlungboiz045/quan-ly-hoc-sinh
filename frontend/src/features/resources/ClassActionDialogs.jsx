@@ -7,7 +7,7 @@ import { printDocument } from "../../lib/print.js";
 import Dialog from "../../components/Dialog.jsx";
 import { TableSkeleton } from "../../components/LoadingSkeleton.jsx";
 
-export function ClassDetailsDialog({ target, onClose }) {
+export function ClassDetailsPanel({ target }) {
   const rosterQuery = useQuery({
     queryKey: keys.students("", target.id),
     queryFn: () => listStudents("", target.id),
@@ -17,20 +17,15 @@ export function ClassDetailsDialog({ target, onClose }) {
   const studentCount =
     rosterQuery.data && !rosterQuery.isFetching ? students.length : (target.student_count ?? 0);
   return (
-    <Dialog
-      title={`Chi tiết lớp ${target.name}`}
-      description={
-        rosterQuery.data && !rosterQuery.isFetching
-          ? `${students.length} học sinh đang học. Không tính học sinh đã nghỉ hoặc đã rút khỏi lớp.`
-          : "Thông tin lớp và danh sách học sinh đang học."
-      }
-      onClose={onClose}
-      className="class-students-dialog"
-    >
+    <div className="class-detail-content">
       <dl className="class-detail-grid">
         <div>
           <dt>Mã lớp</dt>
           <dd>{target.id}</dd>
+        </div>
+        <div>
+          <dt>Khối</dt>
+          <dd>{show(target, "grade_level")}</dd>
         </div>
         <div>
           <dt>Tình trạng</dt>
@@ -54,6 +49,11 @@ export function ClassDetailsDialog({ target, onClose }) {
         </div>
       </dl>
       <h3 className="class-roster-title">Danh sách học sinh</h3>
+      <p className="class-roster-description">
+        {rosterQuery.data && !rosterQuery.isFetching
+          ? `${students.length} học sinh đang học. Không tính học sinh đã nghỉ hoặc đã rút khỏi lớp.`
+          : "Danh sách học sinh đang theo học lớp này."}
+      </p>
       {rosterQuery.isPending || rosterQuery.isFetching ? (
         <TableSkeleton columns={3} rows={4} />
       ) : rosterQuery.isError ? (
@@ -71,7 +71,7 @@ export function ClassDetailsDialog({ target, onClose }) {
       ) : !students.length ? (
         <div className="empty-state">
           <strong>Lớp chưa có học sinh đang học.</strong>
-          <p>Dùng “Xếp học sinh” ở màn Lớp học để thêm học sinh vào lớp.</p>
+          <p>Dùng “Xếp học sinh” để thêm học sinh vào lớp.</p>
         </div>
       ) : (
         <>
@@ -101,40 +101,52 @@ export function ClassDetailsDialog({ target, onClose }) {
           </button>
         </>
       )}
-    </Dialog>
+    </div>
   );
 }
 
-export function EnrollmentDialog({ target, students, studentId, busy, onStudentChange, onClose, onSubmit }) {
+export function EnrollmentDialog({ target, students, studentIds, busy, onStudentToggle, onClose, onSubmit }) {
   if (!target) return null;
   return (
     <Dialog
       title={`Xếp vào ${target.name}`}
       eyebrow="Sổ lớp · Xếp học sinh"
-      description="Chọn học sinh đang theo học để tạo đợt ghi danh mới."
-      initialFocusSelector="select"
+      description={target.grade_level ? `Chọn học sinh khối ${target.grade_level} chưa được xếp vào lớp này.` : "Hãy khai báo khối của lớp trước khi xếp học sinh."}
+      initialFocusSelector="input[type='checkbox']"
       busy={busy}
       onClose={onClose}
       className="assignment-dialog"
     >
       <form onSubmit={onSubmit}>
-        <label className="assignment-field">
-          Học sinh
-          <select required value={studentId} onChange={(event) => onStudentChange(event.target.value)}>
-            <option value="">Chọn học sinh…</option>
-            {students.map((student) => (
-              <option key={student.id} value={student.id}>
-                {student.full_name}
-                {student.contact_phone ? ` · ${student.contact_phone}` : ""}
-              </option>
-            ))}
-          </select>
-        </label>
+        {target.grade_level ? (
+          <fieldset className="assignment-field enrollment-student-list">
+            <legend>Học sinh ({students.length})</legend>
+            {students.length ? students.map((student) => (
+              <label key={student.id}>
+                <input
+                  type="checkbox"
+                  checked={studentIds.includes(student.id)}
+                  onChange={(event) => onStudentToggle(student.id, event.target.checked)}
+                />
+                <span>
+                  {student.full_name}
+                  {student.contact_phone ? ` · ${student.contact_phone}` : ""}
+                </span>
+              </label>
+            )) : <p className="muted">Không còn học sinh khối này chưa được xếp vào lớp.</p>}
+          </fieldset>
+        ) : (
+          <div className="notice error" role="alert">
+            Chưa khai báo khối cho lớp này. Sửa thông tin lớp rồi chọn khối trước khi xếp học sinh.
+          </div>
+        )}
         <div className="modal-actions">
           <button type="button" className="plain-button" disabled={busy} onClick={onClose}>
             Hủy
           </button>
-          <button disabled={busy || !studentId}>{busy ? "Đang xếp…" : "Xếp học sinh"}</button>
+          <button disabled={busy || !students.length || !studentIds.length}>
+            {busy ? "Đang xếp…" : `Xếp ${studentIds.length || ""} học sinh`.trim()}
+          </button>
         </div>
       </form>
     </Dialog>

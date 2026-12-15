@@ -1226,12 +1226,6 @@ tbody tr:hover{
 .assignment-dialog{
   max-width:560px
 }
-.class-student-count{
-  font-variant-numeric:tabular-nums;
-  white-space:nowrap;
-  text-decoration:underline;
-  text-underline-offset:3px
-}
 .class-detail-link{
   font-weight:700;
   text-decoration:none
@@ -1240,8 +1234,38 @@ tbody tr:hover{
   text-decoration:underline;
   text-underline-offset:3px
 }
-.class-students-dialog{
-  max-width:760px
+.class-detail-heading{
+  align-items:flex-start;
+  display:flex;
+  gap:20px;
+  justify-content:space-between;
+  margin-bottom:16px
+}
+.class-detail-title{
+  min-width:220px
+}
+.class-detail-title h2{
+  font-size:24px;
+  margin:12px 0 4px
+}
+.class-detail-title p{
+  margin:0
+}
+.class-detail-actions{
+  align-items:center;
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+  justify-content:flex-start;
+  margin-bottom:20px
+}
+.class-detail-actions button{
+  font-size:14px;
+  min-height:40px;
+  padding:8px 12px
+}
+.class-detail-content{
+  max-width:1040px
 }
 .class-detail-grid{
   background:#F7FAF8;
@@ -1262,6 +1286,10 @@ tbody tr:hover{
 .class-detail-grid>div:nth-last-child(-n+2){
   border-bottom:0
 }
+.class-detail-grid .class-detail-description{
+  border-right:0;
+  grid-column:1/-1
+}
 .class-detail-grid dt{
   color:var(--ink-soft);
   font-size:12px;
@@ -1279,26 +1307,21 @@ tbody tr:hover{
 }
 .class-roster-title{
   font-size:16px;
-  margin:0 0 10px
+  margin:22px 0 4px
 }
-.class-students-dialog .modal-heading{
-  gap:16px
+.class-roster-description{
+  color:var(--ink-soft);
+  font-size:13px;
+  margin:0 0 12px
 }
-.class-students-dialog .modal-heading>div{
-  min-width:0;
-  overflow-wrap:anywhere
-}
-.class-students-dialog .modal-heading>button{
-  flex-shrink:0
-}
-.class-students-dialog table{
+.class-detail-content table{
   min-width:0;
   table-layout:fixed
 }
-.class-students-dialog td{
+.class-detail-content td{
   overflow-wrap:anywhere
 }
-.class-students-dialog th:first-child,.class-students-dialog td:first-child{
+.class-detail-content th:first-child,.class-detail-content td:first-child{
   width:52px;
   font-variant-numeric:tabular-nums
 }
@@ -1307,6 +1330,31 @@ tbody tr:hover{
   gap:8px;
   font-size:14px;
   font-weight:750
+}
+.enrollment-student-list{
+  max-height:340px;
+  overflow-y:auto
+}
+.assignment-field > label{
+  align-items:center;
+  border-radius:6px;
+  cursor:pointer;
+  display:flex;
+  gap:10px;
+  min-height:40px;
+  padding:6px 8px
+}
+.assignment-field > label:hover{
+  background:var(--wash)
+}
+.assignment-field input[type="checkbox"]{
+  accent-color:var(--leaf);
+  flex:0 0 16px;
+  height:16px;
+  margin:0;
+  min-height:16px;
+  padding:0;
+  width:16px
 }
 .assignment-field select{
   font-size:15px
@@ -2607,6 +2655,18 @@ textarea::placeholder{
   .class-detail-grid>div:last-child{
     border-bottom:0
   }
+  .class-detail-grid .class-detail-description{
+    grid-column:auto
+  }
+  .class-detail-heading{
+    flex-direction:column
+  }
+  .class-detail-title{
+    min-width:0
+  }
+  .class-detail-actions{
+    justify-content:flex-start
+  }
   .student-search{
     flex-basis:100%;
     max-width:none
@@ -2956,6 +3016,26 @@ textarea::placeholder{
   background:var(--surface);
   border-color:var(--rule)
 }
+:root[data-theme="dark"] .status-choice.is-present[aria-pressed="true"]{
+  background:var(--success-bg);
+  border-color:var(--leaf);
+  color:var(--success-text)
+}
+:root[data-theme="dark"] .status-choice.is-late[aria-pressed="true"]{
+  background:var(--warning-bg);
+  border-color:var(--warning-text);
+  color:var(--warning-text)
+}
+:root[data-theme="dark"] .status-choice.is-absent[aria-pressed="true"]{
+  background:var(--error-bg);
+  border-color:var(--brick);
+  color:var(--error-text)
+}
+:root[data-theme="dark"] .status-choice.is-excused[aria-pressed="true"]{
+  background:var(--info-bg);
+  border-color:var(--ink-soft);
+  color:var(--info-text)
+}
 
 @media print{
   @page{
@@ -3015,62 +3095,69 @@ textarea::placeholder{
     margin:0;
     padding:0
   }
-  body[data-print-target="class-roster"] .content-sheet>section> :not(.class-students-dialog-backdrop){
+  body[data-print-target="class-roster"] .content-sheet>section> :not(.class-detail-heading):not(.class-detail-content){
     display:none!important
   }
   body[data-print-target="class-roster"] .app-frame,
   body[data-print-target="class-roster"] .workspace{
     display:block
   }
-  body[data-print-target="class-roster"] .class-students-dialog-backdrop{
+  body[data-print-target="class-roster"] .class-detail-content{
     background:#fff;
-    display:block;
-    padding:0;
-    position:static
-  }
-  body[data-print-target="class-roster"] .class-students-dialog{
-    background:#fff;
-    border:0;
-    box-shadow:none;
     color:#000;
-    max-height:none;
     max-width:none;
-    overflow:visible;
     padding:0
   }
-  body[data-print-target="class-roster"] .class-students-dialog .modal-heading>button,
-  body[data-print-target="class-roster"] .class-students-dialog .print-action{
+  body[data-print-target="class-roster"] .class-detail-heading{
+    display:block;
+    margin-bottom:12px
+  }
+  body[data-print-target="class-roster"] .class-detail-title h2,
+  body[data-print-target="class-roster"] .class-detail-title p{
+    color:#000
+  }
+  body[data-print-target="class-roster"] .class-back-action{
     display:none!important
   }
-  body[data-print-target="class-roster"] .class-students-dialog .table-scroll{
+  body[data-print-target="class-roster"] .class-detail-grid{
+    background:#fff;
+    border-color:#bbb
+  }
+  body[data-print-target="class-roster"] .class-detail-grid>div{
+    border-color:#bbb
+  }
+  body[data-print-target="class-roster"] .class-detail-content .print-action{
+    display:none!important
+  }
+  body[data-print-target="class-roster"] .class-detail-content .table-scroll{
     border:0;
     overflow:visible
   }
-  body[data-print-target="class-roster"] .class-students-dialog table{
+  body[data-print-target="class-roster"] .class-detail-content table{
     min-width:0
   }
-  body[data-print-target="class-roster"] .class-students-dialog .resource-table{
+  body[data-print-target="class-roster"] .class-detail-content .resource-table{
     display:table;
     width:100%
   }
-  body[data-print-target="class-roster"] .class-students-dialog .resource-table thead{
+  body[data-print-target="class-roster"] .class-detail-content .resource-table thead{
     display:table-header-group!important
   }
-  body[data-print-target="class-roster"] .class-students-dialog .resource-table tbody{
+  body[data-print-target="class-roster"] .class-detail-content .resource-table tbody{
     display:table-row-group
   }
-  body[data-print-target="class-roster"] .class-students-dialog .resource-table tr{
+  body[data-print-target="class-roster"] .class-detail-content .resource-table tr{
     display:table-row;
     padding:0
   }
-  body[data-print-target="class-roster"] .class-students-dialog .resource-table td{
+  body[data-print-target="class-roster"] .class-detail-content .resource-table td{
     display:table-cell;
     padding:8px
   }
-  body[data-print-target="class-roster"] .class-students-dialog .resource-table td::before{
+  body[data-print-target="class-roster"] .class-detail-content .resource-table td::before{
     content:none
   }
-  body[data-print-target="class-roster"] .class-students-dialog tr{
+  body[data-print-target="class-roster"] .class-detail-content tr{
     break-inside:avoid
   }
 }

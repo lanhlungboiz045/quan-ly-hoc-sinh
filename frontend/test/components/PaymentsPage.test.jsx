@@ -60,6 +60,8 @@ describe("PaymentsPage", () => {
     renderPage(vi.fn());
     await screen.findByText("Nguyễn An");
 
+    expect(screen.getByRole("columnheader", { name: "Đến hạn" })).toHaveClass("num");
+    expect(screen.getByRole("columnheader", { name: "Đã thu" })).toHaveClass("num");
     await user.selectOptions(screen.getByRole("combobox", { name: "Lớp" }), "3");
     fireEvent.change(screen.getByLabelText("Tháng"), { target: { value: "2026-11" } });
 
