@@ -149,6 +149,8 @@ vite.config.ts.timestamp-*
 # Local test and skill scratch data
 .classroom-db-test-*/
 .taste-skill/
+.claude/sessions/
+.claude/state/
 .claude/worktrees/
 .superpowers/
 .workbuddy-ai/

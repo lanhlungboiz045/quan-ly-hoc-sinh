@@ -24,27 +24,29 @@ export function hashSessionToken(token) {
   return createHash("sha256").update(token).digest("hex");
 }
 
-export function createSession(db, userId, { now = Date.now(), durationMs = SESSION_TTL_MS } = {}) {
+export async function createSession(db, userId, { now = Date.now(), durationMs = SESSION_TTL_MS } = {}) {
   const token = randomBytes(32).toString("hex");
   const expiresAt = new Date(now + durationMs).toISOString();
-  db.prepare("INSERT INTO sessions(user_id, token_hash, expires_at) VALUES (?, ?, ?)").run(userId, hashSessionToken(token), expiresAt);
+  await db.query("INSERT INTO sessions(user_id, token_hash, expires_at) VALUES ($1, $2, $3)", [userId, hashSessionToken(token), expiresAt]);
   return { token, expiresAt };
 }
 
-export function findSessionUser(db, token, now = Date.now()) {
+export async function findSessionUser(db, token, now = Date.now()) {
   if (typeof token !== "string") return undefined;
-  const session = db.prepare(`
+  const result = await db.query(`
     SELECT users.id, users.username, users.display_name, users.role, users.is_active, sessions.expires_at
     FROM sessions JOIN users ON users.id = sessions.user_id
-    WHERE sessions.token_hash = ?
-  `).get(hashSessionToken(token));
+    WHERE sessions.token_hash = $1
+  `, [hashSessionToken(token)]);
+  const session = result.rows[0];
   if (!session || !session.is_active || Date.parse(session.expires_at) <= now) return undefined;
   return { id: session.id, username: session.username, display_name: session.display_name, role: session.role };
 }
 
-export function destroySession(db, token) {
+export async function destroySession(db, token) {
   if (typeof token !== "string") return 0;
-  return db.prepare("DELETE FROM sessions WHERE token_hash = ?").run(hashSessionToken(token)).changes;
+  const result = await db.query("DELETE FROM sessions WHERE token_hash = $1", [hashSessionToken(token)]);
+  return result.rowCount;
 }
 
 export function sessionCookie(token, { secure = false, maxAgeSeconds = SESSION_TTL_MS / 1000 } = {}) {
@@ -67,28 +69,32 @@ export function requireUser(db, { now = Date.now } = {}) {
   return async (req, res, next) => {
     const token = cookieValue(req.headers.cookie, "sid");
     if (!/^[a-f\d]{64}$/i.test(token)) return res.status(401).json({ error: "Vui lòng đăng nhập." });
-    const session = db.prepare(`
+    const result = await db.query(`
       SELECT sessions.id AS session_id, sessions.expires_at, users.id, users.username,
              users.display_name, users.role, users.is_active
       FROM sessions JOIN users ON users.id = sessions.user_id
-      WHERE sessions.token_hash = ?
-    `).get(hashSessionToken(token));
+      WHERE sessions.token_hash = $1
+    `, [hashSessionToken(token)]);
+    const session = result.rows[0];
     if (!session || !session.is_active || Date.parse(session.expires_at) <= now()) {
-      if (session) db.prepare("DELETE FROM sessions WHERE id = ?").run(session.session_id);
+      if (session) await db.query("DELETE FROM sessions WHERE id = $1", [session.session_id]);
       return res.status(401).json({ error: "Phiên đăng nhập không còn hợp lệ." });
     }
     req.user = { id: session.id, username: session.username, display_name: session.display_name, role: session.role };
     req.sessionToken = token;
     if (session.role === "TEACHER") {
-      req.user.classes = teacherClasses(db, session.id);
+      req.user.classes = await teacherClasses(db, session.id);
     }
     return next();
   };
 }
 
 // Lớp đang mở mà giáo viên được phân công — dùng cả khi đăng nhập và khi gia hạn phiên.
-export function teacherClasses(db, teacherId) {
-  return db.prepare(`SELECT classes.id, classes.name FROM class_teachers JOIN classes ON classes.id = class_teachers.class_id WHERE class_teachers.teacher_id = ? AND classes.is_active = 1 ORDER BY classes.name`).all(teacherId);
+export async function teacherClasses(db, teacherId) {
+  const result = await db.query(`SELECT classes.id, classes.name FROM class_teachers
+    JOIN classes ON classes.id = class_teachers.class_id
+    WHERE class_teachers.teacher_id = $1 AND classes.is_active = TRUE ORDER BY classes.name`, [teacherId]);
+  return result.rows;
 }
 
 export function requireAdmin(req, res, next) {

@@ -1,6 +1,6 @@
 # Sổ lớp – Quản lý lớp học thêm
 
-Ứng dụng cục bộ tiếng Việt cho lớp/trung tâm dạy thêm. `backend/` chạy Express + SQLite; `frontend/` là React + Vite. Khi build production, backend phục vụ React cùng origin để cookie phiên hoạt động an toàn.
+Ứng dụng quản lý lớp học thêm bằng tiếng Việt. `backend/` chạy Express + PostgreSQL (`pg`); `frontend/` là React + Vite. Khi build production, backend phục vụ React cùng origin để cookie phiên hoạt động an toàn.
 
 ## Yêu cầu
 
@@ -13,19 +13,33 @@
 npm install
 ```
 
+## Cấu hình database
+
+Tạo PostgreSQL database trên Supabase Free, sau đó dùng connection string dạng URI có SSL (`sslmode=require`). Tại Supabase chọn **Connect → Transaction pooler** nếu máy chủ deploy không hỗ trợ IPv6. Không commit connection string hoặc mật khẩu thật vào Git.
+
+Ví dụ thiết lập biến môi trường trên PowerShell:
+
+```powershell
+$env:DATABASE_URL = "postgresql://USER:PASSWORD@HOST:PORT/DATABASE?sslmode=require"
+$env:PGSSLMODE = "require"
+$env:TZ = "Asia/Ho_Chi_Minh"
+```
+
+`.env.example` liệt kê các biến cần có. Thay giá trị mẫu bằng thông tin riêng trong dashboard deploy hoặc PowerShell; không đưa file `.env` thật lên Git.
+
 ## Tạo quản trị viên đầu tiên
 
 Không có tài khoản hoặc mật khẩu mặc định. Khai báo biến môi trường trong PowerShell rồi seed một lần:
 
 ```powershell
 $env:INITIAL_ADMIN_USERNAME = "quanly"
-$env:INITIAL_ADMIN_PASSWORD = "thay-bang-mat-khau-rieng-it-nhat-12-ky-tu"
+$env:INITIAL_ADMIN_PASSWORD = "thay-bang-mat-khau-rieng-it-nhat-10-ky-tu"
 $env:INITIAL_ADMIN_NAME = "Quản lý trung tâm"
 npm run seed:admin --workspace backend
 Remove-Item Env:INITIAL_ADMIN_USERNAME, Env:INITIAL_ADMIN_PASSWORD, Env:INITIAL_ADMIN_NAME
 ```
 
-Mật khẩu dùng `scrypt` với salt ngẫu nhiên; lệnh không in mật khẩu. Seed thất bại nếu username đã tồn tại.
+Lệnh tự tạo schema PostgreSQL trước khi seed. Mật khẩu dùng `scrypt` với salt ngẫu nhiên; lệnh không in mật khẩu. Seed thất bại nếu username đã tồn tại.
 
 ## Nạp dữ liệu mẫu
 
@@ -49,20 +63,15 @@ Luôn dừng backend trước khi seed database. Tài khoản demo:
 
 Dữ liệu demo gồm 4 lớp, 18 học sinh, lịch học, điểm danh, điểm kiểm tra và học phí tháng 9–12/2026.
 
-## Tạo database demo riêng
+## Chuyển dữ liệu SQLite cũ sang PostgreSQL
 
-Tạo hoặc làm mới file `backend/data.demo.sqlite` mà không thay đổi database chính:
-
-```powershell
-npm run seed:demo:db
-```
-
-Chạy ứng dụng bằng database demo bằng cách khai báo `DATABASE_PATH`:
+Nếu đang có file SQLite, sao lưu file trước, tạo PostgreSQL database rỗng và đặt `DATABASE_URL`. Sau đó chạy một lần:
 
 ```powershell
-$env:DATABASE_PATH = "backend/data.demo.sqlite"
-npm run dev:backend
+npm run migrate:sqlite -- "backend/data.sqlite"
 ```
+
+Hoặc truyền đường dẫn file SQLite khác. Công cụ chỉ nhập vào các bảng PostgreSQL còn rỗng; nếu phát hiện dữ liệu đích, lệnh dừng mà không ghi đè. SQLite được giữ ở `devDependencies` chỉ để chạy công cụ chuyển dữ liệu, không được dùng khi backend vận hành.
 
 ## Chạy phát triển
 
@@ -95,9 +104,29 @@ Các màn Học sinh, Chuyên cần, Điểm và Học phí có thể xuất d�
 
 Giờ học lưu theo giờ địa phương của máy chủ dạng `YYYY-MM-DDTHH:mm:ss`, không quy đổi UTC. Nhờ vậy buổi học 00:30 hay 19:00 vẫn thuộc đúng ngày và đúng tháng báo cáo, và mở lại form sửa không bị lệch giờ. Máy chủ cần đặt đúng múi giờ (ví dụ `Asia/Ho_Chi_Minh`) để giờ hiển thị khớp với lịch thực tế.
 
+## Deploy miễn phí
+
+1. Tạo project Supabase Free, chọn **Connect → Transaction pooler** và lưu URI PostgreSQL có SSL.
+2. Tạo Web Service trên Render từ repository này. Build command: `npm install && npm run build`; Start command: `npm start`.
+3. Khai báo trên Render: `DATABASE_URL`, `PGSSLMODE=require`, `NODE_ENV=production`, `TZ=Asia/Ho_Chi_Minh`. Render tự cấp `PORT`.
+4. Chạy seed từ máy local với cùng `DATABASE_URL` và ba biến quản trị trong PowerShell. Không cần thêm mật khẩu seed vào cấu hình Render:
+
+   ```powershell
+   $env:DATABASE_URL = "postgresql://USER:PASSWORD@HOST:PORT/DATABASE?sslmode=require"
+   $env:INITIAL_ADMIN_USERNAME = "quanly"
+   $env:INITIAL_ADMIN_PASSWORD = "mat-khau-rieng-it-nhat-10-ky-tu"
+   $env:INITIAL_ADMIN_NAME = "Quản lý trung tâm"
+   npm run seed:admin --workspace backend
+   Remove-Item Env:INITIAL_ADMIN_USERNAME, Env:INITIAL_ADMIN_PASSWORD, Env:INITIAL_ADMIN_NAME
+   ```
+
+Render Free có thể ngủ khi không có truy cập và khởi động lại; dữ liệu nằm trên Supabase nên không phụ thuộc ổ đĩa Render. Hạn mức miễn phí của nhà cung cấp có thể thay đổi.
+
+Hiện frontend gọi API cùng origin và backend đặt cookie `SameSite=Lax`; vì vậy cấu hình repo hiện tại chạy production theo kiểu Render phục vụ cả frontend lẫn backend. Deploy frontend tách riêng trên Vercel rồi gọi thẳng API Render chưa được hỗ trợ; cần cấu hình reverse proxy cùng origin trước để giữ phiên đăng nhập ổn định.
+
 ## Dữ liệu và sao lưu
 
-SQLite nằm tại `backend/data.sqlite`. Luôn dừng backend trước khi sao lưu hoặc khôi phục, rồi sao chép toàn bộ file SQLite. Không sao chép nóng database khi SQLite/WAL đang chạy.
+PostgreSQL trên Supabase là nguồn dữ liệu runtime. Dùng công cụ backup/export của Supabase và kiểm tra khả năng khôi phục định kỳ. Không lưu database production trên filesystem của Render.
 
 ## Kiểm tra
 
@@ -111,7 +140,7 @@ npm run test:e2e # production build + luồng trình duyệt Playwright
 
 `npm run format` chạy Prettier cho mã nguồn (không đụng tài liệu).
 
-E2E dùng một file SQLite tạm riêng cho từng kiểm thử và cần Google Chrome Stable cài trên máy (`channel: "chrome"`). Bộ kiểm thử xác minh đăng nhập, xếp lớp, điểm danh, thu học phí, phân quyền giáo viên, giao diện 375/390/768px, chế độ sáng/tối và ba kiểu in.
+Backend tests dùng PGlite (PostgreSQL chạy trong tiến trình), nên không cần `DATABASE_URL` hoặc tài khoản Supabase. E2E cần Google Chrome Stable cài trên máy (`channel: "chrome"`). Bộ kiểm thử xác minh đăng nhập, xếp lớp, điểm danh, thu học phí, phân quyền giáo viên, giao diện 375/390/768px, chế độ sáng/tối và ba kiểu in.
 
 Lighthouse Accessibility mục tiêu ≥95 chưa được đo trong môi trường hiện tại: Chrome DevTools MCP yêu cầu Node.js 22.12 trở lên, còn runtime đang dùng 22.11.0. Không xem các kiểm thử Playwright thay thế cho điểm Lighthouse.
 
@@ -130,6 +159,5 @@ Lighthouse Accessibility mục tiêu ≥95 chưa được đo trong môi trườ
 
 ## Giới hạn
 
-- Một máy, SQLite, không đồng bộ đám mây.
+- Demo seed dùng tài khoản/mật khẩu công khai; không bật trên production.
 - Không lịch lặp, gửi tin, xuất PDF hoặc kế toán đầy đủ.
-- Sao lưu là thao tác thủ công.

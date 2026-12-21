@@ -9,6 +9,13 @@ export const month = today.slice(0, 7);
 // Định dạng "YYYY-MM" hợp lệ, dùng để kiểm tra tham số `month` trên URL.
 export const monthPattern = /^\d{4}-(0[1-9]|1[0-2])$/;
 
+export function shiftMonth(value, offset) {
+  const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(value);
+  if (!match) return value;
+  const date = new Date(Number(match[1]), Number(match[2]) - 1 + offset, 1);
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}`;
+}
+
 export function formatDate(value) {
   if (!value) return "—";
   const date = new Date(value);

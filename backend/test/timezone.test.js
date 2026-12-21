@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { createApp } from "../app.js";
 import { hashPassword } from "../auth.js";
-import { createDatabase } from "../db.js";
 import { createStore } from "../store.js";
+import { createTestDatabase } from "../pg-test-helper.js";
 
 let db;
 let server;
@@ -22,16 +22,16 @@ const localWallClock = (value) => {
 };
 
 before(async () => {
-  db = createDatabase(":memory:");
+  db = await createTestDatabase();
   const credentials = await hashPassword("password-test-admin-1");
-  db.prepare("INSERT INTO users(username, display_name, password_hash, password_salt, role) VALUES ('admin', 'Quản lý', ?, ?, 'ADMIN')").run(credentials.hash, credentials.salt);
+  await db.query("INSERT INTO users(username, display_name, password_hash, password_salt, role) VALUES ('admin', 'Quản lý', $1, $2, 'ADMIN')", [credentials.hash, credentials.salt]);
   store = createStore(db);
-  classRow = store.createClass({ name: "Toán 9A", monthlyFeeVnd: 500000 });
-  otherClass = store.createClass({ name: "Văn 9A", monthlyFeeVnd: 400000 });
-  const first = store.createStudent({ full_name: "Nguyễn Văn A", contact_phone: "", address: "", notes: "" });
-  const second = store.createStudent({ full_name: "Trần Thị B", contact_phone: "", address: "", notes: "" });
-  enrollment = store.createEnrollment({ classId: classRow.id, studentId: first.id, joinedOn: "2026-12-01" });
-  otherEnrollment = store.createEnrollment({ classId: classRow.id, studentId: second.id, joinedOn: "2026-12-01" });
+  classRow = await store.createClass({ name: "Toán 9A", monthlyFeeVnd: 500000 });
+  otherClass = await store.createClass({ name: "Văn 9A", monthlyFeeVnd: 400000 });
+  const first = await store.createStudent({ full_name: "Nguyễn Văn A", contact_phone: "", address: "", notes: "" });
+  const second = await store.createStudent({ full_name: "Trần Thị B", contact_phone: "", address: "", notes: "" });
+  enrollment = await store.createEnrollment({ classId: classRow.id, studentId: first.id, joinedOn: "2026-12-01" });
+  otherEnrollment = await store.createEnrollment({ classId: classRow.id, studentId: second.id, joinedOn: "2026-12-01" });
   server = createApp(db).listen(0);
   await new Promise((resolve) => server.once("listening", resolve));
   baseUrl = `http://127.0.0.1:${server.address().port}`;
@@ -39,9 +39,9 @@ before(async () => {
   cookie = login.headers.get("set-cookie").split(";")[0];
 });
 
-after(() => {
-  server.close();
-  db.close();
+after(async () => {
+  await new Promise((resolve) => server.close(resolve));
+  await db.close();
 });
 
 function request(path, options = {}) {
@@ -127,7 +127,7 @@ test("chặn chuyển buổi học sang lớp khác khi đã có điểm danh", 
   });
   assert.equal(blocked.status, 409);
   assert.match((await blocked.json()).error, /điểm danh/i);
-  assert.equal(store.getSchedule(schedule.id).class_id, classRow.id);
+  assert.equal((await store.getSchedule(schedule.id)).class_id, classRow.id);
 
   // Đổi giờ trong cùng lớp vẫn được phép.
   const moved = await request(`/api/schedules/${schedule.id}`, {

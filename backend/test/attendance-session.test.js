@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { createApp } from "../app.js";
 import { hashPassword } from "../auth.js";
-import { createDatabase } from "../db.js";
 import { createStore } from "../store.js";
+import { createTestDatabase } from "../pg-test-helper.js";
 
 let db;
 let server;
@@ -20,28 +20,28 @@ let firstSession;
 let laterSession;
 
 before(async () => {
-  db = createDatabase(":memory:");
+  db = await createTestDatabase();
   const credentials = await hashPassword("password-test-admin-1");
-  db.prepare("INSERT INTO users(username, display_name, password_hash, password_salt, role) VALUES ('admin', 'Quản lý', ?, ?, 'ADMIN')").run(credentials.hash, credentials.salt);
+  await db.query("INSERT INTO users(username, display_name, password_hash, password_salt, role) VALUES ('admin', 'Quản lý', $1, $2, 'ADMIN')", [credentials.hash, credentials.salt]);
   store = createStore(db);
   const teacherCredentials = await hashPassword("password-test-teacher-1");
-  const teacher = store.createUser({ username: "teacher", displayName: "Giáo viên", passwordHash: teacherCredentials.hash, passwordSalt: teacherCredentials.salt, role: "TEACHER" });
+  const teacher = await store.createUser({ username: "teacher", displayName: "Giáo viên", passwordHash: teacherCredentials.hash, passwordSalt: teacherCredentials.salt, role: "TEACHER" });
 
-  classRow = store.createClass({ name: "Toán 9A", monthlyFeeVnd: 500000 });
-  otherClass = store.createClass({ name: "Văn 9A" });
-  store.assignTeachers(classRow.id, [teacher.id]);
+  classRow = await store.createClass({ name: "Toán 9A", monthlyFeeVnd: 500000 });
+  otherClass = await store.createClass({ name: "Văn 9A" });
+  await store.assignTeachers(classRow.id, [teacher.id]);
 
-  const stayingStudent = store.createStudent({ full_name: "Nguyễn Văn An", contact_phone: "0901", address: "", notes: "" });
-  const leavingStudent = store.createStudent({ full_name: "Trần Thị Bình", contact_phone: "", address: "", notes: "" });
-  const outsiderStudent = store.createStudent({ full_name: "Lê Văn Cường", contact_phone: "", address: "", notes: "" });
+  const stayingStudent = await store.createStudent({ full_name: "Nguyễn Văn An", contact_phone: "0901", address: "", notes: "" });
+  const leavingStudent = await store.createStudent({ full_name: "Trần Thị Bình", contact_phone: "", address: "", notes: "" });
+  const outsiderStudent = await store.createStudent({ full_name: "Lê Văn Cường", contact_phone: "", address: "", notes: "" });
 
-  staying = store.createEnrollment({ classId: classRow.id, studentId: stayingStudent.id, joinedOn: "2026-12-01" });
-  leaving = store.createEnrollment({ classId: classRow.id, studentId: leavingStudent.id, joinedOn: "2026-12-01" });
-  otherEnrollment = store.createEnrollment({ classId: otherClass.id, studentId: outsiderStudent.id, joinedOn: "2026-12-01" });
-  store.leaveEnrollment(leaving.id, "2026-12-10");
+  staying = await store.createEnrollment({ classId: classRow.id, studentId: stayingStudent.id, joinedOn: "2026-12-01" });
+  leaving = await store.createEnrollment({ classId: classRow.id, studentId: leavingStudent.id, joinedOn: "2026-12-01" });
+  otherEnrollment = await store.createEnrollment({ classId: otherClass.id, studentId: outsiderStudent.id, joinedOn: "2026-12-01" });
+  await store.leaveEnrollment(leaving.id, "2026-12-10");
 
-  firstSession = store.createSchedule({ class_id: classRow.id, starts_at: "2026-12-05T19:00:00", ends_at: "2026-12-05T20:30:00", location: "", notes: "" }, 1);
-  laterSession = store.createSchedule({ class_id: classRow.id, starts_at: "2026-12-15T19:00:00", ends_at: "2026-12-15T20:30:00", location: "", notes: "" }, 1);
+  firstSession = await store.createSchedule({ class_id: classRow.id, starts_at: "2026-12-05T19:00:00", ends_at: "2026-12-05T20:30:00", location: "", notes: "" }, 1);
+  laterSession = await store.createSchedule({ class_id: classRow.id, starts_at: "2026-12-15T19:00:00", ends_at: "2026-12-15T20:30:00", location: "", notes: "" }, 1);
 
   server = createApp(db).listen(0);
   await new Promise((resolve) => server.once("listening", resolve));
@@ -50,9 +50,9 @@ before(async () => {
   teacherCookie = await signIn("teacher", "password-test-teacher-1");
 });
 
-after(() => {
-  server.close();
-  db.close();
+after(async () => {
+  await new Promise((resolve) => server.close(resolve));
+  await db.close();
 });
 
 async function signIn(username, password) {
@@ -94,7 +94,7 @@ test("lưu cả buổi trong một lần và không tạo bản ghi trùng", asy
 });
 
 test("một bản ghi sai làm hỏng cả lượt lưu", async () => {
-  const before = db.prepare("SELECT COUNT(*) AS count FROM attendance_records WHERE schedule_id = ?").get(laterSession.id).count;
+  const before = (await db.query("SELECT COUNT(*) AS count FROM attendance_records WHERE schedule_id = $1", [laterSession.id])).rows[0].count;
   const response = await request(`/api/attendance/session/${laterSession.id}`, {
     method: "PUT",
     body: JSON.stringify({ records: [
@@ -104,7 +104,7 @@ test("một bản ghi sai làm hỏng cả lượt lưu", async () => {
   });
   assert.equal(response.status, 400);
   assert.match((await response.json()).error, /không thuộc lớp/);
-  assert.equal(db.prepare("SELECT COUNT(*) AS count FROM attendance_records WHERE schedule_id = ?").get(laterSession.id).count, before);
+  assert.equal((await db.query("SELECT COUNT(*) AS count FROM attendance_records WHERE schedule_id = $1", [laterSession.id])).rows[0].count, before);
 });
 
 test("từ chối trạng thái lạ và buổi học không tồn tại", async () => {
@@ -134,7 +134,7 @@ test("giáo viên điểm danh được lớp mình phụ trách", async () => {
 });
 
 test("giáo viên không điểm danh được lớp không phụ trách", async () => {
-  const foreign = store.createSchedule({ class_id: otherClass.id, starts_at: "2026-12-05T19:00:00", ends_at: "2026-12-05T20:30:00", location: "", notes: "" }, 1);
+  const foreign = await store.createSchedule({ class_id: otherClass.id, starts_at: "2026-12-05T19:00:00", ends_at: "2026-12-05T20:30:00", location: "", notes: "" }, 1);
   const read = await fetch(`${baseUrl}/api/attendance/session/${foreign.id}`, { headers: { cookie: teacherCookie } });
   assert.equal(read.status, 403);
   const write = await fetch(`${baseUrl}/api/attendance/session/${foreign.id}`, {

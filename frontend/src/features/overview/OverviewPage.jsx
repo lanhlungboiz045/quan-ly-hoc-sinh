@@ -1,4 +1,5 @@
-import { formatMoney } from "../../lib/clock.js";
+import { useRef } from "react";
+import { formatMoney, shiftMonth } from "../../lib/clock.js";
 import { ChartSkeleton, OverviewSummarySkeleton } from "../../components/LoadingSkeleton.jsx";
 import { printDocument } from "../../lib/print.js";
 import RevenueChart from "./RevenueChart.jsx";
@@ -15,19 +16,47 @@ export default function OverviewPage({
   trendsError,
   onRetryTrends,
 }) {
+  const monthInputRef = useRef(null);
   const attendanceRate = (data?.attendanceRate || 0) * 100;
   const averageScore = (data?.averageScore || 0) * 10;
   const monthLabel = period.replace("-", "/");
+  const [monthYear, monthNumber] = period.split("-");
+  const monthShortLabel = `Tháng ${Number(monthNumber)} / ${monthYear}`;
+
+  function openMonthPicker() {
+    const input = monthInputRef.current;
+    if (typeof input?.showPicker === "function") input.showPicker();
+    else {
+      input?.focus();
+      input?.click();
+    }
+  }
 
   return (
     <section className="overview-page" aria-label="Bảng điều khiển tổng quan">
       <div className="overview-toolbar">
         <p>Số liệu hoạt động tháng {monthLabel}</p>
         <div className="overview-toolbar-actions">
-          <label className="overview-month">
-            <span>Tháng</span>
-            <input type="month" value={period} onChange={(event) => onMonth(event.target.value)} />
-          </label>
+          <div className="overview-month">
+            <button type="button" className="month-step" aria-label="Tháng trước" onClick={() => onMonth(shiftMonth(period, -1))}>
+              <span className="month-step-icon" aria-hidden="true">‹</span>
+            </button>
+            <button type="button" className="month-picker" onClick={openMonthPicker}>
+              <strong>{monthShortLabel}</strong>
+              <input
+                ref={monthInputRef}
+                type="month"
+                value={period}
+                aria-label="Chọn tháng"
+                tabIndex={-1}
+                aria-hidden="true"
+                onChange={(event) => onMonth(event.target.value)}
+              />
+            </button>
+            <button type="button" className="month-step" aria-label="Tháng tiếp theo" onClick={() => onMonth(shiftMonth(period, 1))}>
+              <span className="month-step-icon" aria-hidden="true">›</span>
+            </button>
+          </div>
           <button type="button" className="plain-button print-action" onClick={() => printDocument("overview")}>
             In báo cáo
           </button>

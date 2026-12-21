@@ -33,3 +33,7 @@ export function toWallClock(value) {
 export function wallClockDate(value) {
   return typeof value === "string" ? value.slice(0, 10) : "";
 }
+
+export function localDateString(date = new Date()) {
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}

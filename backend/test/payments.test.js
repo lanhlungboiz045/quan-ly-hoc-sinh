@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { createApp } from "../app.js";
 import { hashPassword } from "../auth.js";
-import { createDatabase } from "../db.js";
 import { createStore } from "../store.js";
+import { createTestDatabase } from "../pg-test-helper.js";
 
 let db;
 let server;
@@ -16,26 +16,26 @@ let otherClass;
 let firstEnrollment;
 
 before(async () => {
-  db = createDatabase(":memory:");
+  db = await createTestDatabase();
   const credentials = await hashPassword("password-test-admin-1");
-  db.prepare("INSERT INTO users(username, display_name, password_hash, password_salt, role) VALUES ('admin', 'Quản lý', ?, ?, 'ADMIN')").run(credentials.hash, credentials.salt);
+  await db.query("INSERT INTO users(username, display_name, password_hash, password_salt, role) VALUES ('admin', 'Quản lý', $1, $2, 'ADMIN')", [credentials.hash, credentials.salt]);
   store = createStore(db);
 
-  paidClass = store.createClass({ name: "Toán 9A", monthlyFeeVnd: 500000 });
-  freeClass = store.createClass({ name: "Câu lạc bộ", monthlyFeeVnd: 0 });
-  otherClass = store.createClass({ name: "Văn 9B", monthlyFeeVnd: 400000 });
+  paidClass = await store.createClass({ name: "Toán 9A", monthlyFeeVnd: 500000 });
+  freeClass = await store.createClass({ name: "Câu lạc bộ", monthlyFeeVnd: 0 });
+  otherClass = await store.createClass({ name: "Văn 9B", monthlyFeeVnd: 400000 });
 
   const names = ["Nguyễn Văn An", "Trần Thị Bình", "Lê Hoàng Cường"];
   for (const name of names) {
-    const student = store.createStudent({ full_name: name, contact_phone: "", address: "", notes: "" });
-    const enrollment = store.createEnrollment({ classId: paidClass.id, studentId: student.id, joinedOn: "2026-11-01" });
+    const student = await store.createStudent({ full_name: name, contact_phone: "", address: "", notes: "" });
+    const enrollment = await store.createEnrollment({ classId: paidClass.id, studentId: student.id, joinedOn: "2026-11-01" });
     if (!firstEnrollment) firstEnrollment = enrollment;
   }
-  const outsider = store.createStudent({ full_name: "Đỗ Minh Khang", contact_phone: "", address: "", notes: "" });
-  store.createEnrollment({ classId: otherClass.id, studentId: outsider.id, joinedOn: "2026-11-01" });
+  const outsider = await store.createStudent({ full_name: "Đỗ Minh Khang", contact_phone: "", address: "", notes: "" });
+  await store.createEnrollment({ classId: otherClass.id, studentId: outsider.id, joinedOn: "2026-11-01" });
 
-  const freeStudent = store.createStudent({ full_name: "Vũ Thu Hà", contact_phone: "", address: "", notes: "" });
-  store.createEnrollment({ classId: freeClass.id, studentId: freeStudent.id, joinedOn: "2026-11-01" });
+  const freeStudent = await store.createStudent({ full_name: "Vũ Thu Hà", contact_phone: "", address: "", notes: "" });
+  await store.createEnrollment({ classId: freeClass.id, studentId: freeStudent.id, joinedOn: "2026-11-01" });
 
   server = createApp(db).listen(0);
   await new Promise((resolve) => server.once("listening", resolve));
@@ -44,9 +44,9 @@ before(async () => {
   cookie = login.headers.get("set-cookie").split(";")[0];
 });
 
-after(() => {
-  server.close();
-  db.close();
+after(async () => {
+  await new Promise((resolve) => server.close(resolve));
+  await db.close();
 });
 
 function request(path, options = {}) {
@@ -107,4 +107,30 @@ test("từ chối tháng hoặc lớp không hợp lệ", async () => {
   assert.equal(badMonth.status, 400);
   const badClass = await request("/api/payments/generate", { method: "POST", body: JSON.stringify({ class_id: "abc", billing_month: "2026-12" }) });
   assert.equal(badClass.status, 400);
+});
+
+test("chỉ tạo hóa đơn cho ghi danh giao với tháng và vẫn tính trọn tháng", async () => {
+  const billingClass = await store.createClass({ name: "Lớp kiểm tra thời hạn", monthlyFeeVnd: 500000 });
+  const joined = await store.createStudent({ full_name: "Vào giữa tháng" });
+  const joinsLater = await store.createStudent({ full_name: "Vào tháng sau" });
+  const leftEarlier = await store.createStudent({ full_name: "Nghỉ trước tháng" });
+  const joinedLastDay = await store.createStudent({ full_name: "Vào ngày cuối" });
+
+  const joinedEnrollment = await store.createEnrollment({ classId: billingClass.id, studentId: joined.id, joinedOn: "2026-12-15" });
+  await store.createEnrollment({ classId: billingClass.id, studentId: joinsLater.id, joinedOn: "2027-01-01" });
+  const leftEnrollment = await store.createEnrollment({ classId: billingClass.id, studentId: leftEarlier.id, joinedOn: "2026-10-01" });
+  await store.leaveEnrollment(leftEnrollment.id, "2026-11-30");
+  const lastDayEnrollment = await store.createEnrollment({ classId: billingClass.id, studentId: joinedLastDay.id, joinedOn: "2026-12-31" });
+
+  const response = await request("/api/payments/generate", {
+    method: "POST",
+    body: JSON.stringify({ class_id: billingClass.id, billing_month: "2026-12" }),
+  });
+  const result = await response.json();
+  assert.equal(result.created, 2);
+  assert.equal(result.dueAmount, 500000);
+  const invoices = await store.listPayments({ classId: billingClass.id, month: "2026-12" });
+  assert.ok(invoices.some((invoice) => invoice.enrollment_id === joinedEnrollment.id && invoice.due_amount_vnd === 500000));
+  assert.ok(invoices.some((invoice) => invoice.enrollment_id === lastDayEnrollment.id && invoice.due_amount_vnd === 500000));
+  assert.ok(!invoices.some((invoice) => invoice.enrollment_id === leftEnrollment.id));
 });

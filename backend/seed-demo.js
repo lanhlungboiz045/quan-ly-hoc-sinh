@@ -1,7 +1,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { hashPassword } from "./auth.js";
-import { createDatabase } from "./db.js";
+import { createDatabase, initializeDatabase, withTransaction } from "./db.js";
 import { createStore } from "./store.js";
 
 const resetTables = [
@@ -18,22 +18,22 @@ const resetTables = [
 ];
 
 export async function seedDemo(db) {
-  const counts = resetTables.map((table) => {
-    const row = db.prepare(`SELECT COUNT(*) AS count FROM ${table}`).get();
-    return row.count;
-  });
+  const counts = await Promise.all(resetTables.map(async (table) => {
+    const result = await db.query(`SELECT COUNT(*) AS count FROM ${table}`);
+    return result.rows[0].count;
+  }));
   if (counts.some((count) => count > 0)) {
     throw new Error("Database đã có dữ liệu. Dùng lệnh với --reset để xóa dữ liệu cũ trước khi nạp dữ liệu mẫu.");
   }
 
-  const store = createStore(db);
   const credentials = await Promise.all([
     hashPassword("DemoAdmin2026!"),
     hashPassword("GiaoVien2026!"),
   ]);
 
-  return db.transaction(() => {
-    const admin = store.createUser({
+  return withTransaction(db, async (client) => {
+    const store = createStore(client);
+    const admin = await store.createUser({
       username: "demo-admin",
       displayName: "Quản trị viên Demo",
       passwordHash: credentials[0].hash,
@@ -47,7 +47,7 @@ export async function seedDemo(db) {
     ];
     const teachers = [];
     for (const [username, displayName] of teacherNames) {
-      teachers.push(store.createUser({
+      teachers.push(await store.createUser({
         username,
         displayName,
         passwordHash: credentials[1].hash,
@@ -56,16 +56,15 @@ export async function seedDemo(db) {
       }));
     }
 
-    const classes = [
-      store.createClass({ name: "Toán 7A", gradeLevel: 7, description: "Lớp Toán nâng cao dành cho học sinh lớp 7", monthlyFeeVnd: 650000 }),
-      store.createClass({ name: "Văn 7A", gradeLevel: 7, description: "Luyện đọc hiểu và viết văn lớp 7", monthlyFeeVnd: 600000 }),
-      store.createClass({ name: "Anh ngữ 8A", gradeLevel: 8, description: "Giao tiếp và luyện kỹ năng tiếng Anh lớp 8", monthlyFeeVnd: 750000 }),
-      store.createClass({ name: "Luyện thi 9", gradeLevel: 9, description: "Ôn tập tổng hợp chuẩn bị thi chuyển cấp", monthlyFeeVnd: 900000 }),
-    ];
-    store.assignTeachers(classes[0].id, [teachers[0].id]);
-    store.assignTeachers(classes[1].id, [teachers[1].id]);
-    store.assignTeachers(classes[2].id, [teachers[2].id]);
-    store.assignTeachers(classes[3].id, [teachers[0].id, teachers[1].id]);
+    const classes = [];
+    classes.push(await store.createClass({ name: "Toán 7A", gradeLevel: 7, description: "Lớp Toán nâng cao dành cho học sinh lớp 7", monthlyFeeVnd: 650000 }));
+    classes.push(await store.createClass({ name: "Văn 7A", gradeLevel: 7, description: "Luyện đọc hiểu và viết văn lớp 7", monthlyFeeVnd: 600000 }));
+    classes.push(await store.createClass({ name: "Anh ngữ 8A", gradeLevel: 8, description: "Giao tiếp và luyện kỹ năng tiếng Anh lớp 8", monthlyFeeVnd: 750000 }));
+    classes.push(await store.createClass({ name: "Luyện thi 9", gradeLevel: 9, description: "Ôn tập tổng hợp chuẩn bị thi chuyển cấp", monthlyFeeVnd: 900000 }));
+    await store.assignTeachers(classes[0].id, [teachers[0].id]);
+    await store.assignTeachers(classes[1].id, [teachers[1].id]);
+    await store.assignTeachers(classes[2].id, [teachers[2].id]);
+    await store.assignTeachers(classes[3].id, [teachers[0].id, teachers[1].id]);
 
     const studentData = [
       ["Nguyễn An", "2013-02-14", "0901256781", "45 Lê Lợi, Quận 1"],
@@ -87,21 +86,22 @@ export async function seedDemo(db) {
       ["Hà Khang", "2012-07-24", "0903344557", "16 Xô Viết Nghệ Tĩnh, Quận Bình Thạnh"],
       ["Cao My", "2013-10-17", "0933445568", "24 Đinh Tiên Hoàng, Quận 1"],
     ];
-    const students = studentData.map(([full_name, date_of_birth, contact_phone, address], index) =>
-      store.createStudent({
+    const students = [];
+    for (const [index, [full_name, date_of_birth, contact_phone, address]] of studentData.entries()) {
+      students.push(await store.createStudent({
         full_name,
         date_of_birth,
         contact_phone,
         address,
         grade_level: [7, 7, 8, 9][index % 4],
         notes: index % 5 === 0 ? "Học sinh tích cực tham gia hoạt động lớp." : "",
-      }),
-    );
+      }));
+    }
 
     const enrollments = [];
     for (let index = 0; index < students.length; index += 1) {
       const classIndex = index % 4;
-      enrollments.push(store.createEnrollment({
+      enrollments.push(await store.createEnrollment({
         classId: classes[classIndex].id,
         studentId: students[index].id,
         joinedOn: "2026-09-01",
@@ -112,7 +112,7 @@ export async function seedDemo(db) {
       const classRow = classes[classIndex];
       for (let sessionIndex = 0; sessionIndex < 6; sessionIndex += 1) {
         const day = 2 + sessionIndex * 2;
-        const schedule = store.createSchedule({
+        const schedule = await store.createSchedule({
           class_id: classRow.id,
           starts_at: `2026-12-${String(day).padStart(2, "0")}T${classIndex % 2 ? "18:30" : "17:30"}:00`,
           ends_at: `2026-12-${String(day).padStart(2, "0")}T${classIndex % 2 ? "20:00" : "19:00"}:00`,
@@ -120,13 +120,13 @@ export async function seedDemo(db) {
           notes: sessionIndex === 5 ? "Buổi học tổng kết tháng." : "",
         }, admin.id);
 
-        const roster = store.attendanceRoster(schedule.id).roster;
+        const roster = (await store.attendanceRoster(schedule.id)).roster;
         for (let recordIndex = 0; recordIndex < roster.length; recordIndex += 1) {
           let status = "PRESENT";
           if ((recordIndex + sessionIndex + classIndex) % 11 === 0) status = "ABSENT";
           else if ((recordIndex + sessionIndex) % 9 === 0) status = "LATE";
           else if ((recordIndex + sessionIndex) % 17 === 0) status = "EXCUSED";
-          store.saveAttendance({
+          await store.saveAttendance({
             scheduleId: schedule.id,
             enrollmentId: roster[recordIndex].enrollment_id,
             status,
@@ -138,7 +138,7 @@ export async function seedDemo(db) {
 
     for (const enrollment of enrollments) {
       const classRow = classes.find((item) => item.id === enrollment.class_id);
-      store.saveGrade(undefined, {
+      await store.saveGrade(undefined, {
         enrollment_id: enrollment.id,
         title: "Kiểm tra 15 phút",
         score: 7 + (enrollment.id % 4),
@@ -146,7 +146,7 @@ export async function seedDemo(db) {
         assessed_at: "2026-12-05",
         note: "Bài kiểm tra đầu tháng.",
       });
-      store.saveGrade(undefined, {
+      await store.saveGrade(undefined, {
         enrollment_id: enrollment.id,
         title: "Kiểm tra cuối kỳ",
         score: 16 + (enrollment.id % 5),
@@ -159,7 +159,7 @@ export async function seedDemo(db) {
         const paidAmount = month === "2026-12"
           ? (enrollment.id % 3 === 0 ? classRow.monthly_fee_vnd : 300000)
           : classRow.monthly_fee_vnd;
-        store.savePayment(undefined, {
+        await store.savePayment(undefined, {
           enrollment_id: enrollment.id,
           billing_month: month,
           due_amount_vnd: classRow.monthly_fee_vnd,
@@ -180,25 +180,18 @@ export async function seedDemo(db) {
   })();
 }
 
-export function resetDemoDatabase(db) {
-  db.transaction(() => {
-    for (const table of resetTables) db.prepare(`DELETE FROM ${table}`).run();
-  })();
-  db.exec("DELETE FROM sqlite_sequence");
+export async function resetDemoDatabase(db) {
+  const tables = resetTables.map((table) => `"${table}"`).join(", ");
+  await withTransaction(db, (client) => client.query(`TRUNCATE TABLE ${tables} RESTART IDENTITY`));
 }
 
-const invokedPath = process.argv[1] && path.resolve(process.argv[1]);
 const modulePath = fileURLToPath(import.meta.url);
+const invokedPath = process.argv[1] && path.resolve(process.argv[1]);
 if (invokedPath === modulePath) {
-  const dirname = path.dirname(modulePath);
-  const databasePath = process.env.DATABASE_PATH
-    ? path.resolve(process.env.DATABASE_PATH)
-    : process.argv.includes("--demo-db")
-      ? path.join(dirname, "data.demo.sqlite")
-    : path.join(dirname, "data.sqlite");
-  const db = createDatabase(databasePath);
+  const db = createDatabase();
   try {
-    if (process.argv.includes("--reset")) resetDemoDatabase(db);
+    await initializeDatabase(db);
+    if (process.argv.includes("--reset")) await resetDemoDatabase(db);
     const result = await seedDemo(db);
     console.log("Đã nạp dữ liệu mẫu:");
     console.log(`- ${result.classes} lớp`);
@@ -211,6 +204,6 @@ if (invokedPath === modulePath) {
     console.error(error.message);
     process.exitCode = 1;
   } finally {
-    db.close();
+    await db.end();
   }
 }

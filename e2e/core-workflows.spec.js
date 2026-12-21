@@ -38,24 +38,27 @@ test("student and class creation supports enrollment and roster review", async (
   await page.getByRole("button", { name: "Học sinh" }).click();
   await page.locator(".student-toolbar").getByRole("button", { name: "Thêm học sinh", exact: true }).click();
   await page.getByLabel("Họ và tên").fill(studentName);
+  await page.getByLabel("Khối").selectOption("8");
   await page.getByRole("button", { name: "Lưu thay đổi" }).click();
   await expect(page.getByText(studentName)).toBeVisible();
 
   await page.getByRole("button", { name: "Lớp học" }).click();
   await page.locator(".page-heading .page-actions").getByRole("button", { name: "Thêm lớp" }).click();
   await page.getByLabel("Tên lớp").fill(className);
+  await page.getByLabel("Khối").selectOption("8");
   await page.getByLabel("Học phí tháng (VND)").fill("750000");
   await page.getByRole("button", { name: "Lưu thay đổi" }).click();
 
   const classRow = page.getByRole("row", { name: new RegExp(className) });
   await expect(classRow).toBeVisible();
-  await classRow.getByRole("button", { name: "Xếp học sinh" }).click();
+  await classRow.getByRole("button", { name: `Xem chi tiết lớp ${className}` }).click();
+  await page.getByRole("button", { name: "Xếp học sinh", exact: true }).click();
   const enrollmentDialog = page.getByRole("dialog", { name: `Xếp vào ${className}` });
-  await enrollmentDialog.getByLabel("Học sinh").selectOption({ label: studentName });
-  await enrollmentDialog.getByRole("button", { name: "Xếp học sinh" }).click();
+  await enrollmentDialog.getByRole("checkbox", { name: studentName }).check();
+  await enrollmentDialog.getByRole("button", { name: "Xếp 1 học sinh" }).click();
 
-  await classRow.getByRole("button", { name: new RegExp(`Xem học sinh lớp ${className}`) }).click();
-  await expect(page.getByRole("dialog", { name: `Chi tiết lớp ${className}` })).toContainText(studentName);
+  const roster = page.getByRole("table", { name: `Học sinh đang học lớp ${className}` });
+  await expect(roster).toContainText(studentName);
 });
 
 test("attendance edits save and persist after reload", async ({ page }) => {
@@ -187,15 +190,15 @@ test("light and dark color schemes use their matching surfaces", async ({ page }
   for (const route of ["/overview", "/students", "/classes", "/schedules", "/attendance", "/grades", "/payments", "/users"]) {
     await page.goto(`${baseURL}/#${route}`);
     await expect(page.locator(".topbar h1")).toBeVisible();
-    const headingColor = await page.locator(".topbar h1").evaluate((element) => getComputedStyle(element).color);
+    const headingColor = await page.locator(".topbar h1").evaluate((element) => globalThis.getComputedStyle(element).color);
     expect(headingColor, `heading color on ${route}`).toBe("rgb(243, 247, 246)");
   }
   await page.goto(`${baseURL}/#/users`);
   await page.locator(".empty-state strong").waitFor();
   const darkText = await page.evaluate(() => ({
-    emptyState: getComputedStyle(document.querySelector(".empty-state strong")).color,
-    brand: getComputedStyle(document.querySelector(".brand strong")).color,
-    heading: getComputedStyle(document.querySelector(".topbar h1")).color,
+    emptyState: globalThis.getComputedStyle(globalThis.document.querySelector(".empty-state strong")).color,
+    brand: globalThis.getComputedStyle(globalThis.document.querySelector(".brand strong")).color,
+    heading: globalThis.getComputedStyle(globalThis.document.querySelector(".topbar h1")).color,
   }));
   expect(darkText).toEqual({
     emptyState: "rgb(243, 247, 246)",
@@ -205,8 +208,8 @@ test("light and dark color schemes use their matching surfaces", async ({ page }
   await page.goto(`${baseURL}/#/payments`);
   await page.locator(".payments-page .money-card span").first().waitFor();
   const darkPaymentText = await page.evaluate(() => ({
-    metricLabel: getComputedStyle(document.querySelector(".payments-page .money-card span")).color,
-    filterLabel: getComputedStyle(document.querySelector(".payment-toolbar label")).color,
+    metricLabel: globalThis.getComputedStyle(globalThis.document.querySelector(".payments-page .money-card span")).color,
+    filterLabel: globalThis.getComputedStyle(globalThis.document.querySelector(".payment-toolbar label")).color,
   }));
   expect(darkPaymentText).toEqual({
     metricLabel: "rgb(204, 216, 212)",
@@ -214,7 +217,7 @@ test("light and dark color schemes use their matching surfaces", async ({ page }
   });
 
   await page.goto(`${baseURL}/#/overview`);
-  const darkOverviewNav = await page.locator(".nav-link.active").evaluate((element) => getComputedStyle(element).color);
+  const darkOverviewNav = await page.locator(".nav-link.active").evaluate((element) => globalThis.getComputedStyle(element).color);
   expect(darkOverviewNav).toBe("rgb(243, 247, 246)");
   await page.getByRole("button", { name: "Chuyển sang giao diện sáng" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
@@ -222,7 +225,7 @@ test("light and dark color schemes use their matching surfaces", async ({ page }
   expect(lightPaper).toBe("#F7FAF8");
   await page.goto(`${baseURL}/#/users`);
   await page.locator(".empty-state strong").waitFor();
-  await expect.poll(() => page.locator(".empty-state strong").evaluate((element) => getComputedStyle(element).color))
+  await expect.poll(() => page.locator(".empty-state strong").evaluate((element) => globalThis.getComputedStyle(element).color))
     .toBe("rgb(24, 28, 28)");
 });
 
@@ -257,16 +260,16 @@ test("overview, roster and receipt print views isolate their content", async ({ 
   await enrollFixture(page, classroom.id, student.id);
   await page.goto(`${baseURL}/#/classes`);
   const classRow = page.getByRole("row", { name: new RegExp(classroom.name) });
-  await classRow.getByRole("button", { name: new RegExp(`Xem học sinh lớp ${classroom.name}`) }).click();
-  const rosterDialog = page.getByRole("dialog", { name: `Chi tiết lớp ${classroom.name}` });
-  await rosterDialog.getByRole("button", { name: "In danh sách lớp" }).click();
+  await classRow.getByRole("button", { name: new RegExp(`Xem chi tiết lớp ${classroom.name}`) }).click();
+  const roster = page.getByRole("table", { name: `Học sinh đang học lớp ${classroom.name}` });
+  await expect(roster).toBeVisible();
+  await page.getByRole("button", { name: "In danh sách lớp" }).click();
   await expect(page.locator("body")).toHaveAttribute("data-print-target", "class-roster");
   await page.emulateMedia({ media: "print" });
-  await expect(rosterDialog).toBeVisible();
-  await expect(rosterDialog.locator(".print-action")).toHaveCSS("display", "none");
+  await expect(page.locator(".sidebar")).toHaveCSS("display", "none");
+  await expect(page.locator(".class-detail-content .print-action")).toHaveCSS("display", "none");
   await page.emulateMedia({ media: "screen" });
   await page.evaluate(() => globalThis.window.dispatchEvent(new globalThis.Event("afterprint")));
-  await rosterDialog.getByRole("button", { name: "Đóng" }).click();
 
   const month = new Date().toISOString().slice(0, 7);
   await page.goto(`${baseURL}/#/payments?month=${month}`);

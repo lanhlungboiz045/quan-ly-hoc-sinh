@@ -2,14 +2,33 @@ export function intId(value) {
   return /^\d+$/.test(String(value)) && Number(value) > 0 ? Number(value) : NaN;
 }
 
+export class HttpError extends Error {
+  constructor(message, status = 400) {
+    super(message);
+    this.name = "HttpError";
+    this.status = status;
+  }
+}
+
+export function badRequest(message) {
+  return new HttpError(message, 400);
+}
+
 export function failure(res, error) {
-  if (error?.code?.startsWith("SQLITE_CONSTRAINT")) {
+  if (typeof error?.code === "string" && (error.code.startsWith("23") || error.code === "22001")) {
     return res.status(409).json({ error: "Bản ghi đang được sử dụng hoặc vi phạm quy tắc dữ liệu." });
   }
-  if (error instanceof TypeError || error instanceof RangeError) {
+  if (error instanceof HttpError) {
+    return res.status(error.status).json({ error: error.message });
+  }
+  if (error?.type === "entity.parse.failed") {
     return res.status(400).json({ error: "Dữ liệu gửi lên không hợp lệ." });
   }
-  return res.status(400).json({ error: error?.message || "Dữ liệu gửi lên không hợp lệ." });
+  if (error?.type === "entity.too.large") {
+    return res.status(413).json({ error: "Dữ liệu gửi lên vượt quá giới hạn cho phép." });
+  }
+  console.error("Unhandled request error:", error);
+  return res.status(500).json({ error: "Đã xảy ra lỗi máy chủ." });
 }
 
 export function wrap(handler) {
@@ -23,17 +42,17 @@ export function wrap(handler) {
 }
 
 export function requiredString(value, label) {
-  if (typeof value !== "string" || !value.trim()) throw new Error(`${label} là bắt buộc.`);
+  if (typeof value !== "string" || !value.trim()) throw badRequest(`${label} là bắt buộc.`);
   return value.trim();
 }
 
 export function gradeLevel(value) {
   if (value === undefined || value === null || value === "") return null;
   const parsed = Number(value);
-  if (!Number.isInteger(parsed) || parsed < 6 || parsed > 9) throw new Error("Khối phải từ 6 đến 9 (THCS).");
+  if (!Number.isInteger(parsed) || parsed < 6 || parsed > 9) throw badRequest("Khối phải từ 6 đến 9 (THCS).");
   return parsed;
 }
 
 export function validateMoney(value) {
-  if (!Number.isSafeInteger(value) || value < 0) throw new Error("Số tiền phải là số nguyên VND không âm.");
+  if (!Number.isSafeInteger(value) || value < 0) throw badRequest("Số tiền phải là số nguyên VND không âm.");
 }

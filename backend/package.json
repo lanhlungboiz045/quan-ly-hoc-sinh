@@ -7,12 +7,16 @@
     "start": "node server.js",
     "seed:admin": "node seed-admin.js",
     "seed:demo": "node seed-demo.js",
-    "seed:demo:db": "node seed-demo.js --reset --demo-db",
+    "migrate:sqlite": "node migrate-sqlite.js",
     "test": "node --test"
   },
   "dependencies": {
-    "better-sqlite3": "^12.6.2",
     "compression": "^1.8.2",
-    "express": "^5.2.1"
+    "express": "^5.2.1",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "better-sqlite3": "^12.11.1"
   }
 }

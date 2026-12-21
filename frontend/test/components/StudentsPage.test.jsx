@@ -36,6 +36,7 @@ describe("StudentsPage", () => {
       {
         id: 1,
         full_name: "Nguyễn An",
+        grade_level: 8,
         contact_phone: "0900000001",
         date_of_birth: "2012-03-04",
         classes: [],
@@ -44,6 +45,7 @@ describe("StudentsPage", () => {
       {
         id: 2,
         full_name: "Trần Bình",
+        grade_level: 7,
         contact_phone: "0900000002",
         date_of_birth: "2011-06-07",
         classes: [],
@@ -56,7 +58,7 @@ describe("StudentsPage", () => {
     renderPage();
     const table = await screen.findByRole("table", { name: "Danh sách Danh sách học sinh" });
     const headers = within(table).getAllByRole("columnheader").map((header) => header.textContent);
-    expect(headers).toEqual(["Họ tên", "Điện thoại", "Ngày sinh", "Lớp đang học", "Tình trạng", "Thao tác"]);
+    expect(headers).toEqual(["Họ tên", "Khối", "Điện thoại", "Ngày sinh", "Lớp đang học", "Tình trạng", "Thao tác"]);
     expect(within(table).getByText("Nguyễn An")).toBeInTheDocument();
 
     fireEvent.change(screen.getByRole("combobox", { name: "Lọc theo trạng thái" }), {

@@ -1,8 +1,25 @@
-import { isValidDate } from "./dates.js";
+import { isValidDate, localDateString } from "./dates.js";
+import { withTransaction } from "./db.js";
+import { badRequest } from "./http.js";
 
 const clean = (value) => typeof value === "string" ? value.trim() : "";
 const userColumns = "id, username, display_name, role, is_active, created_at, updated_at";
 const normalizeSearch = (value) => clean(value).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[đĐ]/g, "d").toLocaleLowerCase("vi");
+
+async function one(executor, sql, values = []) {
+  const result = await executor.query(sql, values);
+  return result.rows[0];
+}
+
+async function many(executor, sql, values = []) {
+  const result = await executor.query(sql, values);
+  return result.rows;
+}
+
+async function changed(executor, sql, values = []) {
+  const result = await executor.query(sql, values);
+  return (result.rowCount ?? result.affectedRows ?? result.rows.length) > 0;
+}
 
 function activeStatus(due, paid) {
   return paid === 0 ? "UNPAID" : paid >= due ? "PAID" : "PARTIAL";
@@ -10,7 +27,7 @@ function activeStatus(due, paid) {
 
 export function monthRange(endMonth, count = 6) {
   const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(endMonth);
-  if (!match || !Number.isInteger(count) || count < 1) throw new Error("Khoảng tháng báo cáo không hợp lệ.");
+  if (!match || !Number.isInteger(count) || count < 1) throw badRequest("Khoảng tháng báo cáo không hợp lệ.");
   const endYear = Number(match[1]);
   const endIndex = Number(match[2]) - 1;
   return Array.from({ length: count }, (_, index) => {
@@ -19,311 +36,392 @@ export function monthRange(endMonth, count = 6) {
   });
 }
 
-export function createStore(db) {
-  const tx = (work) => db.transaction(work);
-  const getUser = (id) => db.prepare(`SELECT ${userColumns} FROM users WHERE id = ?`).get(id);
-  function assertAttendanceEligible(scheduleId, enrollmentId) {
-    const schedule = db.prepare("SELECT class_id, date(starts_at) AS session_date FROM schedules WHERE id = ?").get(scheduleId);
-    const enrollment = db.prepare("SELECT class_id, joined_on, left_on FROM enrollments WHERE id = ?").get(enrollmentId);
-    if (!schedule || !enrollment || schedule.class_id !== enrollment.class_id || enrollment.joined_on > schedule.session_date || (enrollment.left_on && enrollment.left_on < schedule.session_date)) {
-      throw new Error("Học sinh không thuộc lớp hoặc chưa/không còn theo học vào ngày buổi học.");
+export function createStore(db, { today = localDateString } = {}) {
+  const getUser = (id, executor = db) => one(executor, `SELECT ${userColumns} FROM users WHERE id = $1`, [id]);
+
+  async function getStudent(id, executor = db) {
+    const student = await one(executor, "SELECT * FROM students WHERE id = $1", [id]);
+    if (!student) return undefined;
+    student.classes = await many(executor, `SELECT c.id, c.name FROM enrollments e
+      JOIN classes c ON c.id = e.class_id
+      WHERE e.student_id = $1 AND e.status = 'ACTIVE' ORDER BY c.name`, [id]);
+    return student;
+  }
+
+  async function assertAttendanceEligible(scheduleId, enrollmentId, executor = db) {
+    const schedule = await one(executor, `SELECT class_id, substring(starts_at from 1 for 10) AS session_date
+      FROM schedules WHERE id = $1`, [scheduleId]);
+    const enrollment = await one(executor, "SELECT class_id, joined_on, left_on FROM enrollments WHERE id = $1", [enrollmentId]);
+    if (!schedule || !enrollment || schedule.class_id !== enrollment.class_id
+      || enrollment.joined_on > schedule.session_date
+      || (enrollment.left_on && enrollment.left_on < schedule.session_date)) {
+      throw badRequest("Học sinh không thuộc lớp hoặc chưa/không còn theo học vào ngày buổi học.");
     }
   }
-  function createEnrollmentRecord({ classId, studentId, joinedOn }, requireGradeMatch = false) {
-    if (!isValidDate(joinedOn)) throw new Error("Ngày nhập học không hợp lệ.");
-    const student = db.prepare("SELECT status, grade_level FROM students WHERE id = ?").get(studentId);
-    const classRow = db.prepare("SELECT is_active, grade_level FROM classes WHERE id = ?").get(classId);
-    if (!student || student.status !== "ACTIVE") throw new Error("Chỉ xếp lớp cho học sinh đang học.");
-    if (!classRow || !classRow.is_active) throw new Error("Chỉ xếp lớp vào lớp đang hoạt động.");
+
+  async function createEnrollmentRecord({ classId, studentId, joinedOn }, executor, requireGradeMatch = false) {
+    if (!isValidDate(joinedOn)) throw badRequest("Ngày nhập học không hợp lệ.");
+    const student = await one(executor, "SELECT status, grade_level FROM students WHERE id = $1", [studentId]);
+    const classRow = await one(executor, "SELECT is_active, grade_level FROM classes WHERE id = $1", [classId]);
+    if (!student || student.status !== "ACTIVE") throw badRequest("Chỉ xếp lớp cho học sinh đang học.");
+    if (!classRow || !classRow.is_active) throw badRequest("Chỉ xếp lớp vào lớp đang hoạt động.");
     if (requireGradeMatch && (student.grade_level === null || classRow.grade_level === null)) {
-      throw new Error("Cần khai báo khối của học sinh và lớp trước khi xếp lớp.");
+      throw badRequest("Cần khai báo khối của học sinh và lớp trước khi xếp lớp.");
     }
     if (student.grade_level !== null && classRow.grade_level !== null && student.grade_level !== classRow.grade_level) {
-      throw new Error("Chỉ xếp học sinh cùng khối với lớp.");
+      throw badRequest("Chỉ xếp học sinh cùng khối với lớp.");
     }
-    const result = db.prepare("INSERT INTO enrollments(class_id, student_id, joined_on) VALUES (?, ?, ?)").run(classId, studentId, joinedOn);
-    return db.prepare("SELECT * FROM enrollments WHERE id = ?").get(result.lastInsertRowid);
+    return one(executor, "INSERT INTO enrollments(class_id, student_id, joined_on) VALUES ($1, $2, $3) RETURNING *", [classId, studentId, joinedOn]);
   }
+
+  async function closeStudentEnrollments(id, executor) {
+    const leftOn = today();
+    if (!isValidDate(leftOn)) throw new Error("The application date provider returned an invalid date.");
+    await executor.query(`UPDATE enrollments SET status = 'INACTIVE',
+      left_on = $1::date, updated_at = CURRENT_TIMESTAMP
+      WHERE student_id = $2 AND status = 'ACTIVE'`, [leftOn, id]);
+  }
+
   return {
     getUser,
     findUserByUsername(username) {
-      return db.prepare("SELECT * FROM users WHERE username = ? COLLATE NOCASE").get(clean(username));
+      return one(db, "SELECT * FROM users WHERE lower(username) = lower($1)", [clean(username)]);
     },
     listUsers() {
-      return db.prepare(`SELECT ${userColumns} FROM users ORDER BY role, display_name, id`).all();
+      return many(db, `SELECT ${userColumns} FROM users ORDER BY role, display_name, id`);
     },
-    createUser({ username, displayName, passwordHash, passwordSalt, role }) {
-      const result = db.prepare("INSERT INTO users(username, display_name, password_hash, password_salt, role) VALUES (?, ?, ?, ?, ?)").run(clean(username), clean(displayName), passwordHash, passwordSalt, role);
-      return getUser(result.lastInsertRowid);
+    async createUser({ username, displayName, passwordHash, passwordSalt, role }) {
+      const user = await one(db, "INSERT INTO users(username, display_name, password_hash, password_salt, role) VALUES ($1, $2, $3, $4, $5) RETURNING id", [clean(username), clean(displayName), passwordHash, passwordSalt, role]);
+      return getUser(user.id);
     },
-    updateTeacher(id, { username, displayName, passwordHash, passwordSalt }) {
-      const existing = db.prepare("SELECT role FROM users WHERE id = ?").get(id);
+    async updateTeacher(id, { username, displayName, passwordHash, passwordSalt }) {
+      const existing = await one(db, "SELECT role FROM users WHERE id = $1", [id]);
       if (!existing) return undefined;
-      if (existing.role !== "TEACHER") throw new Error("Không thể thay đổi vai trò tài khoản.");
-      db.prepare(`UPDATE users SET username = ?, display_name = ?,
-        password_hash = COALESCE(?, password_hash), password_salt = COALESCE(?, password_salt), updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
-        .run(clean(username), clean(displayName), passwordHash || null, passwordSalt || null, id);
-      if (passwordHash) db.prepare("DELETE FROM sessions WHERE user_id = ?").run(id);
-      return getUser(id);
+      if (existing.role !== "TEACHER") throw badRequest("Không thể thay đổi vai trò tài khoản.");
+      const updated = await one(db, `UPDATE users SET username = $1, display_name = $2,
+        password_hash = COALESCE($3, password_hash), password_salt = COALESCE($4, password_salt),
+        updated_at = CURRENT_TIMESTAMP WHERE id = $5 RETURNING id`, [clean(username), clean(displayName), passwordHash || null, passwordSalt || null, id]);
+      if (passwordHash) await db.query("DELETE FROM sessions WHERE user_id = $1", [id]);
+      return updated ? getUser(id) : undefined;
     },
     updateUserRole() {
-      throw new Error("Không thể thay đổi vai trò tài khoản.");
+      throw badRequest("Không thể thay đổi vai trò tài khoản.");
     },
-    setUserActive(id, active) {
-      return tx(() => {
-        const user = db.prepare("SELECT role, is_active FROM users WHERE id = ?").get(id);
+    async setUserActive(id, active) {
+      return withTransaction(db, async (client) => {
+        const user = await one(client, "SELECT role, is_active FROM users WHERE id = $1", [id]);
         if (!user) return undefined;
         if (!active && user.role === "ADMIN" && user.is_active) {
-          const count = db.prepare("SELECT COUNT(*) AS count FROM users WHERE role = 'ADMIN' AND is_active = 1").get().count;
-          if (count <= 1) throw new Error("Không thể khóa quản trị viên đang hoạt động cuối cùng.");
+          const count = await one(client, "SELECT COUNT(*) AS count FROM users WHERE role = 'ADMIN' AND is_active = TRUE");
+          if (count.count <= 1) throw badRequest("Không thể khóa quản trị viên đang hoạt động cuối cùng.");
         }
-        db.prepare("UPDATE users SET is_active = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(active ? 1 : 0, id);
-        if (!active) db.prepare("DELETE FROM sessions WHERE user_id = ?").run(id);
-        return getUser(id);
-      })();
+        await client.query("UPDATE users SET is_active = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2", [active, id]);
+        if (!active) await client.query("DELETE FROM sessions WHERE user_id = $1", [id]);
+        return getUser(id, client);
+      });
     },
-    resetPassword(id, { passwordHash, passwordSalt }) {
-      const result = db.prepare("UPDATE users SET password_hash = ?, password_salt = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND role = 'TEACHER'").run(passwordHash, passwordSalt, id);
-      if (result.changes) db.prepare("DELETE FROM sessions WHERE user_id = ?").run(id);
-      return result.changes ? getUser(id) : undefined;
+    async resetPassword(id, { passwordHash, passwordSalt }) {
+      const updated = await one(db, `UPDATE users SET password_hash = $1, password_salt = $2,
+        updated_at = CURRENT_TIMESTAMP WHERE id = $3 AND role = 'TEACHER' RETURNING id`, [passwordHash, passwordSalt, id]);
+      if (!updated) return undefined;
+      await db.query("DELETE FROM sessions WHERE user_id = $1", [id]);
+      return getUser(id);
     },
-    revokeUserSessions(id) {
-      db.prepare("DELETE FROM sessions WHERE user_id = ?").run(id);
+    async revokeUserSessions(id) {
+      await db.query("DELETE FROM sessions WHERE user_id = $1", [id]);
     },
-    revokeSessionTokenHash(tokenHash) {
-      db.prepare("DELETE FROM sessions WHERE token_hash = ?").run(tokenHash);
+    async revokeSessionTokenHash(tokenHash) {
+      await db.query("DELETE FROM sessions WHERE token_hash = $1", [tokenHash]);
     },
-    listClasses({ includeInactive = false } = {}) {
-      return db.prepare(`SELECT classes.*,
+    async listClasses({ includeInactive = false } = {}) {
+      return many(db, `SELECT classes.*,
         (SELECT COUNT(DISTINCT e.student_id) FROM enrollments e JOIN students s ON s.id = e.student_id
           WHERE e.class_id = classes.id AND e.status = 'ACTIVE' AND s.status = 'ACTIVE') AS student_count,
-        COALESCE(json_group_array(json_object('id', users.id, 'display_name', users.display_name)) FILTER (WHERE users.id IS NOT NULL), '[]') AS teachers_json
-        FROM classes LEFT JOIN class_teachers ON class_teachers.class_id = classes.id LEFT JOIN users ON users.id = class_teachers.teacher_id
-        ${includeInactive ? "" : "WHERE classes.is_active = 1"} GROUP BY classes.id ORDER BY classes.name`).all().map((row) => ({ ...row, teachers: JSON.parse(row.teachers_json) }));
+        COALESCE(json_agg(json_build_object('id', users.id, 'display_name', users.display_name))
+          FILTER (WHERE users.id IS NOT NULL), '[]'::json) AS teachers
+        FROM classes LEFT JOIN class_teachers ON class_teachers.class_id = classes.id
+        LEFT JOIN users ON users.id = class_teachers.teacher_id
+        ${includeInactive ? "" : "WHERE classes.is_active = TRUE"}
+        GROUP BY classes.id ORDER BY classes.name`);
     },
-    createClass({ name, description = "", monthlyFeeVnd = 0, gradeLevel = null }) {
-      const result = db.prepare("INSERT INTO classes(name, description, monthly_fee_vnd, grade_level) VALUES (?, ?, ?, ?)").run(clean(name), clean(description), monthlyFeeVnd, gradeLevel);
-      return db.prepare("SELECT * FROM classes WHERE id = ?").get(result.lastInsertRowid);
+    async createClass({ name, description = "", monthlyFeeVnd = 0, gradeLevel = null }) {
+      const row = await one(db, "INSERT INTO classes(name, description, monthly_fee_vnd, grade_level) VALUES ($1, $2, $3, $4) RETURNING id", [clean(name), clean(description), monthlyFeeVnd, gradeLevel]);
+      return one(db, "SELECT * FROM classes WHERE id = $1", [row.id]);
     },
-    updateClass(id, { name, description = "", monthlyFeeVnd = 0, gradeLevel, isActive = true }) {
-      const result = db.prepare("UPDATE classes SET name = ?, description = ?, monthly_fee_vnd = ?, grade_level = COALESCE(?, grade_level), is_active = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(clean(name), clean(description), monthlyFeeVnd, gradeLevel ?? null, isActive ? 1 : 0, id);
-      return result.changes ? db.prepare("SELECT * FROM classes WHERE id = ?").get(id) : undefined;
+    async updateClass(id, { name, description = "", monthlyFeeVnd = 0, gradeLevel, isActive = true }) {
+      const row = await one(db, `UPDATE classes SET name = $1, description = $2, monthly_fee_vnd = $3,
+        grade_level = COALESCE($4, grade_level), is_active = $5, updated_at = CURRENT_TIMESTAMP
+        WHERE id = $6 RETURNING *`, [clean(name), clean(description), monthlyFeeVnd, gradeLevel ?? null, isActive, id]);
+      return row;
     },
-    assignTeachers(classId, teacherIds) {
-      return tx(() => {
-        if (!db.prepare("SELECT 1 FROM classes WHERE id = ?").get(classId)) throw new Error("Không tìm thấy lớp học.");
+    async assignTeachers(classId, teacherIds) {
+      return withTransaction(db, async (client) => {
+        if (!await one(client, "SELECT 1 FROM classes WHERE id = $1", [classId])) throw badRequest("Không tìm thấy lớp học.");
         const uniqueIds = [...new Set(teacherIds.map(Number))];
         for (const id of uniqueIds) {
-          const teacher = db.prepare("SELECT role, is_active FROM users WHERE id = ?").get(id);
-          if (!teacher || teacher.role !== "TEACHER" || !teacher.is_active) throw new Error("Chỉ có thể gán giáo viên đang hoạt động.");
+          const teacher = await one(client, "SELECT role, is_active FROM users WHERE id = $1", [id]);
+          if (!teacher || teacher.role !== "TEACHER" || !teacher.is_active) throw badRequest("Chỉ có thể gán giáo viên đang hoạt động.");
         }
-        db.prepare("DELETE FROM class_teachers WHERE class_id = ?").run(classId);
-        const insert = db.prepare("INSERT INTO class_teachers(class_id, teacher_id) VALUES (?, ?)");
-        for (const id of uniqueIds) insert.run(classId, id);
+        await client.query("DELETE FROM class_teachers WHERE class_id = $1", [classId]);
+        for (const id of uniqueIds) await client.query("INSERT INTO class_teachers(class_id, teacher_id) VALUES ($1, $2)", [classId, id]);
         return uniqueIds;
-      })();
+      });
     },
-    listStudents({ query = "", classId, teacherId, includeInactive = false } = {}) {
+    async listStudents({ query = "", classId, teacherId, includeInactive = false } = {}) {
       const params = [];
       const conditions = [];
       if (!includeInactive) conditions.push("students.status = 'ACTIVE'");
-      if (classId) { conditions.push("EXISTS (SELECT 1 FROM enrollments e WHERE e.student_id = students.id AND e.class_id = ? AND e.status = 'ACTIVE')"); params.push(classId); }
-      if (teacherId) { conditions.push("EXISTS (SELECT 1 FROM enrollments e JOIN class_teachers ct ON ct.class_id = e.class_id WHERE e.student_id = students.id AND e.status = 'ACTIVE' AND ct.teacher_id = ?)"); params.push(teacherId); }
-      const rows = db.prepare(`SELECT students.* FROM students ${conditions.length ? `WHERE ${conditions.join(" AND ")}` : ""} ORDER BY full_name, id`).all(...params);
-      const classes = db.prepare("SELECT c.id, c.name FROM enrollments e JOIN classes c ON c.id = e.class_id WHERE e.student_id = ? AND e.status = 'ACTIVE' ORDER BY c.name");
+      if (classId) { params.push(classId); conditions.push(`EXISTS (SELECT 1 FROM enrollments e WHERE e.student_id = students.id AND e.class_id = $${params.length} AND e.status = 'ACTIVE')`); }
+      if (teacherId) { params.push(teacherId); conditions.push(`EXISTS (SELECT 1 FROM enrollments e JOIN class_teachers ct ON ct.class_id = e.class_id WHERE e.student_id = students.id AND e.status = 'ACTIVE' AND ct.teacher_id = $${params.length})`); }
+      const rows = await many(db, `SELECT students.* FROM students ${conditions.length ? `WHERE ${conditions.join(" AND ")}` : ""} ORDER BY full_name, id`, params);
       const normalizedQuery = normalizeSearch(query);
       const matches = normalizedQuery ? rows.filter((student) => normalizeSearch(student.full_name).includes(normalizedQuery) || clean(student.contact_phone).includes(clean(query))) : rows;
-      return matches.map((student) => ({ ...student, classes: classes.all(student.id) }));
+      return Promise.all(matches.map(async (student) => ({
+        ...student,
+        classes: await many(db, `SELECT c.id, c.name FROM enrollments e
+          JOIN classes c ON c.id = e.class_id WHERE e.student_id = $1 AND e.status = 'ACTIVE'
+          ORDER BY c.name`, [student.id]),
+      })));
     },
-    getStudent(id) {
-      const student = db.prepare("SELECT * FROM students WHERE id = ?").get(id);
-      return student && { ...student, classes: db.prepare("SELECT c.id, c.name FROM enrollments e JOIN classes c ON c.id = e.class_id WHERE e.student_id = ? AND e.status = 'ACTIVE' ORDER BY c.name").all(id) };
+    getStudent,
+    async createStudent(data) {
+      const row = await one(db, `INSERT INTO students(full_name, date_of_birth, contact_phone, address, notes, grade_level)
+        VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`, [clean(data.full_name), clean(data.date_of_birth), clean(data.contact_phone), clean(data.address), clean(data.notes), data.grade_level ?? null]);
+      return getStudent(row.id);
     },
-    createStudent(data) {
-      const result = db.prepare("INSERT INTO students(full_name, date_of_birth, contact_phone, address, notes, grade_level) VALUES (?, ?, ?, ?, ?, ?)").run(clean(data.full_name), clean(data.date_of_birth), clean(data.contact_phone), clean(data.address), clean(data.notes), data.grade_level ?? null);
-      return this.getStudent(result.lastInsertRowid);
+    async updateStudent(id, data) {
+      return withTransaction(db, async (client) => {
+        const row = data.status === undefined
+          ? await one(client, `UPDATE students SET full_name = $1, date_of_birth = $2, contact_phone = $3,
+            address = $4, notes = $5, grade_level = $6, updated_at = CURRENT_TIMESTAMP
+            WHERE id = $7 RETURNING id`, [clean(data.full_name), clean(data.date_of_birth), clean(data.contact_phone), clean(data.address), clean(data.notes), data.grade_level ?? null, id])
+          : await one(client, `UPDATE students SET full_name = $1, date_of_birth = $2, contact_phone = $3,
+            address = $4, notes = $5, status = $6, grade_level = $7, updated_at = CURRENT_TIMESTAMP
+            WHERE id = $8 RETURNING id`, [clean(data.full_name), clean(data.date_of_birth), clean(data.contact_phone), clean(data.address), clean(data.notes), data.status, data.grade_level ?? null, id]);
+        if (!row) return undefined;
+        if (data.status === "INACTIVE") await closeStudentEnrollments(id, client);
+        return getStudent(id, client);
+      });
     },
-    updateStudent(id, data) {
-      const result = data.status === undefined
-        ? db.prepare("UPDATE students SET full_name = ?, date_of_birth = ?, contact_phone = ?, address = ?, notes = ?, grade_level = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(clean(data.full_name), clean(data.date_of_birth), clean(data.contact_phone), clean(data.address), clean(data.notes), data.grade_level ?? null, id)
-        : db.prepare("UPDATE students SET full_name = ?, date_of_birth = ?, contact_phone = ?, address = ?, notes = ?, status = ?, grade_level = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(clean(data.full_name), clean(data.date_of_birth), clean(data.contact_phone), clean(data.address), clean(data.notes), data.status, data.grade_level ?? null, id);
-      return result.changes ? this.getStudent(id) : undefined;
+    async setStudentStatus(id, status) {
+      return withTransaction(db, async (client) => {
+        const row = await one(client, "UPDATE students SET status = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2 RETURNING id", [status, id]);
+        if (!row) return undefined;
+        if (status === "INACTIVE") await closeStudentEnrollments(id, client);
+        return getStudent(id, client);
+      });
     },
-    setStudentStatus(id, status) {
-      const result = db.prepare("UPDATE students SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(status, id);
-      return result.changes ? this.getStudent(id) : undefined;
+    async deleteStudent(id) {
+      return changed(db, "DELETE FROM students WHERE id = $1", [id]);
     },
-    deleteStudent(id) {
-      return db.prepare("DELETE FROM students WHERE id = ?").run(id).changes > 0;
-    },
-    listEnrollments({ classId, studentId } = {}) {
+    async listEnrollments({ classId, studentId } = {}) {
       const conditions = [];
       const params = [];
-      if (classId) { conditions.push("e.class_id = ?"); params.push(classId); }
-      if (studentId) { conditions.push("e.student_id = ?"); params.push(studentId); }
-      return db.prepare(`SELECT e.*, s.full_name, c.name AS class_name FROM enrollments e JOIN students s ON s.id = e.student_id JOIN classes c ON c.id = e.class_id ${conditions.length ? `WHERE ${conditions.join(" AND ")}` : ""} ORDER BY e.joined_on DESC, e.id DESC`).all(...params);
+      if (classId) { params.push(classId); conditions.push(`e.class_id = $${params.length}`); }
+      if (studentId) { params.push(studentId); conditions.push(`e.student_id = $${params.length}`); }
+      return many(db, `SELECT e.*, s.full_name, c.name AS class_name
+        FROM enrollments e JOIN students s ON s.id = e.student_id JOIN classes c ON c.id = e.class_id
+        ${conditions.length ? `WHERE ${conditions.join(" AND ")}` : ""}
+        ORDER BY e.joined_on DESC, e.id DESC`, params);
     },
     createEnrollment({ classId, studentId, joinedOn }) {
-      return createEnrollmentRecord({ classId, studentId, joinedOn });
+      return createEnrollmentRecord({ classId, studentId, joinedOn }, db);
     },
-    createEnrollments({ classId, studentIds, joinedOn }) {
-      return tx(() => [...new Set(studentIds)].map((studentId) =>
-        createEnrollmentRecord({ classId, studentId, joinedOn }, true),
-      ))();
+    async createEnrollments({ classId, studentIds, joinedOn }) {
+      return withTransaction(db, async (client) => {
+        const rows = [];
+        for (const studentId of [...new Set(studentIds)]) {
+          rows.push(await createEnrollmentRecord({ classId, studentId, joinedOn }, client, true));
+        }
+        return rows;
+      });
     },
-    leaveEnrollment(id, leftOn) {
-      if (!isValidDate(leftOn)) throw new Error("Ngày rút lớp không hợp lệ.");
-      const result = db.prepare("UPDATE enrollments SET status = 'INACTIVE', left_on = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'ACTIVE'").run(leftOn, id);
-      return result.changes ? db.prepare("SELECT * FROM enrollments WHERE id = ?").get(id) : undefined;
+    async leaveEnrollment(id, leftOn) {
+      if (!isValidDate(leftOn)) throw badRequest("Ngày rút lớp không hợp lệ.");
+      const enrollment = await one(db, "SELECT joined_on FROM enrollments WHERE id = $1 AND status = 'ACTIVE'", [id]);
+      if (!enrollment) return undefined;
+      if (leftOn < enrollment.joined_on) throw badRequest("Ngày rút lớp không thể trước ngày nhập học.");
+      return one(db, `UPDATE enrollments SET status = 'INACTIVE', left_on = $1,
+        updated_at = CURRENT_TIMESTAMP WHERE id = $2 AND status = 'ACTIVE' RETURNING *`, [leftOn, id]);
     },
-    listSchedules({ classId, teacherId } = {}) {
+    async listSchedules({ classId, teacherId } = {}) {
       const where = [];
       const params = [];
-      if (classId) { where.push("schedules.class_id = ?"); params.push(classId); }
-      if (teacherId) { where.push("EXISTS (SELECT 1 FROM class_teachers ct WHERE ct.class_id = schedules.class_id AND ct.teacher_id = ?)"); params.push(teacherId); }
-      return db.prepare(`SELECT schedules.*, classes.name AS class_name FROM schedules JOIN classes ON classes.id = schedules.class_id ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY starts_at DESC`).all(...params);
+      if (classId) { params.push(classId); where.push(`schedules.class_id = $${params.length}`); }
+      if (teacherId) { params.push(teacherId); where.push(`EXISTS (SELECT 1 FROM class_teachers ct WHERE ct.class_id = schedules.class_id AND ct.teacher_id = $${params.length})`); }
+      return many(db, `SELECT schedules.*, classes.name AS class_name FROM schedules
+        JOIN classes ON classes.id = schedules.class_id ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
+        ORDER BY starts_at DESC`, params);
     },
     getSchedule(id) {
-      return db.prepare("SELECT * FROM schedules WHERE id = ?").get(id);
+      return one(db, "SELECT * FROM schedules WHERE id = $1", [id]);
     },
-    createSchedule(data, createdBy) {
-      const result = db.prepare("INSERT INTO schedules(class_id, starts_at, ends_at, location, notes, created_by) VALUES (?, ?, ?, ?, ?, ?)").run(data.class_id, data.starts_at, data.ends_at, clean(data.location), clean(data.notes), createdBy);
-      return this.getSchedule(result.lastInsertRowid);
+    async createSchedule(data, createdBy) {
+      const row = await one(db, `INSERT INTO schedules(class_id, starts_at, ends_at, location, notes, created_by)
+        VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`, [data.class_id, data.starts_at, data.ends_at, clean(data.location), clean(data.notes), createdBy]);
+      return this.getSchedule(row.id);
     },
-    updateSchedule(id, data) {
-      const result = db.prepare("UPDATE schedules SET class_id = ?, starts_at = ?, ends_at = ?, location = ?, notes = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(data.class_id, data.starts_at, data.ends_at, clean(data.location), clean(data.notes), id);
-      return result.changes ? this.getSchedule(id) : undefined;
+    async updateSchedule(id, data) {
+      return one(db, `UPDATE schedules SET class_id = $1, starts_at = $2, ends_at = $3, location = $4,
+        notes = $5, updated_at = CURRENT_TIMESTAMP WHERE id = $6 RETURNING *`,
+      [data.class_id, data.starts_at, data.ends_at, clean(data.location), clean(data.notes), id]);
     },
-    deleteSchedule(id) {
-      return db.prepare("DELETE FROM schedules WHERE id = ?").run(id).changes > 0;
+    async deleteSchedule(id) {
+      return changed(db, "DELETE FROM schedules WHERE id = $1", [id]);
     },
-    listAttendance({ scheduleId } = {}) {
-      const rows = db.prepare(`SELECT a.*, e.student_id, s.full_name, c.name AS class_name, sch.starts_at FROM attendance_records a JOIN enrollments e ON e.id = a.enrollment_id JOIN students s ON s.id = e.student_id JOIN schedules sch ON sch.id = a.schedule_id JOIN classes c ON c.id = sch.class_id ${scheduleId ? "WHERE a.schedule_id = ?" : ""} ORDER BY s.full_name`).all(...(scheduleId ? [scheduleId] : []));
-      return rows;
+    async listAttendance({ scheduleId } = {}) {
+      const filter = scheduleId ? "WHERE a.schedule_id = $1" : "";
+      return many(db, `SELECT a.*, e.student_id, s.full_name, c.name AS class_name, sch.starts_at
+        FROM attendance_records a JOIN enrollments e ON e.id = a.enrollment_id
+        JOIN students s ON s.id = e.student_id JOIN schedules sch ON sch.id = a.schedule_id
+        JOIN classes c ON c.id = sch.class_id ${filter} ORDER BY s.full_name`, scheduleId ? [scheduleId] : []);
     },
-    saveAttendance({ scheduleId, enrollmentId, status, note = "" }) {
-      assertAttendanceEligible(scheduleId, enrollmentId);
-      db.prepare(`INSERT INTO attendance_records(schedule_id, enrollment_id, status, note) VALUES (?, ?, ?, ?)
-        ON CONFLICT(schedule_id, enrollment_id) DO UPDATE SET status = excluded.status, note = excluded.note, recorded_at = CURRENT_TIMESTAMP`)
-        .run(scheduleId, enrollmentId, status, clean(note));
-      return db.prepare("SELECT * FROM attendance_records WHERE schedule_id = ? AND enrollment_id = ?").get(scheduleId, enrollmentId);
+    async saveAttendance({ scheduleId, enrollmentId, status, note = "" }) {
+      await assertAttendanceEligible(scheduleId, enrollmentId);
+      return one(db, `INSERT INTO attendance_records(schedule_id, enrollment_id, status, note)
+        VALUES ($1, $2, $3, $4)
+        ON CONFLICT(schedule_id, enrollment_id) DO UPDATE SET status = EXCLUDED.status,
+          note = EXCLUDED.note, recorded_at = CURRENT_TIMESTAMP RETURNING *`,
+      [scheduleId, enrollmentId, status, clean(note)]);
     },
-    updateAttendance(id, { scheduleId, enrollmentId, status, note = "" }) {
-      const existing = db.prepare("SELECT id FROM attendance_records WHERE id = ?").get(id);
-      if (!existing) return undefined;
-      assertAttendanceEligible(scheduleId, enrollmentId);
-      const result = db.prepare("UPDATE attendance_records SET schedule_id = ?, enrollment_id = ?, status = ?, note = ?, recorded_at = CURRENT_TIMESTAMP WHERE id = ?")
-        .run(scheduleId, enrollmentId, status, clean(note), id);
-      return result.changes ? db.prepare("SELECT * FROM attendance_records WHERE id = ?").get(id) : undefined;
+    async updateAttendance(id, { scheduleId, enrollmentId, status, note = "" }) {
+      if (!await one(db, "SELECT id FROM attendance_records WHERE id = $1", [id])) return undefined;
+      await assertAttendanceEligible(scheduleId, enrollmentId);
+      return one(db, `UPDATE attendance_records SET schedule_id = $1, enrollment_id = $2, status = $3,
+        note = $4, recorded_at = CURRENT_TIMESTAMP WHERE id = $5 RETURNING *`,
+      [scheduleId, enrollmentId, status, clean(note), id]);
     },
-    scheduleHasAttendance(scheduleId) {
-      return Boolean(db.prepare("SELECT 1 FROM attendance_records WHERE schedule_id = ? LIMIT 1").get(scheduleId));
+    async scheduleHasAttendance(scheduleId) {
+      return Boolean(await one(db, "SELECT 1 FROM attendance_records WHERE schedule_id = $1 LIMIT 1", [scheduleId]));
     },
-    attendanceRoster(scheduleId) {
-      const schedule = db.prepare(`SELECT schedules.id, schedules.class_id, schedules.starts_at, schedules.ends_at,
-          classes.name AS class_name, date(schedules.starts_at) AS session_date
-        FROM schedules JOIN classes ON classes.id = schedules.class_id WHERE schedules.id = ?`).get(scheduleId);
+    async attendanceRoster(scheduleId) {
+      const schedule = await one(db, `SELECT schedules.id, schedules.class_id, schedules.starts_at, schedules.ends_at,
+          classes.name AS class_name, substring(schedules.starts_at from 1 for 10) AS session_date
+        FROM schedules JOIN classes ON classes.id = schedules.class_id WHERE schedules.id = $1`, [scheduleId]);
       if (!schedule) return undefined;
-      const roster = db.prepare(`SELECT e.id AS enrollment_id, s.id AS student_id, s.full_name, s.contact_phone,
+      const roster = await many(db, `SELECT e.id AS enrollment_id, s.id AS student_id, s.full_name, s.contact_phone,
           a.id AS attendance_id, a.status, a.note
-        FROM enrollments e
-        JOIN students s ON s.id = e.student_id
-        LEFT JOIN attendance_records a ON a.schedule_id = ? AND a.enrollment_id = e.id
-        WHERE e.class_id = ? AND e.joined_on <= ? AND (e.left_on IS NULL OR e.left_on >= ?)
-        ORDER BY s.full_name, s.id`).all(scheduleId, schedule.class_id, schedule.session_date, schedule.session_date);
+        FROM enrollments e JOIN students s ON s.id = e.student_id
+        LEFT JOIN attendance_records a ON a.schedule_id = $1 AND a.enrollment_id = e.id
+        WHERE e.class_id = $2 AND e.joined_on <= $3 AND (e.left_on IS NULL OR e.left_on >= $3)
+        ORDER BY s.full_name, s.id`, [scheduleId, schedule.class_id, schedule.session_date]);
       return { schedule, roster };
     },
-    saveAttendanceSession(scheduleId, records) {
-      const schedule = db.prepare("SELECT id FROM schedules WHERE id = ?").get(scheduleId);
-      if (!schedule) return undefined;
-      return tx(() => {
-        const upsert = db.prepare(`INSERT INTO attendance_records(schedule_id, enrollment_id, status, note) VALUES (?, ?, ?, ?)
-          ON CONFLICT(schedule_id, enrollment_id) DO UPDATE SET status = excluded.status, note = excluded.note, recorded_at = CURRENT_TIMESTAMP`);
+    async saveAttendanceSession(scheduleId, records) {
+      if (!await one(db, "SELECT id FROM schedules WHERE id = $1", [scheduleId])) return undefined;
+      return withTransaction(db, async (client) => {
         for (const record of records) {
-          assertAttendanceEligible(scheduleId, record.enrollmentId);
-          upsert.run(scheduleId, record.enrollmentId, record.status, clean(record.note));
+          await assertAttendanceEligible(scheduleId, record.enrollmentId, client);
+          await client.query(`INSERT INTO attendance_records(schedule_id, enrollment_id, status, note)
+            VALUES ($1, $2, $3, $4)
+            ON CONFLICT(schedule_id, enrollment_id) DO UPDATE SET status = EXCLUDED.status,
+              note = EXCLUDED.note, recorded_at = CURRENT_TIMESTAMP`,
+          [scheduleId, record.enrollmentId, record.status, clean(record.note)]);
         }
-        return db.prepare("SELECT * FROM attendance_records WHERE schedule_id = ? ORDER BY enrollment_id").all(scheduleId);
-      })();
+        return many(client, "SELECT * FROM attendance_records WHERE schedule_id = $1 ORDER BY enrollment_id", [scheduleId]);
+      });
     },
-    deleteAttendance(id) {
-      return db.prepare("DELETE FROM attendance_records WHERE id = ?").run(id).changes > 0;
+    async deleteAttendance(id) {
+      return changed(db, "DELETE FROM attendance_records WHERE id = $1", [id]);
     },
-    listGrades({ enrollmentId } = {}) {
-      return db.prepare(`SELECT grades.*, students.full_name, classes.name AS class_name FROM grades JOIN enrollments ON enrollments.id = grades.enrollment_id JOIN students ON students.id = enrollments.student_id JOIN classes ON classes.id = enrollments.class_id ${enrollmentId ? "WHERE enrollment_id = ?" : ""} ORDER BY assessed_at DESC`).all(...(enrollmentId ? [enrollmentId] : []));
+    async listGrades({ enrollmentId } = {}) {
+      return many(db, `SELECT grades.*, students.full_name, classes.name AS class_name
+        FROM grades JOIN enrollments ON enrollments.id = grades.enrollment_id
+        JOIN students ON students.id = enrollments.student_id JOIN classes ON classes.id = enrollments.class_id
+        ${enrollmentId ? "WHERE enrollment_id = $1" : ""} ORDER BY assessed_at DESC`, enrollmentId ? [enrollmentId] : []);
     },
-    saveGrade(id, data) {
-      if (id) {
-        const result = db.prepare("UPDATE grades SET enrollment_id = ?, title = ?, score = ?, max_score = ?, assessed_at = ?, note = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(data.enrollment_id, clean(data.title), data.score, data.max_score, data.assessed_at, clean(data.note), id);
-        return result.changes ? db.prepare("SELECT * FROM grades WHERE id = ?").get(id) : undefined;
-      }
-      const result = db.prepare("INSERT INTO grades(enrollment_id, title, score, max_score, assessed_at, note) VALUES (?, ?, ?, ?, ?, ?)").run(data.enrollment_id, clean(data.title), data.score, data.max_score, data.assessed_at, clean(data.note));
-      return db.prepare("SELECT * FROM grades WHERE id = ?").get(result.lastInsertRowid);
+    async saveGrade(id, data) {
+      const values = [data.enrollment_id, clean(data.title), data.score, data.max_score, data.assessed_at, clean(data.note)];
+      if (id) return one(db, `UPDATE grades SET enrollment_id = $1, title = $2, score = $3, max_score = $4,
+        assessed_at = $5, note = $6, updated_at = CURRENT_TIMESTAMP WHERE id = $7 RETURNING *`, [...values, id]);
+      return one(db, `INSERT INTO grades(enrollment_id, title, score, max_score, assessed_at, note)
+        VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`, values);
     },
-    deleteGrade(id) { return db.prepare("DELETE FROM grades WHERE id = ?").run(id).changes > 0; },
-    listPayments({ enrollmentId, month, classId } = {}) {
+    async deleteGrade(id) {
+      return changed(db, "DELETE FROM grades WHERE id = $1", [id]);
+    },
+    async listPayments({ enrollmentId, month, classId } = {}) {
       const where = [];
       const params = [];
-      if (enrollmentId) { where.push("payments.enrollment_id = ?"); params.push(enrollmentId); }
-      if (month) { where.push("billing_month = ?"); params.push(month); }
-      if (classId) { where.push("enrollments.class_id = ?"); params.push(classId); }
-      return db.prepare(`SELECT payments.*, students.full_name, classes.name AS class_name, classes.id AS class_id FROM payments JOIN enrollments ON enrollments.id = payments.enrollment_id JOIN students ON students.id = enrollments.student_id JOIN classes ON classes.id = enrollments.class_id ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY billing_month DESC, students.full_name`).all(...params);
+      if (enrollmentId) { params.push(enrollmentId); where.push(`payments.enrollment_id = $${params.length}`); }
+      if (month) { params.push(month); where.push(`billing_month = $${params.length}`); }
+      if (classId) { params.push(classId); where.push(`enrollments.class_id = $${params.length}`); }
+      return many(db, `SELECT payments.*, students.full_name, classes.name AS class_name, classes.id AS class_id
+        FROM payments JOIN enrollments ON enrollments.id = payments.enrollment_id
+        JOIN students ON students.id = enrollments.student_id JOIN classes ON classes.id = enrollments.class_id
+        ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
+        ORDER BY billing_month DESC, students.full_name`, params);
     },
-    generateMonthlyInvoices(classId, billingMonth) {
-      return tx(() => {
-        const classRow = db.prepare("SELECT id, name, monthly_fee_vnd FROM classes WHERE id = ?").get(classId);
-        if (!classRow) throw new Error("Không tìm thấy lớp học.");
+    async generateMonthlyInvoices(classId, billingMonth) {
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(billingMonth)) throw badRequest("Tháng học phí phải theo định dạng YYYY-MM.");
+      return withTransaction(db, async (client) => {
+        const classRow = await one(client, "SELECT id, name, monthly_fee_vnd FROM classes WHERE id = $1", [classId]);
+        if (!classRow) throw badRequest("Không tìm thấy lớp học.");
         if (!Number.isSafeInteger(classRow.monthly_fee_vnd) || classRow.monthly_fee_vnd <= 0) {
-          throw new Error("Lớp chưa khai báo học phí tháng nên không thể tạo hoá đơn.");
+          throw badRequest("Lớp chưa khai báo học phí tháng nên không thể tạo hoá đơn.");
         }
-        const enrollments = db.prepare("SELECT id FROM enrollments WHERE class_id = ? AND status = 'ACTIVE'").all(classId);
-        const insert = db.prepare(`INSERT INTO payments(enrollment_id, billing_month, due_amount_vnd, paid_amount_vnd, status)
-          VALUES (?, ?, ?, 0, 'UNPAID') ON CONFLICT(enrollment_id, billing_month) DO NOTHING`);
+        const enrollments = await many(client, `SELECT id FROM enrollments
+          WHERE class_id = $1 AND joined_on <= (($2 || '-01')::date + INTERVAL '1 month' - INTERVAL '1 day')::date
+            AND (left_on IS NULL OR left_on >= ($2 || '-01')::date)
+            AND (left_on IS NULL OR left_on >= joined_on)`, [classId, billingMonth]);
         let created = 0;
-        for (const enrollment of enrollments) created += insert.run(enrollment.id, billingMonth, classRow.monthly_fee_vnd).changes;
+        for (const enrollment of enrollments) {
+          const result = await client.query(`INSERT INTO payments(enrollment_id, billing_month, due_amount_vnd, paid_amount_vnd, status)
+            VALUES ($1, $2, $3, 0, 'UNPAID')
+            ON CONFLICT(enrollment_id, billing_month) DO NOTHING RETURNING id`,
+          [enrollment.id, billingMonth, classRow.monthly_fee_vnd]);
+          created += result.rows.length;
+        }
         return { created, skipped: enrollments.length - created, dueAmount: classRow.monthly_fee_vnd, class_name: classRow.name };
-      })();
+      });
     },
-    savePayment(id, data) {
+    async savePayment(id, data) {
       const status = activeStatus(data.due_amount_vnd, data.paid_amount_vnd);
-      if (id) {
-        const result = db.prepare("UPDATE payments SET enrollment_id = ?, billing_month = ?, due_amount_vnd = ?, paid_amount_vnd = ?, status = ?, paid_at = ?, note = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(data.enrollment_id, data.billing_month, data.due_amount_vnd, data.paid_amount_vnd, status, data.paid_amount_vnd ? (data.paid_at || new Date().toISOString()) : null, clean(data.note), id);
-        return result.changes ? db.prepare("SELECT * FROM payments WHERE id = ?").get(id) : undefined;
-      }
-      const result = db.prepare("INSERT INTO payments(enrollment_id, billing_month, due_amount_vnd, paid_amount_vnd, status, paid_at, note) VALUES (?, ?, ?, ?, ?, ?, ?)").run(data.enrollment_id, data.billing_month, data.due_amount_vnd, data.paid_amount_vnd, status, data.paid_amount_vnd ? (data.paid_at || new Date().toISOString()) : null, clean(data.note));
-      return db.prepare("SELECT * FROM payments WHERE id = ?").get(result.lastInsertRowid);
+      const paidAt = data.paid_amount_vnd ? (data.paid_at || new Date().toISOString()) : null;
+      const values = [data.enrollment_id, data.billing_month, data.due_amount_vnd, data.paid_amount_vnd, status, paidAt, clean(data.note)];
+      if (id) return one(db, `UPDATE payments SET enrollment_id = $1, billing_month = $2, due_amount_vnd = $3,
+        paid_amount_vnd = $4, status = $5, paid_at = $6, note = $7, updated_at = CURRENT_TIMESTAMP
+        WHERE id = $8 RETURNING *`, [...values, id]);
+      return one(db, `INSERT INTO payments(enrollment_id, billing_month, due_amount_vnd, paid_amount_vnd, status, paid_at, note)
+        VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`, values);
     },
-    deletePayment(id) { return db.prepare("DELETE FROM payments WHERE id = ?").run(id).changes > 0; },
-    reportOverview(month) {
-      const attendance = db.prepare(`SELECT SUM(CASE WHEN a.status IN ('PRESENT','LATE') THEN 1 ELSE 0 END) AS present,
-        SUM(CASE WHEN a.status != 'EXCUSED' THEN 1 ELSE 0 END) AS eligible FROM attendance_records a JOIN schedules s ON s.id = a.schedule_id WHERE substr(s.starts_at, 1, 7) = ?`).get(month);
-      const grades = db.prepare(`SELECT SUM(g.score) AS score, SUM(g.max_score) AS max_score FROM grades g WHERE substr(g.assessed_at, 1, 7) = ?`).get(month);
-      const payments = db.prepare("SELECT COALESCE(SUM(paid_amount_vnd),0) AS collected, COALESCE(SUM(due_amount_vnd - paid_amount_vnd),0) AS outstanding FROM payments WHERE billing_month = ?").get(month);
+    async deletePayment(id) {
+      return changed(db, "DELETE FROM payments WHERE id = $1", [id]);
+    },
+    async reportOverview(month) {
+      const attendance = await one(db, `SELECT SUM(CASE WHEN a.status IN ('PRESENT','LATE') THEN 1 ELSE 0 END) AS present,
+        SUM(CASE WHEN a.status != 'EXCUSED' THEN 1 ELSE 0 END) AS eligible
+        FROM attendance_records a JOIN schedules s ON s.id = a.schedule_id
+        WHERE left(s.starts_at, 7) = $1`, [month]);
+      const grades = await one(db, `SELECT SUM(g.score) AS score, SUM(g.max_score) AS max_score
+        FROM grades g WHERE left(g.assessed_at::text, 7) = $1`, [month]);
+      const payments = await one(db, `SELECT COALESCE(SUM(paid_amount_vnd), 0)::bigint AS collected,
+        COALESCE(SUM(due_amount_vnd - paid_amount_vnd), 0)::bigint AS outstanding
+        FROM payments WHERE billing_month = $1`, [month]);
+      const activeStudents = await one(db, "SELECT COUNT(*) AS count FROM students WHERE status = 'ACTIVE'");
+      const activeClasses = await one(db, "SELECT COUNT(*) AS count FROM classes WHERE is_active = TRUE");
       return {
-        activeStudents: db.prepare("SELECT COUNT(*) AS count FROM students WHERE status = 'ACTIVE'").get().count,
-        activeClasses: db.prepare("SELECT COUNT(*) AS count FROM classes WHERE is_active = 1").get().count,
+        activeStudents: activeStudents.count,
+        activeClasses: activeClasses.count,
         attendanceRate: attendance.eligible ? attendance.present / attendance.eligible : 0,
         averageScore: grades.max_score ? grades.score / grades.max_score : 0,
         collectedVnd: payments.collected,
         outstandingVnd: payments.outstanding,
       };
     },
-    reportTrends(month) {
+    async reportTrends(month) {
       const months = monthRange(month);
-      const revenueRows = db.prepare(`SELECT billing_month AS month,
-        COALESCE(SUM(due_amount_vnd), 0) AS due_vnd,
-        COALESCE(SUM(paid_amount_vnd), 0) AS paid_vnd
-        FROM payments WHERE billing_month BETWEEN ? AND ? GROUP BY billing_month`).all(months[0], months.at(-1));
+      const revenueRows = await many(db, `SELECT billing_month AS month,
+        COALESCE(SUM(due_amount_vnd), 0)::bigint AS due_vnd,
+        COALESCE(SUM(paid_amount_vnd), 0)::bigint AS paid_vnd
+        FROM payments WHERE billing_month BETWEEN $1 AND $2 GROUP BY billing_month`, [months[0], months.at(-1)]);
       const revenueByMonth = new Map(revenueRows.map((row) => [row.month, row]));
-      const attendanceByClass = db.prepare(`SELECT c.id AS class_id, c.name AS class_name,
+      const attendanceByClass = await many(db, `SELECT c.id AS class_id, c.name AS class_name,
         SUM(CASE WHEN a.status IN ('PRESENT', 'LATE') THEN 1 ELSE 0 END) AS present,
         SUM(CASE WHEN a.status != 'EXCUSED' THEN 1 ELSE 0 END) AS eligible
-        FROM attendance_records a
-        JOIN schedules sch ON sch.id = a.schedule_id
-        JOIN classes c ON c.id = sch.class_id
-        WHERE substr(sch.starts_at, 1, 7) = ?
-        GROUP BY c.id, c.name
-        ORDER BY c.name, c.id`).all(month);
+        FROM attendance_records a JOIN schedules sch ON sch.id = a.schedule_id
+        JOIN classes c ON c.id = sch.class_id WHERE left(sch.starts_at, 7) = $1
+        GROUP BY c.id, c.name ORDER BY c.name, c.id`, [month]);
       return {
         revenue: months.map((monthLabel) => {
           const row = revenueByMonth.get(monthLabel);

@@ -395,11 +395,65 @@ tbody tr:hover{
 .overview-month{
   align-items:center;
   display:flex;
-  gap:8px
+  gap:6px
 }
 .overview-month>span{
   color:var(--ink-soft);
   font-size:13px
+}
+.month-picker{
+ align-items:center;
+ background:var(--surface);
+ border:1px solid var(--rule);
+ border-radius:8px;
+ color:var(--ink);
+ cursor:pointer;
+ display:flex;
+ height:36px;
+ justify-content:center;
+ min-height:36px!important;
+ min-width:148px;
+ overflow:hidden;
+ padding:0 8px!important;
+ position:relative
+}
+.month-picker strong{
+ color:var(--ink);
+ font-size:13px;
+ font-weight:750;
+ pointer-events:none
+}
+.month-picker input{
+ height:1px;
+ left:50%;
+ opacity:0;
+ position:absolute;
+ top:50%;
+ width:1px
+}
+.overview-shell .month-step{
+ align-items:center;
+ background:var(--surface);
+ border:1px solid var(--overview-outline);
+ border-radius:8px;
+ color:var(--overview-ink);
+ display:flex;
+ height:40px!important;
+ justify-content:center;
+ min-height:40px!important;
+ min-width:40px;
+ padding:0!important;
+ width:40px!important
+}
+.month-step-icon{
+ font-family:Arial,Helvetica,sans-serif;
+ font-size:28px;
+ font-weight:400;
+ line-height:1;
+ transform:translateY(-1px)
+}
+.overview-shell .month-step:hover{
+ background:var(--overview-surface-low)
 }
 .overview-toolbar{
   align-items:center;

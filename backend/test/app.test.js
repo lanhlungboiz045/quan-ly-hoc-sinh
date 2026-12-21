@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { createApp } from "../app.js";
 import { hashPassword } from "../auth.js";
-import { createDatabase } from "../db.js";
+import { localDateString } from "../dates.js";
 import { createStore } from "../store.js";
+import { createTestDatabase } from "../pg-test-helper.js";
 
 let db;
 let server;
@@ -11,9 +12,9 @@ let baseUrl;
 let adminCookie;
 
 before(async () => {
-  db = createDatabase(":memory:");
+  db = await createTestDatabase();
   const credentials = await hashPassword("password-test-admin-1");
-  db.prepare("INSERT INTO users(username, display_name, password_hash, password_salt, role) VALUES ('admin', 'Quản lý', ?, ?, 'ADMIN')").run(credentials.hash, credentials.salt);
+  await db.query("INSERT INTO users(username, display_name, password_hash, password_salt, role) VALUES ('admin', 'Quản lý', $1, $2, 'ADMIN')", [credentials.hash, credentials.salt]);
   server = createApp(db).listen(0);
   await new Promise((resolve) => server.once("listening", resolve));
   baseUrl = `http://127.0.0.1:${server.address().port}`;
@@ -22,9 +23,9 @@ before(async () => {
   adminCookie = login.headers.get("set-cookie").split(";")[0];
 });
 
-after(() => {
-  server.close();
-  db.close();
+after(async () => {
+  await new Promise((resolve) => server.close(resolve));
+  await db.close();
 });
 
 async function request(path, options = {}) {
@@ -98,14 +99,14 @@ test("requires authentication and limits teachers to assigned students and admin
 
   const teacherCredentials = await hashPassword("password-test-teacher-1");
   const store = createStore(db);
-  const teacher = store.createUser({ username: "teacher", displayName: "Giáo viên", passwordHash: teacherCredentials.hash, passwordSalt: teacherCredentials.salt, role: "TEACHER" });
-  const classA = store.createClass({ name: "Toán 8" });
-  const classB = store.createClass({ name: "Văn 8" });
-  const studentA = store.createStudent({ full_name: "Học sinh lớp Toán", contact_phone: "", address: "", notes: "" });
-  const studentB = store.createStudent({ full_name: "Học sinh lớp Văn", contact_phone: "", address: "", notes: "" });
-  store.createEnrollment({ classId: classA.id, studentId: studentA.id, joinedOn: "2026-01-01" });
-  store.createEnrollment({ classId: classB.id, studentId: studentB.id, joinedOn: "2026-01-01" });
-  store.assignTeachers(classA.id, [teacher.id]);
+  const teacher = await store.createUser({ username: "teacher", displayName: "Giáo viên", passwordHash: teacherCredentials.hash, passwordSalt: teacherCredentials.salt, role: "TEACHER" });
+  const classA = await store.createClass({ name: "Toán 8" });
+  const classB = await store.createClass({ name: "Văn 8" });
+  const studentA = await store.createStudent({ full_name: "Học sinh lớp Toán", contact_phone: "", address: "", notes: "" });
+  const studentB = await store.createStudent({ full_name: "Học sinh lớp Văn", contact_phone: "", address: "", notes: "" });
+  await store.createEnrollment({ classId: classA.id, studentId: studentA.id, joinedOn: "2026-01-01" });
+  await store.createEnrollment({ classId: classB.id, studentId: studentB.id, joinedOn: "2026-01-01" });
+  await store.assignTeachers(classA.id, [teacher.id]);
 
   const login = await fetch(`${baseUrl}/api/auth/login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username: "teacher", password: "password-test-teacher-1" }) });
   assert.equal(login.status, 200);
@@ -126,10 +127,10 @@ test("requires authentication and limits teachers to assigned students and admin
 test("teachers can create and edit schedules only inside assigned classes", async () => {
   const credentials = await hashPassword("password-test-schedule-1");
   const store = createStore(db);
-  const teacher = store.createUser({ username: "teacher2", displayName: "Giáo viên 2", passwordHash: credentials.hash, passwordSalt: credentials.salt, role: "TEACHER" });
-  const assigned = store.createClass({ name: "Lý 8" });
-  const outside = store.createClass({ name: "Sử 8" });
-  store.assignTeachers(assigned.id, [teacher.id]);
+  const teacher = await store.createUser({ username: "teacher2", displayName: "Giáo viên 2", passwordHash: credentials.hash, passwordSalt: credentials.salt, role: "TEACHER" });
+  const assigned = await store.createClass({ name: "Lý 8" });
+  const outside = await store.createClass({ name: "Sử 8" });
+  await store.assignTeachers(assigned.id, [teacher.id]);
   const login = await fetch(baseUrl + "/api/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username: "teacher2", password: "password-test-schedule-1" }) });
   const cookie = login.headers.get("set-cookie").split(";")[0];
   const create = async (classId) => fetch(baseUrl + "/api/schedules", { method: "POST", headers: { "content-type": "application/json", cookie }, body: JSON.stringify({ class_id: classId, starts_at: "2026-12-10T09:00:00.000Z", ends_at: "2026-12-10T10:00:00.000Z" }) });
@@ -145,17 +146,17 @@ test("teachers can create and edit schedules only inside assigned classes", asyn
 
 test("admin-only teacher actions cannot mutate admin accounts", async () => {
   const store = createStore(db);
-  const anotherAdmin = store.createUser({ username: "admin2", displayName: "Quản lý 2", passwordHash: "hash", passwordSalt: "salt", role: "ADMIN" });
+  const anotherAdmin = await store.createUser({ username: "admin2", displayName: "Quản lý 2", passwordHash: "hash", passwordSalt: "salt", role: "ADMIN" });
   const response = await fetch(baseUrl + "/api/users/" + anotherAdmin.id + "/lock", { method: "POST", headers: { cookie: adminCookie } });
   assert.equal(response.status, 404);
-  assert.equal(store.getUser(anotherAdmin.id).is_active, 1);
+  assert.equal((await store.getUser(anotherAdmin.id)).is_active, true);
   const missingClass = await fetch(baseUrl + "/api/classes/999/teachers", { method: "PUT", headers: { "content-type": "application/json", cookie: adminCookie }, body: JSON.stringify({ teacher_ids: [] }) });
   assert.equal(missingClass.status, 400);
 });
 
 test("student patch retains fields omitted from request", async () => {
   const store = createStore(db);
-  const student = store.createStudent({ full_name: "Lưu thông tin", date_of_birth: "2014-05-06", contact_phone: "0909000000", address: "Hà Nội", notes: "Ghi chú" });
+  const student = await store.createStudent({ full_name: "Lưu thông tin", date_of_birth: "2014-05-06", contact_phone: "0909000000", address: "Hà Nội", notes: "Ghi chú" });
   const response = await request(`/api/students/${student.id}`, { method: "PATCH", body: JSON.stringify({ full_name: "Tên mới" }) });
   assert.equal(response.status, 200);
   const updated = await response.json();
@@ -165,13 +166,47 @@ test("student patch retains fields omitted from request", async () => {
   assert.equal(updated.notes, "Ghi chú");
 });
 
+test("marking a student inactive closes enrollment for today and removes it from future attendance and billing", async () => {
+  const store = createStore(db);
+  const classRow = await store.createClass({ name: "Lớp học sinh nghỉ", monthlyFeeVnd: 100000 });
+  const student = await store.createStudent({ full_name: "Học sinh nghỉ học" });
+  const enrollment = await store.createEnrollment({ classId: classRow.id, studentId: student.id, joinedOn: "2020-01-01" });
+  const today = localDateString();
+
+  const update = await request(`/api/students/${student.id}`, {
+    method: "PATCH",
+    body: JSON.stringify({ full_name: student.full_name, status: "INACTIVE" }),
+  });
+  assert.equal(update.status, 200);
+  const closed = (await store.listEnrollments({ studentId: student.id }))[0];
+  assert.equal(closed.id, enrollment.id);
+  assert.equal(closed.status, "INACTIVE");
+  assert.equal(closed.left_on, today);
+
+  const tomorrow = new Date(`${today}T12:00:00`);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const schedule = await store.createSchedule({
+    class_id: classRow.id,
+    starts_at: `${localDateString(tomorrow)}T09:00:00`,
+    ends_at: `${localDateString(tomorrow)}T10:00:00`,
+  }, 1);
+  assert.deepEqual((await store.attendanceRoster(schedule.id)).roster, []);
+
+  const nextMonthDate = new Date(`${today.slice(0, 7)}-01T12:00:00`);
+  nextMonthDate.setMonth(nextMonthDate.getMonth() + 1);
+  const nextMonth = localDateString(nextMonthDate).slice(0, 7);
+  const invoices = await store.generateMonthlyInvoices(classRow.id, nextMonth);
+  assert.equal(invoices.created, 0);
+  assert.equal(invoices.skipped, 0);
+});
+
 test("updates attendance through its item route", async () => {
   const store = createStore(db);
-  const classRow = store.createClass({ name: "Hóa 8" });
-  const student = store.createStudent({ full_name: "Học sinh chuyên cần", contact_phone: "", address: "", notes: "" });
-  const enrollment = store.createEnrollment({ classId: classRow.id, studentId: student.id, joinedOn: "2026-12-01" });
-  const schedule = store.createSchedule({ class_id: classRow.id, starts_at: "2026-12-10T09:00:00.000Z", ends_at: "2026-12-10T10:00:00.000Z", location: "", notes: "" }, 1);
-  const attendance = store.saveAttendance({ scheduleId: schedule.id, enrollmentId: enrollment.id, status: "ABSENT" });
+  const classRow = await store.createClass({ name: "Hóa 8" });
+  const student = await store.createStudent({ full_name: "Học sinh chuyên cần", contact_phone: "", address: "", notes: "" });
+  const enrollment = await store.createEnrollment({ classId: classRow.id, studentId: student.id, joinedOn: "2026-12-01" });
+  const schedule = await store.createSchedule({ class_id: classRow.id, starts_at: "2026-12-10T09:00:00.000Z", ends_at: "2026-12-10T10:00:00.000Z", location: "", notes: "" }, 1);
+  const attendance = await store.saveAttendance({ scheduleId: schedule.id, enrollmentId: enrollment.id, status: "ABSENT" });
   const response = await request(`/api/attendance/${attendance.id}`, { method: "PATCH", body: JSON.stringify({ schedule_id: schedule.id, enrollment_id: enrollment.id, status: "PRESENT", note: "Đã sửa" }) });
   assert.equal(response.status, 200);
   assert.equal((await response.json()).status, "PRESENT");
@@ -179,8 +214,8 @@ test("updates attendance through its item route", async () => {
 
 test("class list exposes live student counts matching active roster after enrollment changes", async () => {
   const store = createStore(db);
-  const classRow = store.createClass({ name: "Kiểm tra sĩ số" });
-  const student = store.createStudent({ full_name: "Học sinh sĩ số" });
+  const classRow = await store.createClass({ name: "Kiểm tra sĩ số" });
+  const student = await store.createStudent({ full_name: "Học sinh sĩ số" });
   const count = async () => {
     const response = await request("/api/classes");
     assert.equal(response.status, 200);
@@ -233,17 +268,17 @@ test("student and class routes only accept middle-school grades 6 through 9", as
 
 test("batch enrollment requires every student to match the class grade and rolls back on mismatch", async () => {
   const store = createStore(db);
-  const classRow = store.createClass({ name: "Toán khối 8", gradeLevel: 8 });
-  const first = store.createStudent({ full_name: "Học sinh khối 8 A", grade_level: 8 });
-  const second = store.createStudent({ full_name: "Học sinh khối 8 B", grade_level: 8 });
-  const wrongGrade = store.createStudent({ full_name: "Học sinh khối 7", grade_level: 7 });
+  const classRow = await store.createClass({ name: "Toán khối 8", gradeLevel: 8 });
+  const first = await store.createStudent({ full_name: "Học sinh khối 8 A", grade_level: 8 });
+  const second = await store.createStudent({ full_name: "Học sinh khối 8 B", grade_level: 8 });
+  const wrongGrade = await store.createStudent({ full_name: "Học sinh khối 7", grade_level: 7 });
 
   const rejected = await request("/api/enrollments", {
     method: "POST",
     body: JSON.stringify({ class_id: classRow.id, student_ids: [first.id, wrongGrade.id], joined_on: "2026-03-01" }),
   });
   assert.equal(rejected.status, 400);
-  assert.equal(store.listEnrollments({ classId: classRow.id }).length, 0);
+  assert.equal((await store.listEnrollments({ classId: classRow.id })).length, 0);
 
   const created = await request("/api/enrollments", {
     method: "POST",
@@ -251,7 +286,7 @@ test("batch enrollment requires every student to match the class grade and rolls
   });
   assert.equal(created.status, 201);
   assert.equal((await created.json()).length, 2);
-  assert.deepEqual(store.listEnrollments({ classId: classRow.id }).map((row) => row.student_id).sort((a, b) => a - b), [first.id, second.id]);
+  assert.deepEqual((await store.listEnrollments({ classId: classRow.id })).map((row) => row.student_id).sort((a, b) => a - b), [first.id, second.id]);
 });
 
 test("teacher list excludes administrator accounts", async () => {
@@ -267,7 +302,7 @@ test("trend report validates month and is available only to admins", async () =>
   assert.equal((await adminReport.json()).revenue.length, 6);
 
   const credentials = await hashPassword("password-test-trends-1");
-  const teacher = createStore(db).createUser({
+  const teacher = await createStore(db).createUser({
     username: "trendsteacher",
     displayName: "Giáo viên báo cáo",
     passwordHash: credentials.hash,
@@ -283,4 +318,65 @@ test("trend report validates month and is available only to admins", async () =>
   const teacherCookie = login.headers.get("set-cookie").split(";")[0];
   const teacherReport = await fetch(`${baseUrl}/api/reports/trends?month=2026-01`, { headers: { cookie: teacherCookie } });
   assert.equal(teacherReport.status, 403);
+});
+
+test("teachers cannot read or write users, payments, or reports APIs", async () => {
+  const credentials = await hashPassword("password-test-rbac-teacher");
+  const teacher = await createStore(db).createUser({
+    username: "rbacteacher",
+    displayName: "Giáo viên RBAC",
+    passwordHash: credentials.hash,
+    passwordSalt: credentials.salt,
+    role: "TEACHER",
+  });
+  assert.ok(teacher.id);
+  const login = await fetch(`${baseUrl}/api/auth/login`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ username: "rbacteacher", password: "password-test-rbac-teacher" }),
+  });
+  assert.equal(login.status, 200);
+  const teacherCookie = login.headers.get("set-cookie").split(";")[0];
+  const calls = [
+    ["GET", "/api/users"],
+    ["POST", "/api/users", { username: "blocked", display_name: "Bị chặn", password: "password-blocked" }],
+    ["GET", "/api/payments"],
+    ["POST", "/api/payments/generate", { class_id: 1, billing_month: "2026-12" }],
+    ["PATCH", "/api/payments/1", {}],
+    ["DELETE", "/api/payments/1"],
+    ["GET", "/api/reports/overview?month=2026-12"],
+    ["GET", "/api/reports/trends?month=2026-12"],
+    ["POST", "/api/reports/trends", {}],
+  ];
+
+  for (const [method, path, body] of calls) {
+    const response = await fetch(`${baseUrl}${path}`, {
+      method,
+      headers: {
+        cookie: teacherCookie,
+        ...(body ? { "content-type": "application/json" } : {}),
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    assert.equal(response.status, 403, `${method} ${path}`);
+  }
+});
+
+test("login rejects attempts beyond the in-memory rate limit", async () => {
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    const response = await fetch(`${baseUrl}/api/auth/login`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ username: "admin", password: "wrong-password" }),
+    });
+    assert.equal(response.status, 401);
+  }
+
+  const blocked = await fetch(`${baseUrl}/api/auth/login`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ username: "admin", password: "wrong-password" }),
+  });
+  assert.equal(blocked.status, 429);
+  assert.ok(Number(blocked.headers.get("retry-after")) > 0);
 });
