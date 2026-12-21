@@ -12,6 +12,15 @@ test("maps PostgreSQL sslmode=require to encrypted transport without certificate
   }
 });
 
+test("rejects an invalid database URL without echoing its value", () => {
+  const invalidValue = "private-database-password";
+  assert.throws(
+    () => createDatabase(invalidValue),
+    (error) => error.message === "DATABASE_URL must be a valid PostgreSQL connection string."
+      && !error.message.includes(invalidValue),
+  );
+});
+
 test("initializes PostgreSQL schema idempotently and enforces foreign keys", async () => {
   const db = await createTestDatabase();
   try {

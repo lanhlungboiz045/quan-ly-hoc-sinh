@@ -121,7 +121,15 @@ export function createDatabase(connectionString = process.env.DATABASE_URL) {
   if (typeof connectionString !== "string" || !connectionString.trim()) {
     throw new Error("DATABASE_URL must be set to a PostgreSQL connection string.");
   }
-  const parsedUrl = new URL(connectionString);
+  let parsedUrl;
+  try {
+    parsedUrl = new URL(connectionString);
+  } catch {
+    throw new Error("DATABASE_URL must be a valid PostgreSQL connection string.");
+  }
+  if (!["postgres:", "postgresql:"].includes(parsedUrl.protocol) || !parsedUrl.hostname) {
+    throw new Error("DATABASE_URL must be a valid PostgreSQL connection string.");
+  }
   const sslMode = process.env.PGSSLMODE || parsedUrl.searchParams.get("sslmode") || "verify-full";
   if (!["disable", "no-verify", "require", "verify-full"].includes(sslMode)) {
     throw new Error("PGSSLMODE must be disable, require, no-verify, or verify-full.");
