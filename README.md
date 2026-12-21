@@ -106,7 +106,7 @@ Giờ học lưu theo giờ địa phương của máy chủ dạng `YYYY-MM-DDT
 
 ## Deploy miễn phí
 
-1. Tạo project Supabase Free, chọn **Connect → Transaction pooler** và lưu URI PostgreSQL có SSL.
+1. Tạo project Supabase Free, chọn **Connect → Session pooler** cho backend Render chạy thường trực; dùng **Transaction pooler** cho môi trường serverless. Sao chép URI PostgreSQL có SSL từ dashboard.
 2. Tạo Web Service trên Render từ repository này. Build command: `npm install && npm run build`; Start command: `npm start`.
 3. Khai báo trên Render: `DATABASE_URL`, `PGSSLMODE=require`, `NODE_ENV=production`, `TZ=Asia/Ho_Chi_Minh`. Render tự cấp `PORT`.
 4. Chạy seed từ máy local với cùng `DATABASE_URL` và ba biến quản trị trong PowerShell. Không cần thêm mật khẩu seed vào cấu hình Render:
