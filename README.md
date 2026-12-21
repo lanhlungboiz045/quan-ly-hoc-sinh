@@ -15,7 +15,7 @@ npm install
 
 ## Cấu hình database
 
-Tạo PostgreSQL database trên Supabase Free, sau đó dùng connection string dạng URI có SSL (`sslmode=require`). Tại Supabase chọn **Connect → Transaction pooler** nếu máy chủ deploy không hỗ trợ IPv6. Không commit connection string hoặc mật khẩu thật vào Git.
+Tạo PostgreSQL database trên Supabase Free, sau đó dùng connection string dạng URI có SSL (`sslmode=require`). Chế độ này mã hóa kết nối nhưng không xác minh chứng chỉ máy chủ; để xác minh, tải root certificate của Supabase trong Database Settings và dùng `sslmode=verify-full` cùng `sslrootcert`. Tại Supabase chọn **Connect → Session pooler** nếu máy chủ deploy không hỗ trợ IPv6; dùng **Transaction pooler** cho môi trường serverless. Không commit connection string hoặc mật khẩu thật vào Git.
 
 Ví dụ thiết lập biến môi trường trên PowerShell:
 

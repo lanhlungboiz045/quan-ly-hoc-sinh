@@ -1,7 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { initializeDatabase } from "../db.js";
+import { createDatabase, initializeDatabase } from "../db.js";
 import { createTestDatabase } from "../pg-test-helper.js";
+
+test("maps PostgreSQL sslmode=require to encrypted transport without certificate verification", async () => {
+  const pool = createDatabase("postgresql://user:password@localhost:5432/database?sslmode=require");
+  try {
+    assert.match(pool.options.connectionString, /sslmode=no-verify/);
+  } finally {
+    await pool.end();
+  }
+});
 
 test("initializes PostgreSQL schema idempotently and enforces foreign keys", async () => {
   const db = await createTestDatabase();

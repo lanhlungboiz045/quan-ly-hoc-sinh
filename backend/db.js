@@ -121,8 +121,14 @@ export function createDatabase(connectionString = process.env.DATABASE_URL) {
   if (typeof connectionString !== "string" || !connectionString.trim()) {
     throw new Error("DATABASE_URL must be set to a PostgreSQL connection string.");
   }
-  const ssl = process.env.PGSSLMODE === "disable" ? false : { rejectUnauthorized: true };
-  return new Pool({ connectionString, ssl, max: 10 });
+  const parsedUrl = new URL(connectionString);
+  const sslMode = process.env.PGSSLMODE || parsedUrl.searchParams.get("sslmode") || "verify-full";
+  if (!["disable", "no-verify", "require", "verify-full"].includes(sslMode)) {
+    throw new Error("PGSSLMODE must be disable, require, no-verify, or verify-full.");
+  }
+  // node-postgres treats sslmode=require as verify-full; PostgreSQL defines it as encrypted without certificate verification.
+  parsedUrl.searchParams.set("sslmode", sslMode === "require" ? "no-verify" : sslMode);
+  return new Pool({ connectionString: parsedUrl.toString(), max: 10 });
 }
 
 export async function withTransaction(db, work) {
