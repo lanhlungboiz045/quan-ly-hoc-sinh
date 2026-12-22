@@ -10,25 +10,25 @@ function compactMoney(value) {
   return formatMoney(amount);
 }
 
-function monthLabel(value) {
-  const label = monthAxisLabel(value);
-  return label === value ? value : `Th ${label.slice(0, 2)}`;
-}
-
 export default function RevenueChart({ rows }) {
   const titleId = useId();
   const values = rows.map((row) => row.paid_vnd);
   const maximum = chartAxisMaximum(values);
+  const hasRevenue = values.some((value) => Number(value) > 0);
   const plot = { left: 20, top: 40, width: 560, height: 170 };
   const baseY = plot.top + plot.height;
   const groupWidth = plot.width / Math.max(rows.length, 1);
   const barWidth = Math.min(44, groupWidth * 0.48);
+  const gridlines = [0, 1, 2].map((step) => plot.top + (plot.height / 3) * step);
 
   return (
-    <figure className="chart-figure">
+    <figure className={`chart-figure revenue-chart-figure${hasRevenue ? "" : " chart-empty-figure"}`}>
       <svg className="revenue-chart" viewBox="0 0 600 260" role="img" aria-labelledby={`${titleId}-title ${titleId}-desc`}>
         <title id={`${titleId}-title`}>Học phí thực thu sáu tháng gần nhất</title>
         <desc id={`${titleId}-desc`}>Biểu đồ cột số học phí thực thu theo tháng, đơn vị Việt Nam đồng.</desc>
+        {gridlines.map((y) => (
+          <line key={y} className="chart-grid" x1={plot.left} x2={plot.left + plot.width} y1={y} y2={y} />
+        ))}
         <line className="chart-baseline" x1={plot.left} x2={plot.left + plot.width} y1={baseY} y2={baseY} />
         {rows.map((row, index) => {
           const center = plot.left + groupWidth * (index + 0.5);
@@ -38,22 +38,25 @@ export default function RevenueChart({ rows }) {
           return (
             <g key={row.month}>
               <title>{`${row.month}: đã thu ${formatMoney(paidAmount)}`}</title>
-              <text className="chart-value-label" x={center} y={Math.max(22, baseY - paidHeight - 10)} textAnchor="middle">
-                {compactMoney(paidAmount)}
-              </text>
+              {hasRevenue && (
+                <text className="chart-value-label" x={center} y={Math.max(22, baseY - paidHeight - 10)} textAnchor="middle">
+                  {compactMoney(paidAmount)}
+                </text>
+              )}
               <rect className={index === rows.length - 1 ? "chart-bar-current" : "chart-bar-paid"} x={x} y={baseY - paidHeight} width={barWidth} height={paidHeight} rx="3" />
-              <text className="chart-month-label" x={center} y={baseY + 24} textAnchor="middle">{monthLabel(row.month)}</text>
+              <text className="chart-month-label" x={center} y={baseY + 24} textAnchor="middle">{monthAxisLabel(row.month)}</text>
             </g>
           );
         })}
       </svg>
+      {!hasRevenue && <figcaption className="chart-empty-message">Chưa có dữ liệu doanh thu trong 6 tháng qua</figcaption>}
       <table className="sr-only">
         <caption>Học phí theo tháng, đơn vị đồng Việt Nam</caption>
         <thead><tr><th scope="col">Tháng</th><th scope="col">Đến hạn</th><th scope="col">Đã thu</th></tr></thead>
         <tbody>
           {rows.map((row) => (
             <tr key={row.month}>
-              <th scope="row">{row.month}</th>
+              <th scope="row">{monthAxisLabel(row.month)}</th>
               <td>{formatMoney(row.due_vnd)}</td>
               <td>{formatMoney(row.paid_vnd)}</td>
             </tr>

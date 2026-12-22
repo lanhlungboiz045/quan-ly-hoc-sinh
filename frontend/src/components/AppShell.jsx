@@ -9,6 +9,11 @@ export default function AppShell({ view, nav, onView, children }) {
   const { toasts, dismiss } = useToasts();
   const isOverview = view === "overview";
   const [theme, setThemeState] = useState(() => getStoredTheme() || getPreferredTheme());
+  const roleName = user.role === "ADMIN" ? "Quản trị viên" : "Giáo viên";
+  const displayName = user.display_name?.trim();
+  const accountName = displayName && displayName.toLocaleLowerCase("vi") !== roleName.toLocaleLowerCase("vi")
+    ? displayName
+    : user.username?.trim() || "Tài khoản";
 
   useEffect(() => applyTheme(theme), [theme]);
 
@@ -45,8 +50,8 @@ export default function AppShell({ view, nav, onView, children }) {
         </nav>
         <div className="sidebar-foot">
           <div>
-            <span>{user.display_name}</span>
-            <small>{user.role === "ADMIN" ? "Quản trị viên" : "Giáo viên"}</small>
+            <span>{accountName}</span>
+            <small>{roleName}</small>
           </div>
           <button type="button" className="overview-logout" aria-label="Đăng xuất" onClick={onLogout}>
             <NavIcon name="logout" />

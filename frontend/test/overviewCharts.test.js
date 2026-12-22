@@ -12,8 +12,8 @@ test("chart scale stays finite for empty or all-zero revenue", () => {
 });
 
 test("month labels keep the year when the six-month range crosses January", () => {
-  assert.equal(monthAxisLabel("2025-08"), "08/25");
-  assert.equal(monthAxisLabel("2026-01"), "01/26");
+  assert.equal(monthAxisLabel("2025-08"), "08/2025");
+  assert.equal(monthAxisLabel("2026-01"), "01/2026");
 });
 
 test("month navigation crosses year boundaries", () => {

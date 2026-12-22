@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { Link } from "react-router-dom";
 
 function percent(rate) {
   return `${(Math.max(0, Math.min(1, Number(rate) || 0)) * 100).toFixed(1)}%`;
@@ -10,7 +11,18 @@ export default function AttendanceChart({ rows }) {
   const height = Math.max(74, rows.length * rowHeight + 8);
 
   if (!rows.length) {
-    return <p className="muted chart-empty">Chưa có dữ liệu điểm danh trong tháng này.</p>;
+    return (
+      <figure className="chart-figure attendance-chart-figure chart-empty-figure">
+        <div className="chart-empty-state" role="status">
+          <svg className="chart-empty-icon" viewBox="0 0 32 32" aria-hidden="true">
+            <path d="M10 5.5h12a2 2 0 0 1 2 2v19H8v-19a2 2 0 0 1 2-2Z" />
+            <path d="M12 5.5v-2h8v2M12 14l2.5 2.5L20 11M12 22h8" />
+          </svg>
+          <p>Chưa có dữ liệu điểm danh trong tháng này.</p>
+          <Link className="chart-empty-action" to="/attendance">Điểm danh ngay</Link>
+        </div>
+      </figure>
+    );
   }
 
   return (

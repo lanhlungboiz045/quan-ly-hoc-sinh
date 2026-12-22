@@ -36,6 +36,21 @@ describe("AppShell", () => {
     expect(document.querySelector(".app-frame")).toHaveClass("overview-shell");
   });
 
+  it("shows a username instead of repeating the role in the sidebar", () => {
+    render(
+      <ToastContext.Provider value={{ toasts: [], dismiss: vi.fn() }}>
+        <SessionContext.Provider value={{ user: { display_name: "Quản trị viên", username: "admin", role: "ADMIN" }, onLogout: vi.fn() }}>
+          <AppShell view="overview" nav={[["overview", "Tổng quan"]]} onView={vi.fn()}>
+            <p>Số liệu</p>
+          </AppShell>
+        </SessionContext.Provider>
+      </ToastContext.Provider>,
+    );
+
+    expect(document.querySelector(".sidebar-foot span")).toHaveTextContent("admin");
+    expect(document.querySelector(".sidebar-foot small")).toHaveTextContent("Quản trị viên");
+  });
+
   it("switches and persists the selected theme", () => {
     localStorage.removeItem("educore-theme");
     render(

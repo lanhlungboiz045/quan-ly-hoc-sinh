@@ -17,5 +17,5 @@ export function chartAxisMaximum(values) {
 
 export function monthAxisLabel(month) {
   const match = /^(\d{4})-(\d{2})$/.exec(month);
-  return match ? `${match[2]}/${match[1].slice(-2)}` : month;
+  return match ? `${match[2]}/${match[1]}` : month;
 }
