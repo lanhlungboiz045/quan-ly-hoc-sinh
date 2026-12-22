@@ -19,8 +19,18 @@ export async function startServer() {
   const app = createApp(db);
   const frontendDist = path.join(dirname, "..", "frontend", "dist");
   if (existsSync(frontendDist)) {
-    app.use(express.static(frontendDist));
-    app.get(/.*/, (req, res) => res.sendFile(path.join(frontendDist, "index.html")));
+    app.use("/assets", express.static(path.join(frontendDist, "assets"), { maxAge: "1y", immutable: true }));
+    app.use(express.static(frontendDist, {
+      setHeaders(res, filePath) {
+        if (path.basename(filePath) === "index.html") {
+          res.set("Cache-Control", "no-cache");
+        }
+      },
+    }));
+    app.get(/.*/, (req, res) => {
+      res.set("Cache-Control", "no-cache");
+      res.sendFile(path.join(frontendDist, "index.html"));
+    });
   }
   const port = Number(process.env.PORT) || 3001;
   const server = await new Promise((resolve, reject) => {

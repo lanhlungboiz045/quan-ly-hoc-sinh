@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import Dialog from "../../components/Dialog.jsx";
 import MoneyInput from "../../components/MoneyInput.jsx";
-import { formatDate, formatMoney, today } from "../../lib/clock.js";
+import { formatDate, formatMoney, getToday } from "../../lib/clock.js";
 import { printDocument } from "../../lib/print.js";
 import { remainingOf } from "./paymentState.js";
 
@@ -15,7 +15,7 @@ export function GenerateDialog({ classes, defaultClassId, defaultMonth, busy, on
   return (
     <Dialog
       title="Tạo hoá đơn tháng"
-      eyebrow="Sổ lớp · Học phí"
+      eyebrow="EduCore · Học phí"
       description="Mỗi học sinh đang theo học được tạo một hoá đơn theo học phí tháng của lớp. Hoá đơn đã có được giữ nguyên."
       initialFocusSelector="select"
       busy={busy}
@@ -53,7 +53,7 @@ export function GenerateDialog({ classes, defaultClassId, defaultMonth, busy, on
 export function CollectDialog({ payment, busy, onClose, onSubmit }) {
   const remaining = remainingOf(payment);
   const [amount, setAmount] = useState(remaining);
-  const [paidAt, setPaidAt] = useState(today);
+  const [paidAt, setPaidAt] = useState(() => getToday());
   const [note, setNote] = useState(payment.note || "");
   const parsed = amount;
   const after = Math.min(Number(payment.due_amount_vnd), Number(payment.paid_amount_vnd) + parsed);
@@ -62,7 +62,7 @@ export function CollectDialog({ payment, busy, onClose, onSubmit }) {
   return (
     <Dialog
       title={`Thu tiền · ${payment.full_name}`}
-      eyebrow="Sổ lớp · Học phí"
+      eyebrow="EduCore · Học phí"
       description={`${payment.class_name} · tháng ${payment.billing_month} · còn nợ ${formatMoney(remaining)}`}
       initialFocusSelector="#collect-amount"
       busy={busy}
@@ -126,7 +126,7 @@ export function ReceiptDialog({ payment, onClose }) {
   return createPortal(
     <div className="receipt-overlay">
       <div className="receipt-sheet" role="dialog" aria-modal="true" aria-label="Phiếu thu học phí">
-        <p className="receipt-eyebrow">Sổ lớp · Quản lý dạy thêm</p>
+        <p className="receipt-eyebrow">EduCore · Quản trị đào tạo</p>
         <h2>Phiếu thu học phí</h2>
         <dl className="receipt-lines">
           <div><dt>Học sinh</dt><dd>{payment.full_name}</dd></div>

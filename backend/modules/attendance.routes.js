@@ -1,7 +1,7 @@
 import express from "express";
 import { requireAdmin } from "../auth.js";
 import { requireAssignedClass } from "../permissions.js";
-import { badRequest, intId, wrap } from "../http.js";
+import { badRequest, intId, optionalIntId, requireIntId, wrap } from "../http.js";
 
 function attendancePayload(body = {}) {
   const scheduleId = intId(body.schedule_id);
@@ -12,18 +12,16 @@ function attendancePayload(body = {}) {
 
 export function createAttendanceRouter(db, store) {
   const router = express.Router();
-  router.get("/", requireAdmin, wrap(async (req, res) => res.json(await store.listAttendance({ scheduleId: req.query.scheduleId ? intId(req.query.scheduleId) : undefined }))));
+  router.get("/", requireAdmin, wrap(async (req, res) => res.json(await store.listAttendance({ scheduleId: optionalIntId(req.query.scheduleId, "Buổi học") }))));
   router.get("/session/:id", wrap(async (req, res) => {
-    const id = intId(req.params.id);
-    if (!Number.isInteger(id)) return res.status(400).json({ error: "Buổi học không hợp lệ." });
+    const id = requireIntId(req.params.id, "Buổi học");
     const data = await store.attendanceRoster(id);
     if (!data) return res.status(404).json({ error: "Không tìm thấy buổi học." });
     if (!await requireAssignedClass(db, req, res, data.schedule.class_id)) return;
     res.json(data);
   }));
   router.put("/session/:id", wrap(async (req, res) => {
-    const id = intId(req.params.id);
-    if (!Number.isInteger(id)) return res.status(400).json({ error: "Buổi học không hợp lệ." });
+    const id = requireIntId(req.params.id, "Buổi học");
     const data = await store.attendanceRoster(id);
     if (!data) return res.status(404).json({ error: "Không tìm thấy buổi học." });
     if (!await requireAssignedClass(db, req, res, data.schedule.class_id)) return;
@@ -40,12 +38,11 @@ export function createAttendanceRouter(db, store) {
   }));
   router.post("/", requireAdmin, wrap(async (req, res) => res.status(201).json(await store.saveAttendance(attendancePayload(req.body)))));
   router.patch("/:id", requireAdmin, wrap(async (req, res) => {
-    const id = intId(req.params.id);
-    if (!Number.isInteger(id)) return res.status(400).json({ error: "Bản ghi chuyên cần không hợp lệ." });
+    const id = requireIntId(req.params.id, "Bản ghi chuyên cần");
     const row = await store.updateAttendance(id, attendancePayload(req.body));
     if (!row) return res.status(404).json({ error: "Không tìm thấy chuyên cần." });
     res.json(row);
   }));
-  router.delete("/:id", requireAdmin, wrap(async (req, res) => await store.deleteAttendance(intId(req.params.id)) ? res.status(204).end() : res.status(404).json({ error: "Không tìm thấy chuyên cần." })));
+  router.delete("/:id", requireAdmin, wrap(async (req, res) => await store.deleteAttendance(requireIntId(req.params.id, "Bản ghi chuyên cần")) ? res.status(204).end() : res.status(404).json({ error: "Không tìm thấy chuyên cần." })));
   return router;
 }

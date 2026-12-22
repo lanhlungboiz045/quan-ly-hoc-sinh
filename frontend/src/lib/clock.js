@@ -1,10 +1,18 @@
-const now = new Date();
 const pad = (value) => String(value).padStart(2, "0");
 
-// Ngày "hôm nay" theo giờ địa phương, không dùng toISOString() để tránh lùi ngày
-// khi thao tác vào sáng sớm (UTC vẫn còn là ngày hôm trước).
-export const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-export const month = today.slice(0, 7);
+// Ngày "hôm nay" theo giờ địa phương, tính tại thời điểm gọi để không bị kẹt
+// ở ngày cũ nếu người dùng để tab mở qua nửa đêm.
+export function getToday(date = new Date()) {
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+export function getCurrentMonth(date = new Date()) {
+  return getToday(date).slice(0, 7);
+}
+
+// Giữ tương thích với các module/test đang import giá trị khởi tạo ban đầu.
+export const today = getToday();
+export const month = getCurrentMonth();
 
 // Định dạng "YYYY-MM" hợp lệ, dùng để kiểm tra tham số `month` trên URL.
 export const monthPattern = /^\d{4}-(0[1-9]|1[0-2])$/;

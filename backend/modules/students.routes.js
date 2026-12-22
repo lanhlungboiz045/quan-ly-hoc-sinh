@@ -2,7 +2,7 @@ import express from "express";
 import { isValidDate } from "../dates.js";
 import { requireAdmin } from "../auth.js";
 import { requireAssignedClass, teacherCanAccessStudent } from "../permissions.js";
-import { badRequest, gradeLevel, intId, requiredString, wrap } from "../http.js";
+import { badRequest, gradeLevel, optionalIntId, requireIntId, requiredString, wrap } from "../http.js";
 
 const textFields = ["full_name", "date_of_birth", "contact_phone", "address", "notes"];
 
@@ -25,8 +25,7 @@ export function createStudentsRouter(db, store) {
   const router = express.Router();
 
   router.get("/", wrap(async (req, res) => {
-    const classId = req.query.classId ? intId(req.query.classId) : undefined;
-    if (classId && !Number.isInteger(classId)) return res.status(400).json({ error: "Lớp học không hợp lệ." });
+    const classId = optionalIntId(req.query.classId, "Lớp học");
     if (classId && !await requireAssignedClass(db, req, res, classId)) return;
     res.json(await store.listStudents({
       query: String(req.query.q || "").trim(),
@@ -43,8 +42,7 @@ export function createStudentsRouter(db, store) {
   }));
 
   const patchStudent = wrap(async (req, res) => {
-    const id = intId(req.params.id);
-    if (!Number.isInteger(id)) return res.status(400).json({ error: "Học sinh không hợp lệ." });
+    const id = requireIntId(req.params.id, "Học sinh");
     if (req.user.role === "TEACHER" && !await teacherCanAccessStudent(db, req.user.id, id)) return res.status(403).json({ error: "Bạn không được phân công học sinh này." });
     const existing = await store.getStudent(id);
     if (!existing) return res.status(404).json({ error: "Không tìm thấy học sinh." });
@@ -61,8 +59,7 @@ export function createStudentsRouter(db, store) {
   router.patch("/:id", patchStudent);
   router.put("/:id", patchStudent);
   router.delete("/:id", requireAdmin, wrap(async (req, res) => {
-    const id = intId(req.params.id);
-    if (!Number.isInteger(id)) return res.status(400).json({ error: "Học sinh không hợp lệ." });
+    const id = requireIntId(req.params.id, "Học sinh");
     if (!await store.deleteStudent(id)) return res.status(404).json({ error: "Không tìm thấy học sinh." });
     res.status(204).end();
   }));

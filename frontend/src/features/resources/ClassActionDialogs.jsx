@@ -110,7 +110,7 @@ export function EnrollmentDialog({ target, students, studentIds, busy, onStudent
   return (
     <Dialog
       title={`Xếp vào ${target.name}`}
-      eyebrow="Sổ lớp · Xếp học sinh"
+      eyebrow="EduCore · Xếp học sinh"
       description={target.grade_level ? `Chọn học sinh khối ${target.grade_level} chưa được xếp vào lớp này.` : "Hãy khai báo khối của lớp trước khi xếp học sinh."}
       initialFocusSelector="input[type='checkbox']"
       busy={busy}
@@ -158,7 +158,7 @@ export function TeacherAssignmentDialog({ target, teachers, assignedTeacherIds, 
   return (
     <Dialog
       title={`Gán cho ${target.name}`}
-      eyebrow="Sổ lớp · Gán giáo viên"
+      eyebrow="EduCore · Gán giáo viên"
       description="Chọn giáo viên phụ trách lớp này."
       initialFocusSelector="input[type='checkbox']"
       busy={busy}
@@ -197,7 +197,7 @@ export function LeaveClassDialog({ target, enrollments, enrollmentId, busy, onEn
   return (
     <Dialog
       title={`Rút khỏi ${target.name}`}
-      eyebrow="Sổ lớp · Rút học sinh"
+      eyebrow="EduCore · Rút học sinh"
       description="Đợt ghi danh được lưu lại để giữ lịch sử học tập."
       initialFocusSelector="select"
       busy={busy}

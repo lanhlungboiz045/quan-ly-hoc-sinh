@@ -62,4 +62,22 @@ describe("AttendanceSessionPage", () => {
     await waitFor(() => expect(notify).toHaveBeenCalledWith("Đã lưu điểm danh buổi học."));
     expect(screen.getByRole("button", { name: "Đã lưu" })).toBeDisabled();
   });
+
+  it("asks for confirmation with ConfirmDialog before discarding unsaved attendance changes", async () => {
+    const user = userEvent.setup();
+    api.listResource.mockResolvedValue([
+      { id: 1, class_id: 3, class_name: "Toán 8", starts_at: "2026-12-10T19:00:00", ends_at: "2026-12-10T20:00:00" },
+      { id: 2, class_id: 3, class_name: "Toán 8", starts_at: "2026-12-12T19:00:00", ends_at: "2026-12-12T20:00:00" },
+    ]);
+    renderPage(vi.fn());
+
+    await screen.findByText("Nguyễn An");
+    await user.click(screen.getByRole("button", { name: "Có mặt" }));
+    await user.click(screen.getByRole("button", { name: "Buổi sau" }));
+
+    expect(screen.getByRole("dialog", { name: "Bỏ thay đổi chưa lưu?" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Hủy" }));
+    expect(screen.queryByRole("dialog", { name: "Bỏ thay đổi chưa lưu?" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Có mặt" })).toHaveAttribute("aria-pressed", "true");
+  });
 });

@@ -99,7 +99,7 @@ export default function App() {
     window.location.hash = "";
   }
 
-  if (boot) return <main className="boot-screen">Đang mở sổ lớp…</main>;
+  if (boot) return <main className="boot-screen">Đang mở EduCore…</main>;
   if (!user) return <LoginScreen onLogin={signIn} error={error} />;
 
   const session = { user, notify, onLogout: signOut };

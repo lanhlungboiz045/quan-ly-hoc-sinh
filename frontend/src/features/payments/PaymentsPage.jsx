@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { generateInvoices, listPayments, listResource, updatePayment } from "../../api.js";
-import { formatMoney, month as currentMonth, monthPattern } from "../../lib/clock.js";
+import MonthPicker from "../../components/MonthPicker.jsx";
+import { formatMoney, getCurrentMonth, monthPattern } from "../../lib/clock.js";
 import { downloadCsv } from "../../lib/csv.js";
 import { statusNames } from "../../lib/format.js";
 import { keys, OPTION_STALE_MS, invalidateRelated } from "../../lib/queries.js";
@@ -18,7 +19,7 @@ export default function PaymentsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const monthParam = searchParams.get("month") || "";
-  const period = monthPattern.test(monthParam) ? monthParam : currentMonth;
+  const period = monthPattern.test(monthParam) ? monthParam : getCurrentMonth();
   const classId = searchParams.get("class") || "";
   const [statusFilter, setStatusFilter] = useState("");
   const [page, setPage] = useState(1);
@@ -156,10 +157,15 @@ export default function PaymentsPage() {
       )}
 
       <div className="payment-toolbar">
-        <label>
-          Tháng
-          <input type="month" value={period} onChange={(event) => setParams({ month: event.target.value })} />
-        </label>
+        <div className="payment-month-field">
+          <span className="payment-field-label">Tháng</span>
+          <MonthPicker
+            value={period}
+            inputLabel="Tháng"
+            groupLabel="Chọn tháng học phí"
+            onChange={(value) => setParams({ month: value })}
+          />
+        </div>
         <label>
           Lớp
           <select value={classId} onChange={(event) => setParams({ class: event.target.value })}>

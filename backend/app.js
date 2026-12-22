@@ -14,9 +14,42 @@ import { createGradesRouter } from "./modules/grades.routes.js";
 import { createPaymentsRouter } from "./modules/payments.routes.js";
 import { createReportsRouter } from "./modules/reports.routes.js";
 
-export function createApp(db) {
+const CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com data:",
+  "img-src 'self' data: blob:",
+  "connect-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "frame-ancestors 'none'",
+].join("; ");
+
+function resolveTrustProxy(option) {
+  if (option !== undefined) return option;
+  if (process.env.TRUST_PROXY !== undefined) {
+    return process.env.TRUST_PROXY !== "0" && process.env.TRUST_PROXY !== "false";
+  }
+  return process.env.NODE_ENV === "production";
+}
+
+export function createApp(db, options = {}) {
   const app = express();
   const store = createStore(db);
+
+  app.disable("x-powered-by");
+  if (resolveTrustProxy(options.trustProxy)) app.set("trust proxy", 1);
+
+  app.use((req, res, next) => {
+    res.set({
+      "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "DENY",
+      "Referrer-Policy": "strict-origin-when-cross-origin",
+      "Content-Security-Policy": CONTENT_SECURITY_POLICY,
+    });
+    next();
+  });
 
   app.use(compression());
   app.use(express.json({ limit: "100kb" }));

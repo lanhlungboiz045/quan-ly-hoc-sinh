@@ -1,6 +1,6 @@
 import express from "express";
 import { requireAdmin } from "../auth.js";
-import { badRequest, gradeLevel, intId, requiredString, validateMoney, wrap } from "../http.js";
+import { badRequest, gradeLevel, requireIntId, requiredString, validateMoney, wrap } from "../http.js";
 
 export function createClassesRouter(db, store) {
   const router = express.Router();
@@ -12,9 +12,10 @@ export function createClassesRouter(db, store) {
     res.status(201).json(await store.createClass({ name, description: req.body.description, monthlyFeeVnd, gradeLevel: gradeLevel(req.body?.grade_level) }));
   }));
   router.patch("/:id", requireAdmin, wrap(async (req, res) => {
+    const id = requireIntId(req.params.id, "Lớp học");
     const monthlyFeeVnd = req.body?.monthly_fee_vnd ?? 0;
     validateMoney(monthlyFeeVnd);
-    const row = await store.updateClass(intId(req.params.id), {
+    const row = await store.updateClass(id, {
       name: requiredString(req.body?.name, "Tên lớp"),
       description: req.body.description,
       monthlyFeeVnd,
@@ -25,8 +26,9 @@ export function createClassesRouter(db, store) {
     res.json(row);
   }));
   router.put("/:id/teachers", requireAdmin, wrap(async (req, res) => {
-    if (!Array.isArray(req.body?.teacher_ids) || !Number.isInteger(intId(req.params.id))) throw badRequest("Danh sách giáo viên không hợp lệ.");
-    res.json({ teacher_ids: await store.assignTeachers(intId(req.params.id), req.body.teacher_ids) });
+    const id = requireIntId(req.params.id, "Lớp học");
+    if (!Array.isArray(req.body?.teacher_ids)) throw badRequest("Danh sách giáo viên không hợp lệ.");
+    res.json({ teacher_ids: await store.assignTeachers(id, req.body.teacher_ids) });
   }));
   return router;
 }

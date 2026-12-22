@@ -362,6 +362,46 @@ test("teachers cannot read or write users, payments, or reports APIs", async () 
   }
 });
 
+test("returns security headers and 400 for malformed IDs and month filters", async () => {
+  const calls = [
+    ["GET", "/api/students?classId=abc"],
+    ["GET", "/api/enrollments?classId=abc"],
+    ["POST", "/api/enrollments/abc/leave", { left_on: "2026-12-01" }],
+    ["PATCH", "/api/classes/abc", { name: "Toán 8" }],
+    ["PUT", "/api/classes/abc/teachers", { teacher_ids: [] }],
+    ["PATCH", "/api/users/abc", { username: "gv1", display_name: "GV 1" }],
+    ["POST", "/api/users/abc/lock"],
+    ["POST", "/api/users/abc/unlock"],
+    ["POST", "/api/users/abc/reset-password", { password: "valid-password-123" }],
+    ["GET", "/api/schedules?classId=abc"],
+    ["DELETE", "/api/schedules/abc"],
+    ["GET", "/api/attendance?scheduleId=abc"],
+    ["DELETE", "/api/attendance/abc"],
+    ["GET", "/api/grades?enrollmentId=abc"],
+    ["DELETE", "/api/grades/abc"],
+    ["GET", "/api/payments?month=2026-13"],
+    ["GET", "/api/payments?classId=abc"],
+    ["DELETE", "/api/payments/abc"],
+  ];
+
+  for (const [method, path, body] of calls) {
+    const response = await fetch(`${baseUrl}${path}`, {
+      method,
+      headers: {
+        cookie: adminCookie,
+        ...(body ? { "content-type": "application/json" } : {}),
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    assert.equal(response.status, 400, `${method} ${path}`);
+    assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(response.headers.get("x-frame-options"), "DENY");
+    assert.equal(response.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
+    assert.equal(response.headers.get("x-powered-by"), null);
+    assert.match(response.headers.get("content-security-policy") || "", /frame-ancestors 'none'/);
+  }
+});
+
 test("login rejects attempts beyond the in-memory rate limit", async () => {
   for (let attempt = 0; attempt < 10; attempt += 1) {
     const response = await fetch(`${baseUrl}/api/auth/login`, {

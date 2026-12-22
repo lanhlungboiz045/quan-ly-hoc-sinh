@@ -5,6 +5,8 @@ types.setTypeParser(20, (value) => {
   if (!Number.isSafeInteger(parsed)) throw new RangeError("Database integer exceeds JavaScript's safe integer range.");
   return parsed;
 });
+// Keep PostgreSQL DATE values as "YYYY-MM-DD" strings so date comparisons and JSON responses stay timezone-safe.
+types.setTypeParser(1082, (value) => value);
 
 const schema = [
   `CREATE TABLE IF NOT EXISTS users (
@@ -115,6 +117,15 @@ const schema = [
     CHECK (paid_amount_vnd <= due_amount_vnd)
   )`,
 ];
+const performanceIndexes = [
+  "CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions(user_id)",
+  "CREATE INDEX IF NOT EXISTS idx_sessions_expires_at ON sessions(expires_at)",
+  "CREATE INDEX IF NOT EXISTS idx_enrollments_student_id ON enrollments(student_id)",
+  "CREATE INDEX IF NOT EXISTS idx_enrollments_class_status ON enrollments(class_id, status)",
+  "CREATE INDEX IF NOT EXISTS idx_schedules_class_starts_at ON schedules(class_id, starts_at)",
+  "CREATE INDEX IF NOT EXISTS idx_grades_enrollment_id ON grades(enrollment_id)",
+  "CREATE INDEX IF NOT EXISTS idx_payments_billing_month ON payments(billing_month)",
+];
 let nestedTransactionId = 0;
 
 export function createDatabase(connectionString = process.env.DATABASE_URL) {
@@ -177,9 +188,15 @@ export async function initializeDatabase(db) {
       version INTEGER PRIMARY KEY,
       applied_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
     )`);
-    const applied = await client.query("SELECT version FROM schema_migrations WHERE version = $1", [1]);
-    if (applied.rowCount) return;
-    for (const statement of schema) await client.query(statement);
-    await client.query("INSERT INTO schema_migrations(version) VALUES ($1)", [1]);
+    const appliedV1 = await client.query("SELECT version FROM schema_migrations WHERE version = $1", [1]);
+    if (!appliedV1.rowCount) {
+      for (const statement of schema) await client.query(statement);
+      await client.query("INSERT INTO schema_migrations(version) VALUES ($1)", [1]);
+    }
+    const appliedV2 = await client.query("SELECT version FROM schema_migrations WHERE version = $1", [2]);
+    if (!appliedV2.rowCount) {
+      for (const statement of performanceIndexes) await client.query(statement);
+      await client.query("INSERT INTO schema_migrations(version) VALUES ($1)", [2]);
+    }
   });
 }

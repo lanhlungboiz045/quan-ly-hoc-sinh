@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { types } from "pg";
 import { createDatabase, initializeDatabase } from "../db.js";
 import { createTestDatabase } from "../pg-test-helper.js";
+
+test("keeps PostgreSQL DATE values as YYYY-MM-DD strings", () => {
+  assert.equal(types.getTypeParser(1082)("2026-12-05"), "2026-12-05");
+});
 
 test("maps PostgreSQL sslmode=require to encrypted transport without certificate verification", async () => {
   const pool = createDatabase("postgresql://user:password@localhost:5432/database?sslmode=require");
@@ -33,7 +38,20 @@ test("initializes PostgreSQL schema idempotently and enforces foreign keys", asy
     }
 
     const versions = await db.query("SELECT version FROM schema_migrations ORDER BY version");
-    assert.deepEqual(versions.rows.map((row) => row.version), [1]);
+    assert.deepEqual(versions.rows.map((row) => row.version), [1, 2]);
+    const indexes = await db.query("SELECT indexname FROM pg_indexes WHERE schemaname = current_schema()");
+    const indexNames = indexes.rows.map((row) => row.indexname);
+    for (const name of [
+      "idx_sessions_user_id",
+      "idx_sessions_expires_at",
+      "idx_enrollments_student_id",
+      "idx_enrollments_class_status",
+      "idx_schedules_class_starts_at",
+      "idx_grades_enrollment_id",
+      "idx_payments_billing_month",
+    ]) {
+      assert.ok(indexNames.includes(name), `missing index ${name}`);
+    }
     await assert.rejects(
       db.query("INSERT INTO sessions(user_id, token_hash, expires_at) VALUES (999, 'x', '2030-01-01T00:00:00.000Z')"),
       (error) => error.code === "23503",
@@ -57,7 +75,7 @@ test("database schema and case-insensitive indexes remain stable on reinitializa
     );
     await initializeDatabase(db);
     const version = await db.query("SELECT COUNT(*) AS count FROM schema_migrations");
-    assert.equal(version.rows[0].count, 1);
+    assert.equal(version.rows[0].count, 2);
     const users = await db.query("SELECT COUNT(*) AS count FROM users");
     assert.equal(users.rows[0].count, 1);
   } finally {

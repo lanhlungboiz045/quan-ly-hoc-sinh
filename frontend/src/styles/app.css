@@ -501,12 +501,12 @@ tbody tr:hover{
   position:absolute;
   width:1px
 }
-.overview-shell .month-step{
+.month-step{
   align-items:center;
   background:transparent;
   border:0;
   border-radius:7px;
-  color:var(--overview-muted);
+  color:var(--ink-soft);
   cursor:pointer;
   display:inline-flex;
   flex:0 0 30px;
@@ -527,14 +527,14 @@ tbody tr:hover{
   stroke-width:1.9;
   width:15px
 }
-.overview-shell .month-step:hover{
+.month-step:hover{
   background:var(--sidebar-hover);
-  color:var(--overview-ink)
+  color:var(--ink)
 }
-.overview-shell .month-step:active{
+.month-step:active{
   transform:scale(.94)
 }
-.overview-shell .month-step:focus-visible{
+.month-step:focus-visible{
   outline:2px solid var(--sun);
   outline-offset:1px
 }
@@ -2757,6 +2757,26 @@ textarea::placeholder{
   font-size:12px;
   gap:5px
 }
+.payment-month-field{
+  display:grid;
+  gap:5px
+}
+.payment-field-label{
+  color:var(--ink-soft);
+  font-size:12px
+}
+.payment-month-field .overview-month{
+  height:40px
+}
+.payment-month-field .month-picker,
+.payment-month-field .month-step{
+  height:32px
+}
+.payment-month-field .month-step{
+  flex-basis:32px;
+  min-width:32px;
+  width:32px
+}
 .payments-page .payments-table{
   min-width:850px
 }
@@ -3304,7 +3324,7 @@ textarea::placeholder{
   background:var(--sidebar-active);
   color:var(--link)
 }
-:root[data-theme="dark"] .overview-shell .month-step:hover{
+:root[data-theme="dark"] .month-step:hover{
   background:var(--row-hover);
   color:var(--ink)
 }

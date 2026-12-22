@@ -5,8 +5,7 @@ import { keys, OPTION_STALE_MS, invalidateRelated } from "../../lib/queries.js";
 import { assignClassTeachers, createResource, leaveEnrollment, listResource, listStudents } from "../../api.js";
 import ConfirmDialog from "../../components/ConfirmDialog.jsx";
 import { downloadCsv } from "../../lib/csv.js";
-import { today } from "../../lib/clock.js";
-import { show } from "../../lib/format.js";
+import { getToday } from "../../lib/clock.js";
 import { titles } from "../../lib/nav.js";
 import { useSession } from "../../lib/session.js";
 import { TableSkeleton } from "../../components/LoadingSkeleton.jsx";
@@ -16,91 +15,10 @@ import {
   LeaveClassDialog,
   TeacherAssignmentDialog,
 } from "./ClassActionDialogs.jsx";
+import { csvConfig } from "./csvConfig.js";
 import ResourceFormDialog from "./ResourceFormDialog.jsx";
 import ResourceTable from "./ResourceTable.jsx";
 import useResourceController from "./useResourceController.js";
-
-function csvConfig(resource) {
-  return {
-    students: {
-      name: "hoc-sinh",
-      headers: [
-        "Mã học sinh",
-        "Họ tên",
-        "Khối",
-        "Ngày sinh",
-        "Điện thoại liên hệ",
-        "Địa chỉ",
-        "Ghi chú",
-        "Tình trạng",
-        "Lớp đang học",
-      ],
-      values: (row) => [
-        row.id,
-        row.full_name,
-        row.grade_level ? `Khối ${row.grade_level}` : "",
-        row.date_of_birth,
-        row.contact_phone,
-        row.address,
-        row.notes,
-        show(row, "status"),
-        show(row, "classes"),
-      ],
-    },
-    attendance: {
-      name: "chuyen-can",
-      headers: [
-        "Mã buổi học",
-        "Lớp",
-        "Thời gian học",
-        "Mã học sinh",
-        "Họ tên",
-        "Chuyên cần",
-        "Ghi chú",
-        "Thời gian ghi nhận",
-      ],
-      values: (row) => [
-        row.schedule_id,
-        row.class_name,
-        row.starts_at,
-        row.student_id,
-        row.full_name,
-        show(row, "status"),
-        row.note,
-        row.recorded_at,
-      ],
-    },
-    grades: {
-      name: "diem",
-      headers: ["Mã đánh giá", "Họ tên", "Lớp", "Bài đánh giá", "Điểm", "Điểm tối đa", "Ngày đánh giá", "Ghi chú"],
-      values: (row) => [
-        row.id,
-        row.full_name,
-        row.class_name,
-        row.title,
-        row.score,
-        row.max_score,
-        row.assessed_at,
-        row.note,
-      ],
-    },
-    payments: {
-      name: "hoc-phi",
-      headers: ["Mã khoản thu", "Họ tên", "Lớp", "Tháng", "Đến hạn", "Đã thu", "Tình trạng", "Ngày thu", "Ghi chú"],
-      values: (row) => [
-        row.id,
-        row.full_name,
-        row.class_name,
-        row.billing_month,
-        row.due_amount_vnd,
-        row.paid_amount_vnd,
-        show(row, "status"),
-        row.paid_at,
-        row.note,
-      ],
-    },
-  }[resource];
-}
 
 export default function ResourcePage({ resource }) {
   const { user, notify } = useSession();
@@ -171,7 +89,7 @@ export default function ResourcePage({ resource }) {
       await createResource("enrollments", {
         class_id: enrollTarget.id,
         student_ids: enrollStudentIds,
-        joined_on: today,
+        joined_on: getToday(),
       });
       setEnrollTarget(null);
       notify(`Đã xếp ${enrollStudentIds.length} học sinh vào lớp.`);
@@ -235,7 +153,7 @@ export default function ResourcePage({ resource }) {
     if (!leaveEnrollmentId) return;
     setActionBusy(true);
     try {
-      await leaveEnrollment(Number(leaveEnrollmentId), today);
+      await leaveEnrollment(Number(leaveEnrollmentId), getToday());
       setLeaveTarget(null);
       notify("Đã rút học sinh khỏi lớp.");
       await invalidateRelated(client, "enrollments");
@@ -252,7 +170,7 @@ export default function ResourcePage({ resource }) {
 
   function exportRows() {
     const config = csvConfig(resource);
-    if (config) downloadCsv(`${config.name}-${today}.csv`, config.headers, controller.rows.map(config.values));
+    if (config) downloadCsv(`${config.name}-${getToday()}.csv`, config.headers, visibleRows.map(config.values));
   }
 
   return (

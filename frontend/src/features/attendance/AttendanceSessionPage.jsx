@@ -7,6 +7,7 @@ import { downloadCsv } from "../../lib/csv.js";
 import { statusNames } from "../../lib/format.js";
 import { keys, invalidateRelated } from "../../lib/queries.js";
 import { useSession } from "../../lib/session.js";
+import ConfirmDialog from "../../components/ConfirmDialog.jsx";
 import { TableSkeleton } from "../../components/LoadingSkeleton.jsx";
 import {
   ATTENDANCE_STATUSES,
@@ -30,6 +31,7 @@ export default function AttendanceSessionPage() {
   const queryClient = useQueryClient();
   // Nháp tách khỏi cache server: tải lại ngầm không ghi đè thao tác chưa lưu.
   const [edited, setEdited] = useState(null);
+  const [pendingScheduleId, setPendingScheduleId] = useState(null);
   const scheduleId = searchParams.get("session") || "";
   const setScheduleId = useCallback((id) => setSearchParams({ session: id }), [setSearchParams]);
 
@@ -112,8 +114,19 @@ export default function AttendanceSessionPage() {
   }
 
   function changeSchedule(nextId) {
-    if (busy) return;
-    if (dirty && !window.confirm("Buổi này có thay đổi chưa lưu. Bỏ thay đổi và chuyển buổi?")) return;
+    if (busy || nextId === scheduleId) return;
+    if (dirty) {
+      setPendingScheduleId(nextId);
+      return;
+    }
+    setEdited(null);
+    setScheduleId(nextId);
+  }
+
+  function confirmDiscardAndSwitch() {
+    if (!pendingScheduleId) return;
+    const nextId = pendingScheduleId;
+    setPendingScheduleId(null);
     setEdited(null);
     setScheduleId(nextId);
   }
@@ -307,6 +320,16 @@ export default function AttendanceSessionPage() {
         <p className="session-hint">
           Mẹo: chọn trạng thái bằng phím 1–4 sau khi bấm vào một dòng. Nghỉ có phép không bị tính vào mẫu số chuyên cần.
         </p>
+      )}
+      {pendingScheduleId && (
+        <ConfirmDialog
+          title="Bỏ thay đổi chưa lưu?"
+          description="Buổi học này có thay đổi điểm danh chưa lưu. Chuyển sang buổi khác sẽ bỏ các thay đổi đó."
+          confirmLabel="Bỏ thay đổi"
+          busy={busy}
+          onCancel={() => setPendingScheduleId(null)}
+          onConfirm={confirmDiscardAndSwitch}
+        />
       )}
     </section>
   );

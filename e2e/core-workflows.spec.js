@@ -186,12 +186,12 @@ test("light and dark color schemes use their matching surfaces", async ({ page }
   await themeToggle.click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   let darkPaper = await page.evaluate(() => globalThis.getComputedStyle(globalThis.document.documentElement).getPropertyValue("--paper").trim());
-  expect(darkPaper).toBe("#111B23");
+  expect(darkPaper.toLowerCase()).toBe("#0b1115");
   for (const route of ["/overview", "/students", "/classes", "/schedules", "/attendance", "/grades", "/payments", "/users"]) {
     await page.goto(`${baseURL}/#${route}`);
     await expect(page.locator(".topbar h1")).toBeVisible();
     const headingColor = await page.locator(".topbar h1").evaluate((element) => globalThis.getComputedStyle(element).color);
-    expect(headingColor, `heading color on ${route}`).toBe("rgb(243, 247, 246)");
+    expect(headingColor, `heading color on ${route}`).toBe("rgb(241, 245, 249)");
   }
   await page.goto(`${baseURL}/#/users`);
   await page.locator(".empty-state strong").waitFor();
@@ -201,9 +201,9 @@ test("light and dark color schemes use their matching surfaces", async ({ page }
     heading: globalThis.getComputedStyle(globalThis.document.querySelector(".topbar h1")).color,
   }));
   expect(darkText).toEqual({
-    emptyState: "rgb(243, 247, 246)",
-    brand: "rgb(243, 247, 246)",
-    heading: "rgb(243, 247, 246)",
+    emptyState: "rgb(241, 245, 249)",
+    brand: "rgb(241, 245, 249)",
+    heading: "rgb(241, 245, 249)",
   });
   await page.goto(`${baseURL}/#/payments`);
   await page.locator(".payments-page .money-card span").first().waitFor();
@@ -212,21 +212,21 @@ test("light and dark color schemes use their matching surfaces", async ({ page }
     filterLabel: globalThis.getComputedStyle(globalThis.document.querySelector(".payment-toolbar label")).color,
   }));
   expect(darkPaymentText).toEqual({
-    metricLabel: "rgb(204, 216, 212)",
-    filterLabel: "rgb(204, 216, 212)",
+    metricLabel: "rgb(148, 163, 184)",
+    filterLabel: "rgb(148, 163, 184)",
   });
 
   await page.goto(`${baseURL}/#/overview`);
   const darkOverviewNav = await page.locator(".nav-link.active").evaluate((element) => globalThis.getComputedStyle(element).color);
-  expect(darkOverviewNav).toBe("rgb(243, 247, 246)");
+  expect(darkOverviewNav).toBe("rgb(20, 184, 166)");
   await page.getByRole("button", { name: "Chuyển sang giao diện sáng" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   const lightPaper = await page.evaluate(() => globalThis.getComputedStyle(globalThis.document.documentElement).getPropertyValue("--paper").trim());
-  expect(lightPaper).toBe("#F7FAF8");
+  expect(lightPaper.toLowerCase()).toBe("#f4f7f8");
   await page.goto(`${baseURL}/#/users`);
   await page.locator(".empty-state strong").waitFor();
   await expect.poll(() => page.locator(".empty-state strong").evaluate((element) => globalThis.getComputedStyle(element).color))
-    .toBe("rgb(24, 28, 28)");
+    .toBe("rgb(15, 23, 42)");
 });
 
 test("production serves compressed JavaScript assets", async ({ page }) => {

@@ -171,17 +171,19 @@ export function createStore(db, { today = localDateString } = {}) {
       const params = [];
       const conditions = [];
       if (!includeInactive) conditions.push("students.status = 'ACTIVE'");
-      if (classId) { params.push(classId); conditions.push(`EXISTS (SELECT 1 FROM enrollments e WHERE e.student_id = students.id AND e.class_id = $${params.length} AND e.status = 'ACTIVE')`); }
-      if (teacherId) { params.push(teacherId); conditions.push(`EXISTS (SELECT 1 FROM enrollments e JOIN class_teachers ct ON ct.class_id = e.class_id WHERE e.student_id = students.id AND e.status = 'ACTIVE' AND ct.teacher_id = $${params.length})`); }
-      const rows = await many(db, `SELECT students.* FROM students ${conditions.length ? `WHERE ${conditions.join(" AND ")}` : ""} ORDER BY full_name, id`, params);
+      if (classId) { params.push(classId); conditions.push(`EXISTS (SELECT 1 FROM enrollments ef WHERE ef.student_id = students.id AND ef.class_id = $${params.length} AND ef.status = 'ACTIVE')`); }
+      if (teacherId) { params.push(teacherId); conditions.push(`EXISTS (SELECT 1 FROM enrollments ef JOIN class_teachers ct ON ct.class_id = ef.class_id WHERE ef.student_id = students.id AND ef.status = 'ACTIVE' AND ct.teacher_id = $${params.length})`); }
+      const rows = await many(db, `SELECT students.*,
+        COALESCE(json_agg(json_build_object('id', c.id, 'name', c.name) ORDER BY c.name)
+          FILTER (WHERE c.id IS NOT NULL), '[]'::json) AS classes
+        FROM students
+        LEFT JOIN enrollments e ON e.student_id = students.id AND e.status = 'ACTIVE'
+        LEFT JOIN classes c ON c.id = e.class_id
+        ${conditions.length ? `WHERE ${conditions.join(" AND ")}` : ""}
+        GROUP BY students.id
+        ORDER BY students.full_name, students.id`, params);
       const normalizedQuery = normalizeSearch(query);
-      const matches = normalizedQuery ? rows.filter((student) => normalizeSearch(student.full_name).includes(normalizedQuery) || clean(student.contact_phone).includes(clean(query))) : rows;
-      return Promise.all(matches.map(async (student) => ({
-        ...student,
-        classes: await many(db, `SELECT c.id, c.name FROM enrollments e
-          JOIN classes c ON c.id = e.class_id WHERE e.student_id = $1 AND e.status = 'ACTIVE'
-          ORDER BY c.name`, [student.id]),
-      })));
+      return normalizedQuery ? rows.filter((student) => normalizeSearch(student.full_name).includes(normalizedQuery) || clean(student.contact_phone).includes(clean(query))) : rows;
     },
     getStudent,
     async createStudent(data) {

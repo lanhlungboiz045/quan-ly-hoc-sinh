@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { reportOverview, reportTrends } from "../api.js";
 import OverviewPage from "../features/overview/OverviewPage.jsx";
-import { month as currentMonth, monthPattern } from "../lib/clock.js";
+import { getCurrentMonth, monthPattern } from "../lib/clock.js";
 import { keys } from "../lib/queries.js";
 import { useSession } from "../lib/session.js";
 
@@ -14,6 +14,7 @@ export default function OverviewRoute() {
   const { notify } = useSession();
   const [searchParams, setSearchParams] = useSearchParams();
   const monthParam = searchParams.get("month") || "";
+  const currentMonth = getCurrentMonth();
   const period = monthPattern.test(monthParam) ? monthParam : currentMonth;
 
   const overviewQuery = useQuery({

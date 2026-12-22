@@ -21,18 +21,28 @@ test("locking the final active admin is rejected and locks revoke sessions", asy
   }
 });
 
-test("student list joins active class enrollments without duplicate rows", async () => {
+test("student list joins active class enrollments without duplicate rows or N+1 queries", async () => {
   const db = await createTestDatabase();
   try {
     const store = createStore(db);
     const student = await store.createStudent({ full_name: "Nguyễn An", contact_phone: "0901", address: "Hà Nội", notes: "" });
+    const unenrolled = await store.createStudent({ full_name: "Nguyễn Bình", contact_phone: "0902", address: "Hà Nội", notes: "" });
     const first = await store.createClass({ name: "Toán 7", monthlyFeeVnd: 100000 });
     const second = await store.createClass({ name: "Văn 7", monthlyFeeVnd: 100000 });
     await store.createEnrollment({ classId: first.id, studentId: student.id, joinedOn: "2026-01-01" });
     await store.createEnrollment({ classId: second.id, studentId: student.id, joinedOn: "2026-01-01" });
+
+    let queryCount = 0;
+    const originalQuery = db.query.bind(db);
+    db.query = (...args) => {
+      queryCount += 1;
+      return originalQuery(...args);
+    };
     const rows = await store.listStudents({ query: "Nguyễn" });
-    assert.equal(rows.length, 1);
-    assert.deepEqual(rows[0].classes.map((item) => item.name).sort(), ["Toán 7", "Văn 7"]);
+    assert.equal(queryCount, 1);
+    assert.equal(rows.length, 2);
+    assert.deepEqual(rows.find((row) => row.id === student.id).classes.map((item) => item.name), ["Toán 7", "Văn 7"]);
+    assert.deepEqual(rows.find((row) => row.id === unenrolled.id).classes, []);
   } finally {
     await db.close();
   }

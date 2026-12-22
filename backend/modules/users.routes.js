@@ -1,6 +1,6 @@
 import express from "express";
 import { hashPassword, requireAdmin } from "../auth.js";
-import { badRequest, intId, requiredString, wrap } from "../http.js";
+import { badRequest, requireIntId, requiredString, wrap } from "../http.js";
 
 export function createUsersRouter(db, store) {
   const router = express.Router();
@@ -15,7 +15,7 @@ export function createUsersRouter(db, store) {
     res.status(201).json(await store.createUser({ username, displayName, passwordHash: credentials.hash, passwordSalt: credentials.salt, role: "TEACHER" }));
   }));
   router.patch("/:id", wrap(async (req, res) => {
-    const id = intId(req.params.id);
+    const id = requireIntId(req.params.id, "Giáo viên");
     const existing = await store.getUser(id);
     if (!existing || existing.role !== "TEACHER") return res.status(404).json({ error: "Không tìm thấy giáo viên." });
     let credentials = {};
@@ -27,24 +27,25 @@ export function createUsersRouter(db, store) {
     res.json(await store.updateTeacher(id, { username: requiredString(req.body?.username, "Tên đăng nhập"), displayName: requiredString(req.body?.display_name, "Tên hiển thị"), ...credentials }));
   }));
   router.post("/:id/unlock", wrap(async (req, res) => {
-    const id = intId(req.params.id);
+    const id = requireIntId(req.params.id, "Giáo viên");
     const existing = await store.getUser(id);
     if (!existing || existing.role !== "TEACHER") return res.status(404).json({ error: "Không tìm thấy giáo viên." });
     const user = await store.setUserActive(id, true);
     res.json(user);
   }));
   router.post("/:id/lock", wrap(async (req, res) => {
-    const id = intId(req.params.id);
+    const id = requireIntId(req.params.id, "Giáo viên");
     const existing = await store.getUser(id);
     if (!existing || existing.role !== "TEACHER") return res.status(404).json({ error: "Không tìm thấy giáo viên." });
     const user = await store.setUserActive(id, false);
     res.json(user);
   }));
   router.post("/:id/reset-password", wrap(async (req, res) => {
+    const id = requireIntId(req.params.id, "Giáo viên");
     const password = requiredString(req.body?.password, "Mật khẩu");
     if (password.length < 10) throw badRequest("Mật khẩu cần ít nhất 10 ký tự.");
     const credentials = await hashPassword(password);
-    const user = await store.resetPassword(intId(req.params.id), { passwordHash: credentials.hash, passwordSalt: credentials.salt });
+    const user = await store.resetPassword(id, { passwordHash: credentials.hash, passwordSalt: credentials.salt });
     if (!user) return res.status(404).json({ error: "Không tìm thấy giáo viên." });
     res.json(user);
   }));

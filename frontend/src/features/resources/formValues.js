@@ -1,4 +1,4 @@
-import { month, today } from "../../lib/clock.js";
+import { getCurrentMonth, getToday } from "../../lib/clock.js";
 import { schemas } from "../../lib/schema.js";
 
 // Giờ học đi thẳng dưới dạng giờ địa phương "YYYY-MM-DDTHH:mm:ss", không qua UTC,
@@ -12,7 +12,7 @@ function toWallClock(value) {
 export function createFormValues(resource, row) {
   const next = row ? { ...row } : {};
   for (const [key, , type] of schemas[resource].fields) {
-    if (next[key] === undefined) next[key] = type === "number" ? "0" : key === "status" ? "ACTIVE" : key === "assessed_at" ? today : key === "billing_month" ? month : "";
+    if (next[key] === undefined) next[key] = type === "number" ? "0" : key === "status" ? "ACTIVE" : key === "assessed_at" ? getToday() : key === "billing_month" ? getCurrentMonth() : "";
   }
   if (resource === "users") next.password = "";
   if (resource === "classes") next.is_active = row ? Boolean(row.is_active) : true;

@@ -1,6 +1,6 @@
-import { useRef } from "react";
 import { Link } from "react-router-dom";
-import { formatMoney, shiftMonth } from "../../lib/clock.js";
+import { formatMoney } from "../../lib/clock.js";
+import MonthPicker from "../../components/MonthPicker.jsx";
 import { ChartSkeleton, OverviewSummarySkeleton } from "../../components/LoadingSkeleton.jsx";
 import { printDocument } from "../../lib/print.js";
 import { monthAxisLabel } from "./chartData.js";
@@ -18,59 +18,17 @@ export default function OverviewPage({
   trendsError,
   onRetryTrends,
 }) {
-  const monthInputRef = useRef(null);
   const attendanceRate = (data?.attendanceRate || 0) * 100;
   const averageScore = (data?.averageScore || 0) * 10;
   const monthLabel = monthAxisLabel(period);
   const monthShortLabel = `Tháng ${monthLabel}`;
-
-  function openMonthPicker() {
-    const input = monthInputRef.current;
-    if (typeof input?.showPicker === "function") input.showPicker();
-    else {
-      input?.focus();
-      input?.click();
-    }
-  }
 
   return (
     <section className="overview-page" aria-label="Bảng điều khiển tổng quan">
       <div className="overview-toolbar">
         <p>Số liệu hoạt động tháng {monthLabel}</p>
         <div className="overview-toolbar-actions">
-          <div className="overview-month" role="group" aria-label="Điều hướng tháng">
-            <button type="button" className="month-step" aria-label="Tháng trước" onClick={() => onMonth(shiftMonth(period, -1))}>
-              <svg className="month-step-icon" viewBox="0 0 16 16" aria-hidden="true">
-                <path d="M10 3.5 5.5 8l4.5 4.5" />
-              </svg>
-            </button>
-            <span className="month-divider" aria-hidden="true" />
-            <button type="button" className="month-picker" onClick={openMonthPicker}>
-              <svg className="month-calendar-icon" viewBox="0 0 16 16" aria-hidden="true">
-                <rect x="2" y="3.2" width="12" height="10.8" rx="2" />
-                <path d="M5.2 1.8v2.6M10.8 1.8v2.6M2 6.8h12" />
-              </svg>
-              <strong>{monthShortLabel}</strong>
-              <svg className="month-caret-icon" viewBox="0 0 16 16" aria-hidden="true">
-                <path d="M4.5 6.5 8 10l3.5-3.5" />
-              </svg>
-              <input
-                ref={monthInputRef}
-                type="month"
-                value={period}
-                aria-label="Chọn tháng"
-                tabIndex={-1}
-                aria-hidden="true"
-                onChange={(event) => onMonth(event.target.value)}
-              />
-            </button>
-            <span className="month-divider" aria-hidden="true" />
-            <button type="button" className="month-step" aria-label="Tháng tiếp theo" onClick={() => onMonth(shiftMonth(period, 1))}>
-              <svg className="month-step-icon" viewBox="0 0 16 16" aria-hidden="true">
-                <path d="M6 3.5 10.5 8 6 12.5" />
-              </svg>
-            </button>
-          </div>
+          <MonthPicker value={period} onChange={onMonth} label={monthShortLabel} />
           <button type="button" className="plain-button print-action" onClick={() => printDocument("overview")}>
             In báo cáo
           </button>

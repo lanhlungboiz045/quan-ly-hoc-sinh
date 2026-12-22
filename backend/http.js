@@ -1,5 +1,18 @@
 export function intId(value) {
-  return /^\d+$/.test(String(value)) && Number(value) > 0 ? Number(value) : NaN;
+  if (!/^\d+$/.test(String(value))) return NaN;
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : NaN;
+}
+
+export function requireIntId(value, label = "Mã bản ghi") {
+  const id = intId(value);
+  if (!Number.isInteger(id)) throw badRequest(`${label} không hợp lệ.`);
+  return id;
+}
+
+export function optionalIntId(value, label = "Mã bản ghi") {
+  if (value === undefined || value === null || value === "") return undefined;
+  return requireIntId(value, label);
 }
 
 export class HttpError extends Error {
