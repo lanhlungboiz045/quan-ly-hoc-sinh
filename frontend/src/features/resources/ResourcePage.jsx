@@ -2,13 +2,14 @@ import { useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { keys, OPTION_STALE_MS, invalidateRelated } from "../../lib/queries.js";
-import { assignClassTeachers, createResource, createStudent, leaveEnrollment, listResource, listStudents } from "../../api.js";
+import { assignClassTeachers, createResource, createStudent, importClass, leaveEnrollment, listResource, listStudents } from "../../api.js";
 import ConfirmDialog from "../../components/ConfirmDialog.jsx";
 import { downloadCsv } from "../../lib/csv.js";
 import { getToday } from "../../lib/clock.js";
 import { titles } from "../../lib/nav.js";
 import { useSession } from "../../lib/session.js";
 import { TableSkeleton } from "../../components/LoadingSkeleton.jsx";
+import ClassImportDialog from "./ClassImportDialog.jsx";
 import {
   ClassDetailsPanel,
   EnrollmentDialog,
@@ -16,7 +17,7 @@ import {
   TeacherAssignmentDialog,
 } from "./ClassActionDialogs.jsx";
 import { csvConfig } from "./csvConfig.js";
-import { parseStudentSheets, studentNameKey } from "./excelImport.js";
+import { parseClassSheets, parseStudentSheets, studentNameKey } from "./excelImport.js";
 import ResourceFormDialog from "./ResourceFormDialog.jsx";
 import ResourceTable from "./ResourceTable.jsx";
 import StudentImportDialog from "./StudentImportDialog.jsx";
@@ -45,7 +46,10 @@ export default function ResourcePage({ resource }) {
   const [importResult, setImportResult] = useState(null);
   const [importPreview, setImportPreview] = useState(null);
   const [importProgress, setImportProgress] = useState(null);
+  const [classImportPreview, setClassImportPreview] = useState(null);
+  const [classImportResult, setClassImportResult] = useState(null);
   const importInputRef = useRef(null);
+  const classImportInputRef = useRef(null);
   const busy = controller.busy || actionBusy;
   const classDetail = resource === "classes" && classId
     ? controller.rows.find((row) => Number(row.id) === Number(classId))
@@ -239,11 +243,29 @@ export default function ResourcePage({ resource }) {
 
   async function confirmImport() {
     if (!importPreview) return;
-    const rows = importPreview.fresh.map(({ full_name, date_of_birth, contact_phone, address, notes }) => ({
+    const rows = importPreview.fresh.map(({
       full_name,
+      call_name,
+      gender,
       date_of_birth,
       contact_phone,
       address,
+      school_class,
+      school_name,
+      parent_name,
+      registered_subjects,
+      notes,
+    }) => ({
+      full_name,
+      call_name,
+      gender,
+      date_of_birth,
+      contact_phone,
+      address,
+      school_class,
+      school_name,
+      parent_name,
+      registered_subjects,
       notes,
       grade_level: importPreview.gradeLevel,
     }));
@@ -277,6 +299,102 @@ export default function ResourcePage({ resource }) {
     } finally {
       setActionBusy(false);
       setImportProgress(null);
+    }
+  }
+
+  async function importClassSheet(event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setActionBusy(true);
+    setClassImportResult(null);
+    try {
+      const XLSX = await import("xlsx");
+      const workbook = XLSX.read(await file.arrayBuffer(), { cellDates: false });
+      const sheets = workbook.SheetNames.map((sheetName) => ({
+        name: sheetName,
+        matrix: XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], { header: 1, defval: "", raw: true }),
+      }));
+      const parsed = parseClassSheets(sheets);
+      if (!parsed.classes.length) {
+        const skipped = parsed.skippedSheets.slice(0, 2).map((item) => `${item.name}: ${item.reason}`).join(" ");
+        notify(`Không tìm thấy danh sách lớp hợp lệ trong file Excel.${skipped ? ` ${skipped}` : ""}`, "error");
+        return;
+      }
+      const existingStudents = await client.fetchQuery({
+        queryKey: keys.students(""),
+        queryFn: () => listStudents(""),
+        staleTime: OPTION_STALE_MS,
+      });
+      const first = parsed.classes[0];
+      setClassImportPreview({
+        fileName: file.name,
+        classes: parsed.classes,
+        skippedSheets: parsed.skippedSheets,
+        existingStudents: existingStudents || [],
+        selectedIndex: 0,
+        name: first.suggestedName,
+        gradeLevel: first.gradeLevel,
+      });
+    } catch (error) {
+      notify(error.message || "Không đọc được file Excel.", "error");
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
+  async function confirmClassImport() {
+    if (!classImportPreview) return;
+    const sheet = classImportPreview.classes[classImportPreview.selectedIndex];
+    const name = classImportPreview.name.trim();
+    if (!sheet || !name) return;
+    const payload = {
+      name,
+      grade_level: classImportPreview.gradeLevel,
+      students: sheet.students.map(({
+        full_name,
+        call_name,
+        gender,
+        date_of_birth,
+        contact_phone,
+        address,
+        school_class,
+        school_name,
+        parent_name,
+        registered_subjects,
+        notes,
+      }) => ({
+        full_name,
+        call_name,
+        gender,
+        date_of_birth,
+        contact_phone,
+        address,
+        school_class,
+        school_name,
+        parent_name,
+        registered_subjects,
+        notes,
+      })),
+    };
+    setActionBusy(true);
+    try {
+      const result = await importClass(payload);
+      setClassImportPreview(null);
+      setClassImportResult(result);
+      notify(
+        result.created
+          ? `Đã tạo lớp “${result.class.name}” và nhập học sinh.`
+          : `Đã nhập học sinh vào lớp “${result.class.name}”.`,
+      );
+      await Promise.all([
+        invalidateRelated(client, "classes"),
+        invalidateRelated(client, "enrollments"),
+      ]);
+    } catch (error) {
+      notify(error.message, "error");
+    } finally {
+      setActionBusy(false);
     }
   }
 
@@ -397,6 +515,26 @@ export default function ResourcePage({ resource }) {
                 </p>
               </div>
               <div className="page-actions">
+                {resource === "classes" && canCreate && (
+                  <>
+                    <button
+                      type="button"
+                      className="plain-button"
+                      disabled={busy || controller.loading}
+                      onClick={() => classImportInputRef.current?.click()}
+                    >
+                      Nhập lớp Excel
+                    </button>
+                    <input
+                      ref={classImportInputRef}
+                      type="file"
+                      accept=".xlsx,.xls"
+                      hidden
+                      aria-label="Nhập lớp từ Excel"
+                      onChange={importClassSheet}
+                    />
+                  </>
+                )}
                 {exportable && (
                   <button type="button" className="plain-button" disabled={controller.loading} onClick={exportRows}>
                     Xuất CSV
@@ -404,6 +542,27 @@ export default function ResourcePage({ resource }) {
                 )}
                 {canCreate && <button onClick={() => controller.openForm(null)}>Thêm {createLabel}</button>}
               </div>
+            </div>
+          )}
+          {resource === "classes" && classImportResult && (
+            <div className="notice" role="status">
+              {classImportResult.created ? "Đã tạo lớp" : "Đã dùng lớp"} “{classImportResult.class.name}” (khối{" "}
+              {classImportResult.class.grade_level}): nhập mới {classImportResult.imported} học sinh, dùng lại{" "}
+              {classImportResult.existing} hồ sơ, xếp {classImportResult.enrolled} học sinh vào lớp
+              {classImportResult.alreadyEnrolled > 0 &&
+                `, ${classImportResult.alreadyEnrolled} học sinh đã có trong lớp`}.
+              {classImportResult.skipped.length > 0 && (
+                <details>
+                  <summary>Bỏ qua {classImportResult.skipped.length} dòng</summary>
+                  <ul>
+                    {classImportResult.skipped.map((item, index) => (
+                      <li key={index}>
+                        {item.full_name}: {item.reason}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
             </div>
           )}
           {resource === "students" && importResult && (
@@ -529,6 +688,30 @@ export default function ResourcePage({ resource }) {
         }
         onClose={() => setImportPreview(null)}
         onSubmit={confirmImport}
+      />
+      <ClassImportDialog
+        preview={classImportPreview}
+        busy={busy}
+        onSelectSheet={(selectedIndex) =>
+          setClassImportPreview((current) => {
+            const sheet = current?.classes[selectedIndex];
+            if (!sheet) return current;
+            return {
+              ...current,
+              selectedIndex,
+              name: sheet.suggestedName,
+              gradeLevel: sheet.gradeLevel,
+            };
+          })
+        }
+        onNameChange={(name) =>
+          setClassImportPreview((current) => (current ? { ...current, name } : current))
+        }
+        onGradeLevelChange={(gradeLevel) =>
+          setClassImportPreview((current) => (current ? { ...current, gradeLevel } : current))
+        }
+        onClose={() => setClassImportPreview(null)}
+        onSubmit={confirmClassImport}
       />
     </section>
   );

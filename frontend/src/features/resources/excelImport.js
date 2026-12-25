@@ -4,7 +4,14 @@ const NAME_HEADER = "họ và tên";
 const TOTAL_ROW = /^tổng/i;
 const ATTENDANCE_HEADER = /^buổi(\s|\d|$)/;
 const ATTENDANCE_SHEET = /^(đd|dd)\b/i;
+const REGISTRATION_SHEET = /^(ds|danh sách)\s*(đk|đăng ký)\b/i;
 const GUIDE_SHEET = /^(hướng dẫn|huong dan|guide|instructions?)\b/i;
+const SUBJECT_TERMS = new Set([
+  "toán", "văn", "ngữ văn", "anh", "tiếng anh", "lý", "vật lý", "hóa", "hóa học",
+  "sinh", "sinh học", "sử", "lịch sử", "địa", "địa lý", "gdcd", "giáo dục công dân",
+  "tin", "tin học", "công nghệ",
+]);
+const GENERIC_SUBJECT_WORDS = new Set(["môn", "môn học", "học"]);
 
 export function cleanText(value) {
   if (value === null || value === undefined) return "";
@@ -63,8 +70,192 @@ export function normalizePhone(value) {
   return /^[35789]\d{8}$/.test(text) ? `0${text}` : text;
 }
 
+function normalizeGender(value) {
+  const text = cleanText(value);
+  if (/^nam$/i.test(text)) return "Nam";
+  if (/^(nữ|nu)$/i.test(text)) return "Nữ";
+  return text;
+}
+
 function isAttendanceSheet(headers, sheetName) {
   return headers.some((header) => ATTENDANCE_HEADER.test(header)) || ATTENDANCE_SHEET.test(cleanText(sheetName));
+}
+
+function isSubheaderRow(row) {
+  if (!Array.isArray(row)) return false;
+  const cells = row.map(normalize).filter(Boolean);
+  if (!cells.length) return false;
+  return cells.every((text) =>
+    SUBJECT_TERMS.has(text) || /^(lớp|trường|phân hiệu)(\s|\(|$)/.test(text),
+  );
+}
+
+function findColumns(headerRow, subRow) {
+  const headers = (Array.isArray(headerRow) ? headerRow : []).map(normalize);
+  const subs = (Array.isArray(subRow) ? subRow : []).map(normalize);
+  const count = Math.max(headers.length, subs.length);
+  const descriptors = [];
+  let lastMain = "";
+  for (let index = 0; index < count; index++) {
+    const main = headers[index] || "";
+    if (main) lastMain = main;
+    const sub = subs[index] || "";
+    descriptors.push({ index, main, sub, effectiveMain: main || lastMain });
+  }
+
+  const claimed = new Set();
+  const claim = (predicate) => {
+    const found = descriptors.find((descriptor) => !claimed.has(descriptor.index) && predicate(descriptor));
+    if (!found) return -1;
+    claimed.add(found.index);
+    return found.index;
+  };
+
+  const nameCol = descriptors.find((descriptor) => descriptor.main.includes(NAME_HEADER))?.index ?? -1;
+  if (nameCol < 0) return null;
+  claimed.add(nameCol);
+
+  const combined = (descriptor) => `${descriptor.main} ${descriptor.sub}`.trim();
+  let callNameCol = claim((descriptor) =>
+    ["tên gọi", "tên thường gọi", "biệt danh"].some((word) => combined(descriptor).includes(word)),
+  );
+  if (callNameCol < 0 && nameCol + 1 < count && !headers[nameCol + 1] && !subs[nameCol + 1]) {
+    // Một số mẫu để trống tiêu đề cột ngay sau “Họ và tên” và ghi tên gọi của học sinh vào đó.
+    callNameCol = nameCol + 1;
+    claimed.add(callNameCol);
+  }
+  const dobCol = claim((descriptor) => combined(descriptor).includes("ngày sinh"));
+  const genderCol = claim((descriptor) => combined(descriptor).includes("giới tính"));
+  const schoolClassCol = claim((descriptor) =>
+    descriptor.sub === "lớp" || /^lớp(\s|$)/.test(descriptor.main),
+  );
+  const schoolNameCol = claim((descriptor) =>
+    descriptor.sub.includes("trường")
+    || descriptor.main.includes("trường")
+    || descriptor.sub.includes("phân hiệu"),
+  );
+  const addressCol = claim((descriptor) => combined(descriptor).includes("địa chỉ"));
+  const parentNameCol = claim((descriptor) =>
+    ["bố/mẹ", "cha/mẹ", "bố mẹ", "cha mẹ", "phụ huynh", "họ tên bố", "họ tên mẹ"].some((word) =>
+      combined(descriptor).includes(word),
+    ),
+  );
+  const phoneCol = claim((descriptor) => {
+    const text = combined(descriptor);
+    return text.includes("số đt") || text.includes("điện thoại") || text.includes("sđt");
+  });
+  const noteCol = claim((descriptor) => combined(descriptor).includes("ghi chú"));
+
+  const subjectCols = [];
+  for (const descriptor of descriptors) {
+    if (claimed.has(descriptor.index)) continue;
+    const main = descriptor.main || descriptor.effectiveMain;
+    if (!main.includes("đăng ký") && !/^đk(\s|$)/.test(main)) continue;
+    let subject = "";
+    if (descriptor.sub && !GENERIC_SUBJECT_WORDS.has(descriptor.sub)) {
+      subject = descriptor.sub;
+    } else {
+      const stripped = main.replace(/^(đăng ký(\s+học)?|đk(\s+học)?)\s*/u, "").trim();
+      if (stripped && !GENERIC_SUBJECT_WORDS.has(stripped) && !stripped.startsWith("môn")) subject = stripped;
+    }
+    if (!subject) continue;
+    subjectCols.push({
+      index: descriptor.index,
+      subject: subject.charAt(0).toLocaleUpperCase("vi") + subject.slice(1),
+    });
+    claimed.add(descriptor.index);
+  }
+
+  return {
+    nameCol,
+    callNameCol,
+    dobCol,
+    genderCol,
+    schoolClassCol,
+    schoolNameCol,
+    addressCol,
+    parentNameCol,
+    phoneCol,
+    noteCol,
+    subjectCols,
+  };
+}
+
+function analyzeRosterSheet(name, matrix) {
+  if (GUIDE_SHEET.test(cleanText(name))) {
+    return { skipped: { name, reason: "Sheet hướng dẫn, không phải danh sách học sinh." } };
+  }
+  const rows = Array.isArray(matrix) ? matrix : [];
+  const headerIndex = rows.findIndex((row) =>
+    (Array.isArray(row) ? row : []).some((cell) => normalize(cell).includes(NAME_HEADER)),
+  );
+  if (headerIndex < 0) {
+    return { skipped: { name, reason: "Không có cột “Họ và tên”." } };
+  }
+  const headerRow = rows[headerIndex];
+  const headers = headerRow.map((cell) => normalize(cell));
+  if (isAttendanceSheet(headers, name)) {
+    return { skipped: { name, reason: "Sheet điểm danh, không phải danh sách học sinh." } };
+  }
+  const subRow = isSubheaderRow(rows[headerIndex + 1]) ? rows[headerIndex + 1] : [];
+  const layout = findColumns(headerRow, subRow);
+  if (!layout) {
+    return { skipped: { name, reason: "Không có cột “Họ và tên”." } };
+  }
+  return {
+    rows,
+    headerIndex,
+    dataStartIndex: headerIndex + (subRow.length ? 2 : 1),
+    layout,
+  };
+}
+
+const cell = (row, index) => (index >= 0 ? row[index] : "");
+
+function isRegistrationChecked(value) {
+  if (value === null || value === undefined || value === "") return false;
+  if (typeof value === "number") return value !== 0;
+  if (typeof value === "boolean") return value;
+  const text = normalize(value);
+  return !["0", "không", "khong", "no", "false", "không đăng ký", "không học"].includes(text);
+}
+
+function subjectSummary(row, layout) {
+  const seen = new Set();
+  const subjects = [];
+  for (const { index, subject } of layout.subjectCols) {
+    if (!isRegistrationChecked(cell(row, index))) continue;
+    const key = subject.toLocaleLowerCase("vi");
+    if (seen.has(key)) continue;
+    seen.add(key);
+    subjects.push(subject);
+  }
+  return subjects.join(", ");
+}
+
+function extractStudent(row, layout, gradeLevel, sheetName) {
+  const rawDate = cell(row, layout.dobCol);
+  const fullName = cleanText(cell(row, layout.nameCol));
+  return {
+    fullName,
+    rawDate,
+    dateOfBirth: parseDateCell(rawDate),
+    student: {
+      full_name: fullName,
+      grade_level: gradeLevel,
+      date_of_birth: "",
+      contact_phone: normalizePhone(cell(row, layout.phoneCol)),
+      address: cleanText(cell(row, layout.addressCol)),
+      notes: cleanText(cell(row, layout.noteCol)),
+      call_name: cleanText(cell(row, layout.callNameCol)),
+      gender: normalizeGender(cell(row, layout.genderCol)),
+      school_class: cleanText(cell(row, layout.schoolClassCol)),
+      school_name: cleanText(cell(row, layout.schoolNameCol)),
+      parent_name: cleanText(cell(row, layout.parentNameCol)),
+      registered_subjects: subjectSummary(row, layout),
+      source_sheet: sheetName,
+    },
+  };
 }
 
 /**
@@ -80,57 +271,29 @@ export function parseStudentSheets(sheets, { gradeLevel = 9 } = {}) {
   const skippedSheets = [];
 
   for (const { name, matrix } of sheets) {
-    if (GUIDE_SHEET.test(cleanText(name))) {
-      skippedSheets.push({ name, reason: "Sheet hướng dẫn, không phải danh sách học sinh." });
+    const info = analyzeRosterSheet(name, matrix);
+    if (info.skipped) {
+      skippedSheets.push(info.skipped);
       continue;
     }
-    const rows = Array.isArray(matrix) ? matrix : [];
-    const headerIndex = rows.findIndex((row) =>
-      (Array.isArray(row) ? row : []).some((cell) => normalize(cell).includes(NAME_HEADER)),
-    );
-    if (headerIndex < 0) {
-      skippedSheets.push({ name, reason: "Không có cột “Họ và tên”." });
-      continue;
-    }
-    const headers = rows[headerIndex].map((cell) => normalize(cell));
-    if (isAttendanceSheet(headers, name)) {
-      skippedSheets.push({ name, reason: "Sheet điểm danh, không phải danh sách học sinh." });
-      continue;
-    }
-    const findColumn = (words) => headers.findIndex((header) => words.some((word) => header.includes(word)));
-    const nameCol = findColumn([NAME_HEADER]);
-    const dobCol = findColumn(["ngày sinh"]);
-    const phoneCol = findColumn(["số đt", "điện thoại"]);
-    const addressCol = findColumn(["địa chỉ"]);
-    const noteCol = findColumn(["ghi chú"]);
-    const cell = (row, index) => (index >= 0 ? row[index] : "");
-
+    const { rows, dataStartIndex, layout } = info;
     let sheetRows = 0;
-    for (let index = headerIndex + 1; index < rows.length; index++) {
+    for (let index = dataStartIndex; index < rows.length; index++) {
       const row = Array.isArray(rows[index]) ? rows[index] : [];
-      const fullName = cleanText(cell(row, nameCol));
+      const fullName = cleanText(cell(row, layout.nameCol));
       if (!fullName || TOTAL_ROW.test(fullName)) continue;
       sheetRows++;
-      const rawDate = cell(row, dobCol);
-      const dateOfBirth = parseDateCell(rawDate);
-      if (dateOfBirth === null) {
+      const extracted = extractStudent(row, layout, gradeLevel, name);
+      if (extracted.dateOfBirth === null) {
         invalidRows.push({
           sheet: name,
           rowNumber: index + 1,
           full_name: fullName,
-          reason: `Ngày sinh không hợp lệ (“${cleanText(rawDate)}”).`,
+          reason: `Ngày sinh không hợp lệ (“${cleanText(extracted.rawDate)}”).`,
         });
         continue;
       }
-      const student = {
-        full_name: fullName,
-        grade_level: gradeLevel,
-        date_of_birth: dateOfBirth,
-        contact_phone: normalizePhone(cell(row, phoneCol)),
-        address: cleanText(cell(row, addressCol)),
-        notes: cleanText(cell(row, noteCol)),
-        source_sheet: name,
-      };
+      const student = { ...extracted.student, date_of_birth: extracted.dateOfBirth };
       const key = studentNameKey(fullName);
       if (seen.has(key)) {
         duplicates.push({ full_name: fullName, sheet: name, firstSheet: seen.get(key) });
@@ -150,4 +313,113 @@ export function parseStudentSheets(sheets, { gradeLevel = 9 } = {}) {
     duplicates,
     invalidRows,
   };
+}
+
+function sheetTitleText(rows, headerIndex) {
+  return rows
+    .slice(0, headerIndex)
+    .map((row) => (Array.isArray(row) ? row : []).map(cleanText).filter(Boolean).join(" "))
+    .filter(Boolean)
+    .join(" ");
+}
+
+function inferGradeLevel(text) {
+  const matches = [...String(text || "").matchAll(/(?<!\d)([6-9])(?!\d)/g)];
+  return matches.length ? Number(matches[matches.length - 1][1]) : 9;
+}
+
+function suggestClassName(sheetName, rows, headerIndex) {
+  const fromSheet = cleanText(sheetName).replace(/^lớp\s+(?=\D)/i, "");
+  if (fromSheet && !/^sheet\s*\d+$/i.test(fromSheet)) return fromSheet;
+  const titles = rows
+    .slice(0, headerIndex)
+    .map((row) => (Array.isArray(row) ? row.map(cleanText).filter(Boolean).join(" ") : ""))
+    .filter(Boolean);
+  for (const title of titles) {
+    if (/đăng ký|đk học|lên lớp/i.test(title)) continue;
+    const match = title.match(/(?:^|\s)lớp\s+(.+)$/i);
+    if (match) {
+      const candidate = cleanText(match[1]).replace(/^lớp\s+/i, "");
+      if (candidate) return candidate;
+    }
+  }
+  return fromSheet || "Lớp nhập Excel";
+}
+
+/**
+ * Đọc danh sách lớp từ workbook: mỗi sheet có cột “Họ và tên” là một lớp ứng viên.
+ * Trả về tên lớp gợi ý (sửa được ở hộp thoại xem trước), khối và học sinh kèm hồ sơ mở rộng.
+ */
+export function parseClassSheets(sheets) {
+  const classes = [];
+  const skippedSheets = [];
+
+  for (const { name, matrix } of sheets) {
+    if (REGISTRATION_SHEET.test(cleanText(name))) {
+      skippedSheets.push({ name, reason: "Sheet tổng hợp đăng ký, không phải danh sách lớp." });
+      continue;
+    }
+    const info = analyzeRosterSheet(name, matrix);
+    if (info.skipped) {
+      skippedSheets.push(info.skipped);
+      continue;
+    }
+    const { rows, headerIndex, dataStartIndex, layout } = info;
+    const titleText = sheetTitleText(rows, headerIndex);
+    const gradeLevel = inferGradeLevel(`${name} ${titleText}`);
+    const students = [];
+    const seen = new Map();
+    const duplicates = [];
+    const invalidRows = [];
+    let totalRows = 0;
+
+    for (let index = dataStartIndex; index < rows.length; index++) {
+      const row = Array.isArray(rows[index]) ? rows[index] : [];
+      const fullName = cleanText(cell(row, layout.nameCol));
+      if (!fullName || TOTAL_ROW.test(fullName)) continue;
+      totalRows++;
+      const extracted = extractStudent(row, layout, gradeLevel, name);
+      if (extracted.dateOfBirth === null) {
+        invalidRows.push({
+          sheet: name,
+          rowNumber: index + 1,
+          full_name: fullName,
+          reason: `Ngày sinh không hợp lệ (“${cleanText(extracted.rawDate)}”).`,
+        });
+        continue;
+      }
+      const key = studentNameKey(fullName);
+      if (seen.has(key)) {
+        duplicates.push({
+          full_name: fullName,
+          sheet: name,
+          firstSheet: name,
+          firstRowNumber: seen.get(key),
+          rowNumber: index + 1,
+        });
+        continue;
+      }
+      seen.set(key, index + 1);
+      students.push({ ...extracted.student, date_of_birth: extracted.dateOfBirth });
+    }
+
+    if (!students.length) {
+      skippedSheets.push({
+        name,
+        reason: totalRows > 0 ? "Không có học sinh hợp lệ trong sheet." : "Sheet không có học sinh.",
+      });
+      continue;
+    }
+    classes.push({
+      sheet: name,
+      suggestedName: suggestClassName(name, rows, headerIndex),
+      gradeLevel,
+      students,
+      totalRows,
+      duplicates,
+      invalidRows,
+    });
+  }
+
+  return { classes, skippedSheets };
 }

@@ -48,14 +48,41 @@ test("schedule form keeps the same local time when reopened", () => {
 });
 
 test("toResourcePayload coerces student khối and prevents teacher status changes", () => {
-  assert.deepEqual(toResourcePayload("students", { full_name: "An", grade_level: "7", date_of_birth: "", contact_phone: "", address: "", notes: "", status: "INACTIVE" }, true), {
-    full_name: "An",
-    grade_level: 7,
-    date_of_birth: "",
-    contact_phone: "",
-    address: "",
-    notes: "",
-  });
+  assert.deepEqual(
+    toResourcePayload(
+      "students",
+      {
+        full_name: "An",
+        call_name: "Bé",
+        gender: "Nữ",
+        grade_level: "7",
+        date_of_birth: "",
+        contact_phone: "",
+        address: "",
+        school_class: "7A",
+        school_name: "Hòa Mẫu",
+        parent_name: "Nguyễn Văn Phụ Huynh",
+        registered_subjects: "Toán",
+        notes: "",
+        status: "INACTIVE",
+      },
+      true,
+    ),
+    {
+      full_name: "An",
+      call_name: "Bé",
+      gender: "Nữ",
+      grade_level: 7,
+      date_of_birth: "",
+      contact_phone: "",
+      address: "",
+      school_class: "7A",
+      school_name: "Hòa Mẫu",
+      parent_name: "Nguyễn Văn Phụ Huynh",
+      registered_subjects: "Toán",
+      notes: "",
+    },
+  );
 });
 
 test("toResourcePayload omits blank passwords", () => {

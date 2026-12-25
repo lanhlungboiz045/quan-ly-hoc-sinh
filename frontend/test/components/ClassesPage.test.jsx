@@ -10,6 +10,7 @@ const api = vi.hoisted(() => ({
   assignClassTeachers: vi.fn(),
   createResource: vi.fn(),
   deleteResource: vi.fn(),
+  importClass: vi.fn(),
   leaveEnrollment: vi.fn(),
   listResource: vi.fn(),
   listStudents: vi.fn(),

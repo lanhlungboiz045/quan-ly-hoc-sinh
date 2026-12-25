@@ -194,3 +194,182 @@ test("admin downloads the Excel template and imports a student filled into it", 
     fs.rmSync(filledPath, { force: true });
   }
 });
+
+test("admin imports a class roster from Excel, reuses existing student profiles and enrolls idempotently", async ({ page }) => {
+  await login(page, baseURL);
+
+  const existingResponse = await page.request.post(new globalThis.URL("/api/students", baseURL).toString(), {
+    data: {
+      full_name: "Học Sinh Đã Có E2E",
+      grade_level: 9,
+      contact_phone: "0900000000",
+    },
+  });
+  expect(existingResponse.status()).toBe(201);
+
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(
+    workbook,
+    XLSX.utils.aoa_to_sheet([
+      ["DANH SÁCH HỌC SINH ĐĂNG KÝ HỌC ÔN LỚP 8 LÊN LỚP 9"],
+      ["STT", "Họ và tên", "Ngày sinh", "Giới tính", "Đang học", "", "Địa chỉ", "Họ tên bố/mẹ", "Số ĐT liên hệ", "Đăng ký học môn", "", "Ghi chú"],
+      ["", "", "", "", "Lớp", "Trường", "", "", "", "Toán", "Văn", ""],
+      [1, "Nguyễn Văn Mẫu An", "20/01/2012", "Nam", "8B", "Tân Mẫu", "Thôn Mẫu Đông", "Bùi Thị Mẫu Một", "0900000101", 1, 1, ""],
+    ]),
+    "DS ĐK",
+  );
+  XLSX.utils.book_append_sheet(
+    workbook,
+    XLSX.utils.aoa_to_sheet([
+      ["DANH SÁCH HỌC SINH ĐK HỌC ÔN NĂM HỌC 2026-2027"],
+      ["LỚP TOÁN 9A3"],
+      ["STT", "Họ và tên", "", "Ngày sinh", "Giới tính", "Đang học", "", "Địa chỉ", "Họ tên bố/mẹ", "Số ĐT liên hệ", "Đăng ký học Toán", "", "Ghi chú"],
+      ["", "", "", "", "", "Lớp", "Trường THCS", "", "", "", "", "", ""],
+      [1, "Phan Thị Mẫu Anh", "Anh", 41071, "Nữ", "9A2", "Bình Mẫu - CH", "Thôn Mẫu Bắc", "Phan Văn Mẫu Ba", "0900000102", 1, "", ""],
+      [2, "Học Sinh Đã Có E2E", "Có", "2012-05-06", "Nam", "9A1", "Hòa Mẫu", "Thôn Mẫu Đông", "Nguyễn Văn Phụ", "0987654321", 1, "", "Ghi chú mới"],
+      [3, "Phan Thị Mẫu Anh", "", "", "", "", "", "", "", "", "", "", ""],
+      [4, "Lê Lỗi", "", "31/02/2012", "", "", "", "", "", "", "", "", ""],
+      ["Tổng cộng"],
+    ]),
+    "Lớp Toán 9A3",
+  );
+  XLSX.utils.book_append_sheet(
+    workbook,
+    XLSX.utils.aoa_to_sheet([
+      ["DANH SÁCH HỌC SINH LỚP VĂN 9 Tân Mẫu"],
+      ["STT", "Họ và tên", "", "Ngày sinh", "Giới tính", "Đang học", "", "Địa chỉ", "Họ tên bố/mẹ", "Số ĐT liên hệ", "Đăng ký học Văn", "Ghi chú"],
+      ["", "", "", "", "", "Lớp", "Trường THCS", "", "", "", "", ""],
+      [1, "Lê Thị Mẫu Anh", "Anh", "05/10/2012", "Nữ", "9A2", "Bình Mẫu - CH", "Tân Mẫu", "Nguyễn Thị Mẫu Hai", "0900000104", 1, ""],
+    ]),
+    "Lớp Văn 9A2",
+  );
+  XLSX.utils.book_append_sheet(
+    workbook,
+    XLSX.utils.aoa_to_sheet([
+      ["STT", "Họ và tên", "Buổi 21", "Buổi 22"],
+      [1, "Phan Thị Mẫu Anh", "", ""],
+    ]),
+    "ĐD Toán A1",
+  );
+  const filePath = writeWorkbook(workbook);
+
+  try {
+    await page.getByRole("button", { name: "Lớp học" }).click();
+    const fileInput = page.getByLabel("Nhập lớp từ Excel");
+    await fileInput.setInputFiles(filePath);
+
+    const dialog = page.getByRole("dialog", { name: "Nhập lớp từ Excel" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText("2 danh sách lớp trong file");
+    await expect(dialog).toContainText("đang xem sheet “Lớp Toán 9A3”");
+    await expect(dialog.getByLabel("Tên lớp")).toHaveValue("Toán 9A3");
+    await expect(dialog.getByLabel("Khối lớp của lớp")).toHaveValue("9");
+    const summaryValue = (label) =>
+      dialog.locator(".import-summary div").filter({ hasText: label }).locator("dd");
+    await expect(summaryValue("Dòng học sinh trong sheet")).toHaveText("4");
+    await expect(summaryValue("Học sinh hợp lệ")).toHaveText("2");
+    await expect(summaryValue("Đã có hồ sơ")).toHaveText("1");
+    await expect(summaryValue("Trùng trong file")).toHaveText("1");
+    await expect(summaryValue("Dòng lỗi")).toHaveText("1");
+    await expect(dialog.getByText("Bỏ qua 2 sheet không phải danh sách lớp")).toBeVisible();
+    const lanAnhRow = dialog.getByRole("row", { name: /Phan Thị Mẫu Anh/ });
+    await expect(lanAnhRow).toContainText("Anh");
+    await expect(lanAnhRow).toContainText("Nữ");
+    await expect(lanAnhRow).toContainText("2012-06-11");
+    await expect(lanAnhRow).toContainText("Bình Mẫu - CH");
+    await expect(lanAnhRow).toContainText("Phan Văn Mẫu Ba");
+    await expect(lanAnhRow).toContainText("Toán");
+
+    await dialog.getByLabel("Chọn sheet lớp").selectOption("1");
+    await expect(dialog.getByLabel("Tên lớp")).toHaveValue("Văn 9A2");
+    await expect(dialog.getByLabel("Khối lớp của lớp")).toHaveValue("9");
+    await expect(summaryValue("Học sinh hợp lệ")).toHaveText("1");
+    await dialog.getByLabel("Chọn sheet lớp").selectOption("0");
+    await expect(dialog.getByLabel("Tên lớp")).toHaveValue("Toán 9A3");
+
+    await dialog.getByLabel("Tên lớp").fill("Toán 9A3 E2E");
+    await dialog.getByRole("button", { name: "Nhập lớp và 2 học sinh" }).click();
+
+    const notice = page.locator(".notice").filter({ hasText: "dùng lại 1 hồ sơ" });
+    await expect(notice).toContainText("Đã tạo lớp “Toán 9A3 E2E” (khối 9)");
+    await expect(notice).toContainText("nhập mới 1 học sinh");
+    await expect(notice).toContainText("dùng lại 1 hồ sơ");
+    await expect(notice).toContainText("xếp 2 học sinh vào lớp");
+
+    const classesResponse = await page.request.get(new globalThis.URL("/api/classes", baseURL).toString());
+    expect(classesResponse.ok()).toBe(true);
+    const classes = await classesResponse.json();
+    expect(classes).toHaveLength(1);
+    const importedClass = classes[0];
+    expect(importedClass).toMatchObject({ name: "Toán 9A3 E2E", grade_level: 9, student_count: 2 });
+
+    const rosterResponse = await page.request.get(
+      new globalThis.URL(`/api/students?classId=${importedClass.id}`, baseURL).toString(),
+    );
+    expect(rosterResponse.ok()).toBe(true);
+    const roster = await rosterResponse.json();
+    expect(roster.map((student) => student.full_name).sort()).toEqual([
+      "Học Sinh Đã Có E2E",
+      "Phan Thị Mẫu Anh",
+    ]);
+    const lanAnh = roster.find((student) => student.full_name === "Phan Thị Mẫu Anh");
+    expect({
+      call_name: lanAnh.call_name,
+      gender: lanAnh.gender,
+      date_of_birth: lanAnh.date_of_birth,
+      contact_phone: lanAnh.contact_phone,
+      address: lanAnh.address,
+      school_class: lanAnh.school_class,
+      school_name: lanAnh.school_name,
+      parent_name: lanAnh.parent_name,
+      registered_subjects: lanAnh.registered_subjects,
+      grade_level: lanAnh.grade_level,
+    }).toEqual({
+      call_name: "Anh",
+      gender: "Nữ",
+      date_of_birth: "2012-06-11",
+      contact_phone: "0900000102",
+      address: "Thôn Mẫu Bắc",
+      school_class: "9A2",
+      school_name: "Bình Mẫu - CH",
+      parent_name: "Phan Văn Mẫu Ba",
+      registered_subjects: "Toán",
+      grade_level: 9,
+    });
+    const reused = roster.find((student) => student.full_name === "Học Sinh Đã Có E2E");
+    expect(reused).toMatchObject({
+      call_name: "Có",
+      gender: "Nam",
+      date_of_birth: "2012-05-06",
+      contact_phone: "0987654321",
+      school_class: "9A1",
+      school_name: "Hòa Mẫu",
+      parent_name: "Nguyễn Văn Phụ",
+      registered_subjects: "Toán",
+      notes: "Ghi chú mới",
+    });
+
+    const allStudents = await (await page.request.get(new globalThis.URL("/api/students?q=", baseURL).toString())).json();
+    const reusedProfile = allStudents.find((student) => student.full_name === "Học Sinh Đã Có E2E");
+    expect(reusedProfile.classes.map((item) => item.id)).toEqual([importedClass.id]);
+
+    await fileInput.setInputFiles(filePath);
+    await expect(dialog).toBeVisible();
+    await expect(summaryValue("Đã có hồ sơ")).toHaveText("2");
+    await dialog.getByLabel("Tên lớp").fill("Toán 9A3 E2E");
+    await dialog.getByRole("button", { name: "Nhập lớp và 2 học sinh" }).click();
+
+    const repeatedNotice = page.locator(".notice").filter({ hasText: "dùng lại 2 hồ sơ" });
+    await expect(repeatedNotice).toContainText("Đã dùng lớp “Toán 9A3 E2E” (khối 9)");
+    await expect(repeatedNotice).toContainText("nhập mới 0 học sinh");
+    await expect(repeatedNotice).toContainText("dùng lại 2 hồ sơ");
+    await expect(repeatedNotice).toContainText("xếp 0 học sinh vào lớp");
+    await expect(repeatedNotice).toContainText("2 học sinh đã có trong lớp");
+
+    const classesAfter = await (await page.request.get(new globalThis.URL("/api/classes", baseURL).toString())).json();
+    expect(classesAfter).toHaveLength(1);
+    expect(classesAfter[0].student_count).toBe(2);
+  } finally {
+    fs.rmSync(filePath, { force: true });
+  }
+});

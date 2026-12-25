@@ -8,6 +8,7 @@ import { SessionContext } from "../../src/lib/session.js";
 
 const api = vi.hoisted(() => ({
   generateInvoices: vi.fn(),
+  importClass: vi.fn(),
   listPayments: vi.fn(),
   listResource: vi.fn(),
   updatePayment: vi.fn(),

@@ -8,6 +8,7 @@ import { SessionContext } from "../../src/lib/session.js";
 
 const api = vi.hoisted(() => ({
   getAttendanceSession: vi.fn(),
+  importClass: vi.fn(),
   listResource: vi.fn(),
   saveAttendanceSession: vi.fn(),
 }));

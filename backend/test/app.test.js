@@ -117,6 +117,12 @@ test("requires authentication and limits teachers to assigned students and admin
   assert.equal(outside.status, 403);
   const adminRoute = await fetch(`${baseUrl}/api/users`, { headers: { cookie: teacherCookie } });
   assert.equal(adminRoute.status, 403);
+  const importClassRoute = await fetch(`${baseUrl}/api/classes/import`, {
+    method: "POST",
+    headers: { "content-type": "application/json", cookie: teacherCookie },
+    body: JSON.stringify({ name: "Lớp giáo viên không được nhập", grade_level: 9, students: [{ full_name: "Học sinh" }] }),
+  });
+  assert.equal(importClassRoute.status, 403);
 
   const logout = await fetch(`${baseUrl}/api/auth/logout`, { method: "POST", headers: { cookie: teacherCookie } });
   assert.equal(logout.status, 204);
@@ -152,6 +158,219 @@ test("admin-only teacher actions cannot mutate admin accounts", async () => {
   assert.equal((await store.getUser(anotherAdmin.id)).is_active, true);
   const missingClass = await fetch(baseUrl + "/api/classes/999/teachers", { method: "PUT", headers: { "content-type": "application/json", cookie: adminCookie }, body: JSON.stringify({ teacher_ids: [] }) });
   assert.equal(missingClass.status, 400);
+});
+
+test("stores the extended student profile fields from Excel imports and forms", async () => {
+  const created = await request("/api/students", {
+    method: "POST",
+    body: JSON.stringify({
+      full_name: "Học sinh hồ sơ mở rộng",
+      grade_level: 9,
+      call_name: "Mở",
+      gender: "nữ",
+      date_of_birth: "2012-07-10",
+      contact_phone: "0912345678",
+      address: "Tân Mẫu",
+      school_class: "9A2",
+      school_name: "Bình Mẫu - CH",
+      parent_name: "Nguyễn Văn Phụ Huynh",
+      registered_subjects: "Toán, Văn",
+      notes: "Ghi chú mở rộng",
+    }),
+  });
+  assert.equal(created.status, 201);
+  const student = await created.json();
+  assert.deepEqual(
+    {
+      call_name: student.call_name,
+      gender: student.gender,
+      school_class: student.school_class,
+      school_name: student.school_name,
+      parent_name: student.parent_name,
+      registered_subjects: student.registered_subjects,
+    },
+    {
+      call_name: "Mở",
+      gender: "Nữ",
+      school_class: "9A2",
+      school_name: "Bình Mẫu - CH",
+      parent_name: "Nguyễn Văn Phụ Huynh",
+      registered_subjects: "Toán, Văn",
+    },
+  );
+
+  const updated = await request(`/api/students/${student.id}`, {
+    method: "PATCH",
+    body: JSON.stringify({ full_name: student.full_name, call_name: "Tên gọi mới" }),
+  });
+  assert.equal(updated.status, 200);
+  const patched = await updated.json();
+  assert.equal(patched.call_name, "Tên gọi mới");
+  assert.equal(patched.school_name, "Bình Mẫu - CH");
+  assert.equal(patched.registered_subjects, "Toán, Văn");
+  const searched = await request("/api/students?q=Ph%E1%BB%A5%20Huynh");
+  assert.ok((await searched.json()).some((row) => row.id === student.id));
+
+  const deleted = await request(`/api/students/${student.id}`, { method: "DELETE" });
+  assert.equal(deleted.status, 204);
+});
+
+test("imports a class with students, reuses existing profiles and enrolls everyone idempotently", async () => {
+  const existing = await request("/api/students", {
+    method: "POST",
+    body: JSON.stringify({ full_name: "Học sinh đã có hồ sơ lớp nhập", grade_level: 9, contact_phone: "0900000009" }),
+  });
+  assert.equal(existing.status, 201);
+  const existingStudent = await existing.json();
+
+  const inactive = await request("/api/students", {
+    method: "POST",
+    body: JSON.stringify({ full_name: "Học sinh nghỉ lớp nhập", grade_level: 9 }),
+  });
+  const inactiveStudent = await inactive.json();
+  assert.equal((await request(`/api/students/${inactiveStudent.id}`, {
+    method: "PATCH",
+    body: JSON.stringify({ full_name: inactiveStudent.full_name, status: "INACTIVE" }),
+  })).status, 200);
+
+  const wrongGrade = await request("/api/students", {
+    method: "POST",
+    body: JSON.stringify({ full_name: "Học sinh khác khối lớp nhập", grade_level: 8 }),
+  });
+  const wrongGradeStudent = await wrongGrade.json();
+
+  const payload = {
+    name: "Văn 9A2 Nhập Excel",
+    grade_level: 9,
+    students: [
+      {
+        full_name: "Nguyễn Văn Học Sinh Mới",
+        call_name: "Mới",
+        gender: "Nữ",
+        date_of_birth: "2012-07-10",
+        contact_phone: "0912345678",
+        address: "Tân Mẫu",
+        school_class: "9A2",
+        school_name: "Bình Mẫu - CH",
+        parent_name: "Nguyễn Văn Bố",
+        registered_subjects: "Văn",
+        notes: "Ghi chú lớp",
+      },
+      {
+        full_name: "Học sinh đã có hồ sơ lớp nhập",
+        call_name: "Có",
+        gender: "Nam",
+        contact_phone: "0911222333",
+        school_class: "9A1",
+        school_name: "Bình Mẫu - CH",
+        parent_name: "Trần Thị Mẹ",
+        registered_subjects: "Văn",
+      },
+      { full_name: "Nguyễn Văn Học Sinh Mới" },
+      { full_name: "Học sinh nghỉ lớp nhập" },
+      { full_name: "Học sinh khác khối lớp nhập" },
+    ],
+  };
+
+  const importedResponse = await request("/api/classes/import", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+  assert.equal(importedResponse.status, 201);
+  const imported = await importedResponse.json();
+  assert.equal(imported.created, true);
+  assert.equal(imported.class.name, payload.name);
+  assert.equal(imported.class.grade_level, 9);
+  assert.equal(imported.imported, 1);
+  assert.equal(imported.existing, 1);
+  assert.equal(imported.enrolled, 2);
+  assert.equal(imported.alreadyEnrolled, 0);
+  assert.deepEqual(imported.skipped.map((item) => item.full_name), [
+    "Nguyễn Văn Học Sinh Mới",
+    "Học sinh nghỉ lớp nhập",
+    "Học sinh khác khối lớp nhập",
+  ]);
+  assert.match(imported.skipped[0].reason, /trùng/i);
+  assert.match(imported.skipped[1].reason, /nghỉ học/i);
+  assert.match(imported.skipped[2].reason, /khối 8/i);
+
+  const classes = await (await request("/api/classes")).json();
+  const classRow = classes.find((row) => row.id === imported.class.id);
+  assert.equal(classRow.student_count, 2);
+  const roster = await (await request(`/api/students?classId=${imported.class.id}`)).json();
+  assert.deepEqual(roster.map((row) => row.full_name).sort(), [
+    "Học sinh đã có hồ sơ lớp nhập",
+    "Nguyễn Văn Học Sinh Mới",
+  ]);
+  const newStudent = roster.find((row) => row.full_name === "Nguyễn Văn Học Sinh Mới");
+  assert.deepEqual(
+    {
+      call_name: newStudent.call_name,
+      gender: newStudent.gender,
+      date_of_birth: newStudent.date_of_birth,
+      contact_phone: newStudent.contact_phone,
+      address: newStudent.address,
+      school_class: newStudent.school_class,
+      school_name: newStudent.school_name,
+      parent_name: newStudent.parent_name,
+      registered_subjects: newStudent.registered_subjects,
+      notes: newStudent.notes,
+      grade_level: newStudent.grade_level,
+    },
+    {
+      call_name: "Mới",
+      gender: "Nữ",
+      date_of_birth: "2012-07-10",
+      contact_phone: "0912345678",
+      address: "Tân Mẫu",
+      school_class: "9A2",
+      school_name: "Bình Mẫu - CH",
+      parent_name: "Nguyễn Văn Bố",
+      registered_subjects: "Văn",
+      notes: "Ghi chú lớp",
+      grade_level: 9,
+    },
+  );
+  const updatedExisting = roster.find((row) => row.id === existingStudent.id);
+  assert.equal(updatedExisting.call_name, "Có");
+  assert.equal(updatedExisting.contact_phone, "0911222333");
+  assert.equal(updatedExisting.school_class, "9A1");
+  assert.equal(updatedExisting.registered_subjects, "Văn");
+  const allStudents = await (await request("/api/students?q=")).json();
+  assert.ok(!allStudents.find((row) => row.id === inactiveStudent.id).classes.some((item) => item.id === imported.class.id));
+  assert.ok(!allStudents.find((row) => row.id === wrongGradeStudent.id).classes.some((item) => item.id === imported.class.id));
+
+  const repeatedResponse = await request("/api/classes/import", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+  assert.equal(repeatedResponse.status, 201);
+  const repeated = await repeatedResponse.json();
+  assert.equal(repeated.created, false);
+  assert.equal(repeated.class.id, imported.class.id);
+  assert.equal(repeated.imported, 0);
+  assert.equal(repeated.existing, 2);
+  assert.equal(repeated.enrolled, 0);
+  assert.equal(repeated.alreadyEnrolled, 2);
+  const classesAfter = await (await request("/api/classes")).json();
+  assert.equal(classesAfter.find((row) => row.id === imported.class.id).student_count, 2);
+
+  const wrongGradeClass = await request("/api/classes", {
+    method: "POST",
+    body: JSON.stringify({ name: "Lớp khối 8 nhập Excel", grade_level: 8 }),
+  });
+  assert.equal(wrongGradeClass.status, 201);
+  const mismatch = await request("/api/classes/import", {
+    method: "POST",
+    body: JSON.stringify({ name: "Lớp khối 8 nhập Excel", grade_level: 9, students: [{ full_name: "Học sinh không hợp lệ" }] }),
+  });
+  assert.equal(mismatch.status, 400);
+
+  const badDate = await request("/api/classes/import", {
+    method: "POST",
+    body: JSON.stringify({ name: "Lớp ngày lỗi", grade_level: 9, students: [{ full_name: "Học sinh", date_of_birth: "31/02/2012" }] }),
+  });
+  assert.equal(badDate.status, 400);
 });
 
 test("student patch retains fields omitted from request", async () => {

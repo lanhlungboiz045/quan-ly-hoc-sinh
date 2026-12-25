@@ -1,25 +1,8 @@
 import express from "express";
-import { isValidDate } from "../dates.js";
 import { requireAdmin } from "../auth.js";
 import { requireAssignedClass, teacherCanAccessStudent } from "../permissions.js";
-import { badRequest, gradeLevel, optionalIntId, requireIntId, requiredString, wrap } from "../http.js";
-
-const textFields = ["full_name", "date_of_birth", "contact_phone", "address", "notes"];
-
-function studentPayload(body = {}) {
-  return {
-    ...Object.fromEntries(textFields.map((key) => [
-      key,
-      typeof body[key] === "string" ? body[key].trim() : "",
-    ])),
-    grade_level: gradeLevel(body.grade_level),
-  };
-}
-
-function validateOptionalDate(value, label) {
-  if (value === undefined || value === null || value === "") return;
-  if (!isValidDate(value)) throw badRequest(`${label} phải theo định dạng YYYY-MM-DD.`);
-}
+import { badRequest, optionalIntId, requireIntId, requiredString, wrap } from "../http.js";
+import { studentPayload, validateOptionalDate } from "../studentPayload.js";
 
 export function createStudentsRouter(db, store) {
   const router = express.Router();

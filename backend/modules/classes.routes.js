@@ -1,6 +1,9 @@
 import express from "express";
 import { requireAdmin } from "../auth.js";
 import { badRequest, gradeLevel, requireIntId, requiredString, validateMoney, wrap } from "../http.js";
+import { studentPayload, validateOptionalDate } from "../studentPayload.js";
+
+const MAX_CLASS_IMPORT_STUDENTS = 200;
 
 export function createClassesRouter(db, store) {
   const router = express.Router();
@@ -10,6 +13,27 @@ export function createClassesRouter(db, store) {
     const monthlyFeeVnd = req.body?.monthly_fee_vnd ?? 0;
     validateMoney(monthlyFeeVnd);
     res.status(201).json(await store.createClass({ name, description: req.body.description, monthlyFeeVnd, gradeLevel: gradeLevel(req.body?.grade_level) }));
+  }));
+  router.post("/import", requireAdmin, wrap(async (req, res) => {
+    const name = requiredString(req.body?.name, "Tên lớp");
+    const grade = gradeLevel(req.body?.grade_level);
+    if (grade === null) throw badRequest("Khối là bắt buộc.");
+    if (!Array.isArray(req.body?.students) || !req.body.students.length) {
+      throw badRequest("Danh sách học sinh nhập lớp không hợp lệ.");
+    }
+    if (req.body.students.length > MAX_CLASS_IMPORT_STUDENTS) {
+      throw badRequest(`Mỗi lần chỉ nhập tối đa ${MAX_CLASS_IMPORT_STUDENTS} học sinh.`);
+    }
+    const students = req.body.students.map((row, index) => {
+      if (!row || typeof row !== "object" || Array.isArray(row)) {
+        throw badRequest(`Dòng học sinh thứ ${index + 1} không hợp lệ.`);
+      }
+      const data = studentPayload(row);
+      if (!data.full_name) throw badRequest(`Dòng ${index + 1}: Họ tên là bắt buộc.`);
+      validateOptionalDate(data.date_of_birth, `Ngày sinh dòng ${index + 1}`);
+      return { ...data, grade_level: grade };
+    });
+    res.status(201).json(await store.importClass({ name, gradeLevel: grade, students }));
   }));
   router.patch("/:id", requireAdmin, wrap(async (req, res) => {
     const id = requireIntId(req.params.id, "Lớp học");

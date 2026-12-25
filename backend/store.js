@@ -5,6 +5,28 @@ import { badRequest } from "./http.js";
 const clean = (value) => typeof value === "string" ? value.trim() : "";
 const userColumns = "id, username, display_name, role, is_active, created_at, updated_at";
 const normalizeSearch = (value) => clean(value).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[đĐ]/g, "d").toLocaleLowerCase("vi");
+const studentNameKey = (value) => clean(value).normalize("NFC").toLocaleLowerCase("vi");
+
+async function insertStudentRecord(executor, data) {
+  const row = await one(executor, `INSERT INTO students(
+    full_name, date_of_birth, contact_phone, address, notes, grade_level,
+    call_name, gender, school_class, school_name, parent_name, registered_subjects
+  ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id`, [
+    clean(data.full_name),
+    clean(data.date_of_birth),
+    clean(data.contact_phone),
+    clean(data.address),
+    clean(data.notes),
+    data.grade_level ?? null,
+    clean(data.call_name),
+    clean(data.gender),
+    clean(data.school_class),
+    clean(data.school_name),
+    clean(data.parent_name),
+    clean(data.registered_subjects),
+  ]);
+  return row.id;
+}
 
 async function one(executor, sql, values = []) {
   const result = await executor.query(sql, values);
@@ -167,6 +189,106 @@ export function createStore(db, { today = localDateString } = {}) {
         return uniqueIds;
       });
     },
+    async importClass({ name, gradeLevel, students }) {
+      const className = clean(name);
+      const joinedOn = today();
+      if (!isValidDate(joinedOn)) throw new Error("The application date provider returned an invalid date.");
+      return withTransaction(db, async (client) => {
+        let classRow = await one(client, "SELECT * FROM classes WHERE lower(btrim(name)) = lower($1)", [className]);
+        let created = false;
+        if (!classRow) {
+          const inserted = await one(client, "INSERT INTO classes(name, description, monthly_fee_vnd, grade_level) VALUES ($1, '', 0, $2) RETURNING id", [className, gradeLevel]);
+          classRow = await one(client, "SELECT * FROM classes WHERE id = $1", [inserted.id]);
+          created = true;
+        } else {
+          if (!classRow.is_active) throw badRequest(`Lớp “${classRow.name}” đã bị khóa; mở lớp trước khi nhập.`);
+          if (classRow.grade_level !== null && classRow.grade_level !== gradeLevel) {
+            throw badRequest(`Lớp “${classRow.name}” đang thuộc khối ${classRow.grade_level}; chọn đúng khối hoặc tên lớp khác.`);
+          }
+          if (classRow.grade_level === null) {
+            await client.query("UPDATE classes SET grade_level = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2", [gradeLevel, classRow.id]);
+            classRow.grade_level = gradeLevel;
+          }
+        }
+
+        const existingStudents = await many(client, "SELECT id, full_name, status, grade_level FROM students");
+        const studentsByName = new Map();
+        for (const student of existingStudents) {
+          const key = studentNameKey(student.full_name);
+          if (!studentsByName.has(key)) studentsByName.set(key, []);
+          studentsByName.get(key).push(student);
+        }
+        const enrolledIds = new Set((await many(client, "SELECT student_id FROM enrollments WHERE class_id = $1 AND status = 'ACTIVE'", [classRow.id])).map((row) => row.student_id));
+        const seenNames = new Set();
+        const skipped = [];
+        let imported = 0;
+        let existing = 0;
+        let enrolled = 0;
+        let alreadyEnrolled = 0;
+
+        for (const row of students) {
+          const fullName = clean(row.full_name);
+          const key = studentNameKey(fullName);
+          if (!key) {
+            skipped.push({ full_name: fullName || "(không tên)", reason: "Thiếu họ tên." });
+            continue;
+          }
+          if (seenNames.has(key)) {
+            skipped.push({ full_name: fullName, reason: "Trùng họ tên trong file." });
+            continue;
+          }
+          seenNames.add(key);
+          const matches = studentsByName.get(key) || [];
+          if (matches.length) {
+            const student = matches.find((item) => item.status === "ACTIVE" && (item.grade_level === null || item.grade_level === gradeLevel));
+            if (!student) {
+              const match = matches[0];
+              const reason = match.status !== "ACTIVE"
+                ? "Học sinh đã nghỉ học."
+                : match.grade_level !== null && match.grade_level !== gradeLevel
+                  ? `Học sinh thuộc khối ${match.grade_level}, khác khối lớp ${gradeLevel}.`
+                  : "Không thể dùng hồ sơ học sinh đã có.";
+              skipped.push({ full_name: fullName, reason });
+              continue;
+            }
+            existing++;
+            await client.query(`UPDATE students SET
+              call_name = COALESCE(NULLIF($2, ''), call_name),
+              gender = COALESCE(NULLIF($3, ''), gender),
+              date_of_birth = COALESCE(NULLIF($4, ''), date_of_birth),
+              contact_phone = COALESCE(NULLIF($5, ''), contact_phone),
+              address = COALESCE(NULLIF($6, ''), address),
+              school_class = COALESCE(NULLIF($7, ''), school_class),
+              school_name = COALESCE(NULLIF($8, ''), school_name),
+              parent_name = COALESCE(NULLIF($9, ''), parent_name),
+              registered_subjects = COALESCE(NULLIF($10, ''), registered_subjects),
+              notes = COALESCE(NULLIF($11, ''), notes),
+              grade_level = COALESCE(grade_level, $12),
+              updated_at = CURRENT_TIMESTAMP
+              WHERE id = $1`, [
+              student.id, clean(row.call_name), clean(row.gender), clean(row.date_of_birth),
+              clean(row.contact_phone), clean(row.address), clean(row.school_class), clean(row.school_name),
+              clean(row.parent_name), clean(row.registered_subjects), clean(row.notes), gradeLevel,
+            ]);
+            if (enrolledIds.has(student.id)) {
+              alreadyEnrolled++;
+              continue;
+            }
+            await createEnrollmentRecord({ classId: classRow.id, studentId: student.id, joinedOn }, client);
+            enrolledIds.add(student.id);
+            enrolled++;
+          } else {
+            const studentId = await insertStudentRecord(client, { ...row, full_name: fullName, grade_level: gradeLevel });
+            imported++;
+            await createEnrollmentRecord({ classId: classRow.id, studentId, joinedOn }, client);
+            enrolledIds.add(studentId);
+            enrolled++;
+          }
+        }
+
+        return { class: classRow, created, imported, existing, enrolled, alreadyEnrolled, skipped };
+      });
+    },
     async listStudents({ query = "", classId, teacherId, includeInactive = false } = {}) {
       const params = [];
       const conditions = [];
@@ -183,23 +305,41 @@ export function createStore(db, { today = localDateString } = {}) {
         GROUP BY students.id
         ORDER BY students.full_name, students.id`, params);
       const normalizedQuery = normalizeSearch(query);
-      return normalizedQuery ? rows.filter((student) => normalizeSearch(student.full_name).includes(normalizedQuery) || clean(student.contact_phone).includes(clean(query))) : rows;
+      return normalizedQuery
+        ? rows.filter((student) =>
+          ["full_name", "call_name", "parent_name", "school_class", "school_name"]
+            .some((field) => normalizeSearch(student[field]).includes(normalizedQuery))
+          || clean(student.contact_phone).includes(clean(query)))
+        : rows;
     },
     getStudent,
     async createStudent(data) {
-      const row = await one(db, `INSERT INTO students(full_name, date_of_birth, contact_phone, address, notes, grade_level)
-        VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`, [clean(data.full_name), clean(data.date_of_birth), clean(data.contact_phone), clean(data.address), clean(data.notes), data.grade_level ?? null]);
-      return getStudent(row.id);
+      const id = await insertStudentRecord(db, data);
+      return getStudent(id);
     },
     async updateStudent(id, data) {
       return withTransaction(db, async (client) => {
         const row = data.status === undefined
           ? await one(client, `UPDATE students SET full_name = $1, date_of_birth = $2, contact_phone = $3,
-            address = $4, notes = $5, grade_level = $6, updated_at = CURRENT_TIMESTAMP
-            WHERE id = $7 RETURNING id`, [clean(data.full_name), clean(data.date_of_birth), clean(data.contact_phone), clean(data.address), clean(data.notes), data.grade_level ?? null, id])
+            address = $4, notes = $5, grade_level = $6,
+            call_name = $7, gender = $8, school_class = $9, school_name = $10,
+            parent_name = $11, registered_subjects = $12, updated_at = CURRENT_TIMESTAMP
+            WHERE id = $13 RETURNING id`, [
+            clean(data.full_name), clean(data.date_of_birth), clean(data.contact_phone), clean(data.address),
+            clean(data.notes), data.grade_level ?? null, clean(data.call_name), clean(data.gender),
+            clean(data.school_class), clean(data.school_name), clean(data.parent_name),
+            clean(data.registered_subjects), id,
+          ])
           : await one(client, `UPDATE students SET full_name = $1, date_of_birth = $2, contact_phone = $3,
-            address = $4, notes = $5, status = $6, grade_level = $7, updated_at = CURRENT_TIMESTAMP
-            WHERE id = $8 RETURNING id`, [clean(data.full_name), clean(data.date_of_birth), clean(data.contact_phone), clean(data.address), clean(data.notes), data.status, data.grade_level ?? null, id]);
+            address = $4, notes = $5, status = $6, grade_level = $7,
+            call_name = $8, gender = $9, school_class = $10, school_name = $11,
+            parent_name = $12, registered_subjects = $13, updated_at = CURRENT_TIMESTAMP
+            WHERE id = $14 RETURNING id`, [
+            clean(data.full_name), clean(data.date_of_birth), clean(data.contact_phone), clean(data.address),
+            clean(data.notes), data.status, data.grade_level ?? null, clean(data.call_name), clean(data.gender),
+            clean(data.school_class), clean(data.school_name), clean(data.parent_name),
+            clean(data.registered_subjects), id,
+          ]);
         if (!row) return undefined;
         if (data.status === "INACTIVE") await closeStudentEnrollments(id, client);
         return getStudent(id, client);

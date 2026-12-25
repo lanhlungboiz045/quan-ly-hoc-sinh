@@ -6,6 +6,7 @@ import XLSX from "xlsx";
 import {
   excelSerialToIso,
   normalizePhone,
+  parseClassSheets,
   parseDateCell,
   parseStudentSheets,
   studentNameKey,
@@ -138,4 +139,139 @@ test("imports the real class workbook as 146 unique students", { skip: !existsSy
 
   // Không ghi dữ liệu thật vào đây: chỉ kiểm tra định dạng chung, kể cả số 0 đầu được khôi phục.
   assert.ok(parsed.students.filter((student) => /^0\d{9}$/.test(student.contact_phone)).length > 100);
+});
+
+test("parses class roster sheets with class name, grade and extended profile fields", () => {
+  const sheets = [
+    {
+      name: "DS ĐK",
+      matrix: [
+        ["DANH SÁCH HỌC SINH ĐĂNG KÝ HỌC ÔN LỚP 8 LÊN LỚP 9"],
+        ["STT", "Họ và tên", "Ngày sinh", "Giới tính", "Đang học", "", "Địa chỉ", "Họ tên bố/mẹ", "Số ĐT liên hệ", "Đăng ký học môn", "", "Ghi chú"],
+        ["", "", "", "", "Lớp", "Trường", "", "", "", "Toán", "Văn", ""],
+        [1, "Nguyễn Văn Mẫu An", "20/01/2012", "Nam", "8B", "Tân Mẫu", "Thôn Mẫu Đông", "Bùi Thị Mẫu Một", "0900000101", 1, 1, ""],
+      ],
+    },
+    {
+      name: "Lớp Toán 9A3",
+      matrix: [
+        ["DANH SÁCH HỌC SINH ĐK HỌC ÔN NĂM HỌC 2026-2027"],
+        ["LỚP TOÁN 9A3"],
+        ["STT", "Họ và tên", "", "Ngày sinh", "Giới tính", "Đang học", "", "Địa chỉ", "Họ tên bố/mẹ", "Số ĐT liên hệ", "Đăng ký học Toán", "", "Ghi chú"],
+        ["", "", "", "", "", "Lớp", "Trường THCS", "", "", "", "", "", ""],
+        [1, "Phan Thị Mẫu Anh", "Anh", 41071, "Nữ", "9A2", "Bình Mẫu - CH", "Thôn Mẫu Bắc", "Phan Văn Mẫu Ba", "0900000102", 1, "", ""],
+        [2, "Nguyễn Văn Mẫu An", "", "20/01/2012", "Nam", "8B", "Tân Mẫu", "Thôn Mẫu Đông", "Bùi Thị Mẫu Một", "0900000101", 1, "", "Ghi chú"],
+        [3, "Phan Thị Mẫu Anh", "", "", "", "", "", "", "", "", "", "", ""],
+        [4, "Lê Lỗi", "", "31/02/2012", "", "", "", "", "", "", "", "", ""],
+        [5, "Tổng cộng", "", "", "", "", "", "", "", "", "", "", ""],
+      ],
+    },
+    {
+      name: "Văn 9A2 XT",
+      matrix: [
+        ["DANH SÁCH HỌC SINH LỚP VĂN 9 Tân Mẫu"],
+        ["STT", "Họ và tên", "Ngày sinh", "Giới tính", "Đang học", "", "Địa chỉ", "Họ tên bố/mẹ", "Số ĐT liên hệ", "Đăng ký học Văn", "Ghi chú"],
+        ["", "", "", "", "Lớp", "Trường THCS", "", "", "", "", ""],
+        [1, "Lê Thị Mẫu Anh", "05/10/2012", "Nữ", "9A2", "Bình Mẫu - CH", "Tân Mẫu", "Nguyễn Thị Mẫu Hai", "0900000104", 1, "(Nghỉ sau 3 buổi)"],
+      ],
+    },
+    {
+      name: " ĐD Toán A3",
+      matrix: [
+        ["STT", "Họ và tên", "Buổi 21", "Buổi 22"],
+        [1, "Phan Thị Mẫu Anh", "", ""],
+      ],
+    },
+    { name: "Bìa", matrix: [["CƠ SỞ DẠY THÊM"]] },
+  ];
+
+  const parsed = parseClassSheets(sheets);
+  assert.deepEqual(
+    parsed.classes.map((item) => [item.sheet, item.suggestedName, item.gradeLevel, item.students.length]),
+    [
+      ["Lớp Toán 9A3", "Toán 9A3", 9, 2],
+      ["Văn 9A2 XT", "Văn 9A2 XT", 9, 1],
+    ],
+  );
+  assert.deepEqual(
+    parsed.skippedSheets.map((item) => item.name),
+    ["DS ĐK", " ĐD Toán A3", "Bìa"],
+  );
+  assert.match(parsed.skippedSheets[0].reason, /tổng hợp đăng ký/i);
+  assert.match(parsed.skippedSheets[1].reason, /điểm danh/i);
+
+  const [toan, van] = parsed.classes;
+  assert.deepEqual(toan.duplicates, [
+    { full_name: "Phan Thị Mẫu Anh", sheet: "Lớp Toán 9A3", firstSheet: "Lớp Toán 9A3", firstRowNumber: 5, rowNumber: 7 },
+  ]);
+  assert.equal(toan.invalidRows.length, 1);
+  assert.equal(toan.invalidRows[0].full_name, "Lê Lỗi");
+  assert.equal(toan.invalidRows[0].rowNumber, 8);
+  assert.equal(toan.totalRows, 4);
+  assert.deepEqual(
+    {
+      full_name: toan.students[0].full_name,
+      call_name: toan.students[0].call_name,
+      gender: toan.students[0].gender,
+      date_of_birth: toan.students[0].date_of_birth,
+      school_class: toan.students[0].school_class,
+      school_name: toan.students[0].school_name,
+      parent_name: toan.students[0].parent_name,
+      contact_phone: toan.students[0].contact_phone,
+      registered_subjects: toan.students[0].registered_subjects,
+      grade_level: toan.students[0].grade_level,
+    },
+    {
+      full_name: "Phan Thị Mẫu Anh",
+      call_name: "Anh",
+      gender: "Nữ",
+      date_of_birth: "2012-06-11",
+      school_class: "9A2",
+      school_name: "Bình Mẫu - CH",
+      parent_name: "Phan Văn Mẫu Ba",
+      contact_phone: "0900000102",
+      registered_subjects: "Toán",
+      grade_level: 9,
+    },
+  );
+  assert.equal(toan.students[1].date_of_birth, "2012-01-20");
+  assert.equal(toan.students[1].notes, "Ghi chú");
+  assert.equal(van.students[0].registered_subjects, "Văn");
+  assert.equal(van.students[0].notes, "(Nghỉ sau 3 buổi)");
+});
+
+test("classifies the real workbook into seven class rosters and skips attendance and registration sheets", { skip: !existsSync(sampleFile) }, () => {
+  const workbook = XLSX.read(readFileSync(sampleFile), { cellDates: false });
+  const sheets = workbook.SheetNames.map((name) => ({
+    name,
+    matrix: XLSX.utils.sheet_to_json(workbook.Sheets[name], { header: 1, defval: "", raw: true }),
+  }));
+  const parsed = parseClassSheets(sheets);
+
+  assert.deepEqual(parsed.classes.map((item) => item.suggestedName), [
+    "Toán 9XT",
+    "Toán 9GS",
+    "Toán 9A1",
+    "Toán 9A2",
+    "Toán 9A3",
+    "Văn 9A2 XT",
+    "Văn 9A1 GS",
+  ]);
+  assert.ok(parsed.classes.every((item) => item.gradeLevel === 9));
+  assert.ok(parsed.classes.every((item) => item.students.length > 30));
+  assert.deepEqual(parsed.skippedSheets.map((item) => item.name), [
+    "DS ĐK ",
+    " ĐD Toán A1",
+    " ĐD Toán A2",
+    " ĐD Toán A3",
+    "ĐD VĂN A1 (GS)",
+    "ĐD VĂN 9A2 (XT)",
+  ]);
+  const toanA3 = parsed.classes.find((item) => item.sheet === "Lớp Toán 9A3");
+  assert.equal(toanA3.duplicates.length, 0);
+  assert.equal(toanA3.invalidRows.length, 0);
+  assert.ok(toanA3.students.some((student) => student.call_name === "Anh"));
+  // Không ghi dữ liệu thật vào đây: chỉ cần có học sinh được đọc đủ mọi cột.
+  const fields = ["call_name", "gender", "date_of_birth", "school_class", "school_name", "parent_name", "contact_phone", "registered_subjects"];
+  assert.ok(toanA3.students.some((student) => fields.every((field) => student[field])));
 });

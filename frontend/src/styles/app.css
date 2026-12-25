@@ -3537,6 +3537,30 @@ textarea::placeholder{
 .import-grade{
   margin-bottom:14px
 }
+.import-sheet-field{
+  margin-bottom:14px
+}
+.import-sheet-note{
+  font-size:13px;
+  margin:0 0 14px
+}
+.import-class-fields{
+  display:grid;
+  gap:12px;
+  grid-template-columns:minmax(0,1.4fr) minmax(0,.6fr);
+  margin-bottom:14px
+}
+.import-class-fields .assignment-field{
+  margin-bottom:0
+}
+.import-class-note{
+  margin:0 0 14px
+}
+@media (max-width:640px){
+  .import-class-fields{
+    grid-template-columns:1fr
+  }
+}
 .import-preview-title{
   font-size:14px;
   margin:0 0 8px

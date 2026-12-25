@@ -38,7 +38,13 @@ test("initializes PostgreSQL schema idempotently and enforces foreign keys", asy
     }
 
     const versions = await db.query("SELECT version FROM schema_migrations ORDER BY version");
-    assert.deepEqual(versions.rows.map((row) => row.version), [1, 2]);
+    assert.deepEqual(versions.rows.map((row) => row.version), [1, 2, 3]);
+    const studentColumns = await db.query(`SELECT column_name FROM information_schema.columns
+      WHERE table_schema = current_schema() AND table_name = 'students'`);
+    const columnNames = studentColumns.rows.map((row) => row.column_name);
+    for (const name of ["call_name", "gender", "school_class", "school_name", "parent_name", "registered_subjects"]) {
+      assert.ok(columnNames.includes(name), `missing students.${name}`);
+    }
     const indexes = await db.query("SELECT indexname FROM pg_indexes WHERE schemaname = current_schema()");
     const indexNames = indexes.rows.map((row) => row.indexname);
     for (const name of [
@@ -75,7 +81,7 @@ test("database schema and case-insensitive indexes remain stable on reinitializa
     );
     await initializeDatabase(db);
     const version = await db.query("SELECT COUNT(*) AS count FROM schema_migrations");
-    assert.equal(version.rows[0].count, 2);
+    assert.equal(version.rows[0].count, 3);
     const users = await db.query("SELECT COUNT(*) AS count FROM users");
     assert.equal(users.rows[0].count, 1);
   } finally {

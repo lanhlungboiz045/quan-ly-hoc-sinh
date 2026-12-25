@@ -4,7 +4,7 @@ import { createDatabase, initializeDatabase, withTransaction } from "./db.js";
 
 const tables = [
   { name: "users", columns: ["id", "username", "display_name", "password_hash", "password_salt", "role", "is_active", "created_at", "updated_at"], booleans: ["is_active"] },
-  { name: "students", columns: ["id", "full_name", "date_of_birth", "parent_phone", "address", "notes", "created_at", "contact_phone", "status", "updated_at", "grade_level"] },
+  { name: "students", columns: ["id", "full_name", "date_of_birth", "parent_phone", "address", "notes", "created_at", "contact_phone", "status", "updated_at", "grade_level"], optionalColumns: ["call_name", "gender", "school_class", "school_name", "parent_name", "registered_subjects"] },
   { name: "classes", columns: ["id", "name", "description", "monthly_fee_vnd", "is_active", "created_at", "updated_at", "grade_level"], booleans: ["is_active"] },
   { name: "sessions", columns: ["id", "user_id", "token_hash", "expires_at", "created_at"] },
   { name: "class_teachers", columns: ["class_id", "teacher_id", "assigned_at"] },
@@ -31,7 +31,9 @@ export async function migrateSqliteToPostgres(sqlitePath, postgresPool) {
 
       const counts = {};
       for (const table of tables) {
-        const { name, columns, booleans = [] } = table;
+        const { name, booleans = [], optionalColumns = [] } = table;
+        const existingColumns = new Set(sqlite.prepare(`PRAGMA table_info("${name}")`).all().map((column) => column.name));
+        const columns = [...table.columns, ...optionalColumns.filter((column) => existingColumns.has(column))];
         const rows = sqlite.prepare(`SELECT ${columns.map((column) => `"${column}"`).join(", ")} FROM "${name}"`).all();
         const placeholders = columns.map((_, index) => `$${index + 1}`).join(", ");
         const insert = `INSERT INTO "${name}" (${columns.map((column) => `"${column}"`).join(", ")}) VALUES (${placeholders})`;
