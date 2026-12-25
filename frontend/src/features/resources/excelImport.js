@@ -4,6 +4,7 @@ const NAME_HEADER = "họ và tên";
 const TOTAL_ROW = /^tổng/i;
 const ATTENDANCE_HEADER = /^buổi(\s|\d|$)/;
 const ATTENDANCE_SHEET = /^(đd|dd)\b/i;
+const GUIDE_SHEET = /^(hướng dẫn|huong dan|guide|instructions?)\b/i;
 
 export function cleanText(value) {
   if (value === null || value === undefined) return "";
@@ -79,6 +80,10 @@ export function parseStudentSheets(sheets, { gradeLevel = 9 } = {}) {
   const skippedSheets = [];
 
   for (const { name, matrix } of sheets) {
+    if (GUIDE_SHEET.test(cleanText(name))) {
+      skippedSheets.push({ name, reason: "Sheet hướng dẫn, không phải danh sách học sinh." });
+      continue;
+    }
     const rows = Array.isArray(matrix) ? matrix : [];
     const headerIndex = rows.findIndex((row) =>
       (Array.isArray(row) ? row : []).some((cell) => normalize(cell).includes(NAME_HEADER)),

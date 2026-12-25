@@ -2655,6 +2655,7 @@ textarea::placeholder{
 .student-toolbar{
   align-items:center;
   display:flex;
+  flex-wrap:wrap;
   gap:12px;
   margin:0 0 16px
 }
@@ -2704,6 +2705,10 @@ textarea::placeholder{
   display:flex;
   gap:8px;
   margin-left:auto
+}
+.student-toolbar-actions{
+  flex-wrap:wrap;
+  justify-content:flex-end
 }
 .student-toolbar-actions button,
 .payment-toolbar-actions button,

@@ -20,6 +20,11 @@ import { parseStudentSheets, studentNameKey } from "./excelImport.js";
 import ResourceFormDialog from "./ResourceFormDialog.jsx";
 import ResourceTable from "./ResourceTable.jsx";
 import StudentImportDialog from "./StudentImportDialog.jsx";
+import {
+  createStudentTemplateWorkbook,
+  downloadExcelFile,
+  STUDENT_TEMPLATE_FILENAME,
+} from "./studentTemplate.js";
 import useResourceController from "./useResourceController.js";
 
 export default function ResourcePage({ resource }) {
@@ -177,6 +182,19 @@ export default function ResourcePage({ resource }) {
   function exportRows() {
     const config = csvConfig(resource);
     if (config) downloadCsv(`${config.name}-${getToday()}.csv`, config.headers, visibleRows.map(config.values));
+  }
+
+  async function downloadStudentTemplate() {
+    setActionBusy(true);
+    try {
+      const XLSX = await import("xlsx");
+      const data = XLSX.write(createStudentTemplateWorkbook(XLSX), { type: "array", bookType: "xlsx" });
+      downloadExcelFile(STUDENT_TEMPLATE_FILENAME, data);
+    } catch (error) {
+      notify(error.message || "Không tạo được mẫu Excel.", "error");
+    } finally {
+      setActionBusy(false);
+    }
   }
 
   async function importStudents(event) {
@@ -338,6 +356,14 @@ export default function ResourcePage({ resource }) {
               <div className="student-toolbar-actions">
                 {canCreate && (
                   <>
+                    <button
+                      type="button"
+                      className="plain-button"
+                      disabled={busy || controller.loading}
+                      onClick={downloadStudentTemplate}
+                    >
+                      Tải mẫu Excel
+                    </button>
                     <button
                       type="button"
                       className="plain-button"
