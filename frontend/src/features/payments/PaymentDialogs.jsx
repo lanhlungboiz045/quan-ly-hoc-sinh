@@ -1,8 +1,9 @@
+import { checkField, rules } from "../../../../shared/validation.js";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import Dialog from "../../components/Dialog.jsx";
 import MoneyInput from "../../components/MoneyInput.jsx";
-import { formatDate, formatMoney, getToday } from "../../lib/clock.js";
+import { formatDate, formatMoney, formatMonth, getToday } from "../../lib/clock.js";
 import { printDocument } from "../../lib/print.js";
 import { remainingOf } from "./paymentState.js";
 
@@ -15,7 +16,6 @@ export function GenerateDialog({ classes, defaultClassId, defaultMonth, busy, on
   return (
     <Dialog
       title="Tạo hoá đơn tháng"
-      eyebrow="EduCore · Học phí"
       description="Mỗi học sinh đang theo học được tạo một hoá đơn theo học phí tháng của lớp. Hoá đơn đã có được giữ nguyên."
       initialFocusSelector="select"
       busy={busy}
@@ -58,12 +58,12 @@ export function CollectDialog({ payment, busy, onClose, onSubmit }) {
   const parsed = amount;
   const after = Math.min(Number(payment.due_amount_vnd), Number(payment.paid_amount_vnd) + parsed);
   const valid = Number.isSafeInteger(parsed) && parsed > 0 && parsed <= remaining;
+  const dateError = checkField({ ...rules.payments.paid_at, required: true }, paidAt).error;
 
   return (
     <Dialog
       title={`Thu tiền · ${payment.full_name}`}
-      eyebrow="EduCore · Học phí"
-      description={`${payment.class_name} · tháng ${payment.billing_month} · còn nợ ${formatMoney(remaining)}`}
+      description={`${payment.class_name}, tháng ${formatMonth(payment.billing_month)}. Còn nợ ${formatMoney(remaining)}.`}
       initialFocusSelector="#collect-amount"
       busy={busy}
       onClose={onClose}
@@ -85,11 +85,19 @@ export function CollectDialog({ payment, busy, onClose, onSubmit }) {
           </label>
           <label>
             Ngày thu
-            <input type="date" value={paidAt} onChange={(event) => setPaidAt(event.target.value)} />
+            <input
+              type="date"
+              value={paidAt}
+              max={getToday()}
+              aria-invalid={dateError ? true : undefined}
+              aria-describedby={dateError ? "collect-date-error" : undefined}
+              onChange={(event) => setPaidAt(event.target.value)}
+            />
+            {dateError && <span className="field-error" id="collect-date-error">{dateError}</span>}
           </label>
           <label>
             Ghi chú
-            <input value={note} onChange={(event) => setNote(event.target.value)} placeholder="Ví dụ: phụ huynh đóng lần 1" />
+            <input value={note} maxLength={rules.payments.note.max} onChange={(event) => setNote(event.target.value)} placeholder="Ví dụ: phụ huynh đóng lần 1" />
           </label>
         </div>
         <p className={`muted form-hint${valid ? "" : " field-error"}`} id="collect-amount-hint" aria-live="polite">
@@ -107,7 +115,7 @@ export function CollectDialog({ payment, busy, onClose, onSubmit }) {
         </p>
         <div className="modal-actions">
           <button type="button" className="plain-button" disabled={busy} onClick={onClose}>Hủy</button>
-          <button disabled={busy || !valid}>{busy ? "Đang lưu…" : `Thu ${formatMoney(parsed)}`}</button>
+          <button disabled={busy || !valid || Boolean(dateError)}>{busy ? "Đang lưu…" : `Thu ${formatMoney(parsed)}`}</button>
         </div>
       </form>
     </Dialog>
@@ -126,19 +134,21 @@ export function ReceiptDialog({ payment, onClose }) {
   return createPortal(
     <div className="receipt-overlay">
       <div className="receipt-sheet" role="dialog" aria-modal="true" aria-label="Phiếu thu học phí">
-        <p className="receipt-eyebrow">EduCore · Quản trị đào tạo</p>
+        <p className="receipt-eyebrow">EduCore</p>
         <h2>Phiếu thu học phí</h2>
         <dl className="receipt-lines">
           <div><dt>Học sinh</dt><dd>{payment.full_name}</dd></div>
           <div><dt>Lớp</dt><dd>{payment.class_name}</dd></div>
-          <div><dt>Tháng</dt><dd>{payment.billing_month}</dd></div>
+          <div><dt>Tháng</dt><dd>{formatMonth(payment.billing_month)}</dd></div>
           <div><dt>Học phí</dt><dd>{formatMoney(payment.due_amount_vnd)}</dd></div>
           <div><dt>Đã thu</dt><dd>{formatMoney(payment.paid_amount_vnd)}</dd></div>
-          <div><dt>Còn nợ</dt><dd>{formatMoney(remainingOf(payment))}</dd></div>
+          <div className="receipt-balance"><dt>Còn nợ</dt><dd>{formatMoney(remainingOf(payment))}</dd></div>
           <div><dt>Ngày thu</dt><dd>{payment.paid_at ? formatDate(payment.paid_at) : "—"}</dd></div>
         </dl>
-        <p className="receipt-foot">Người nộp: ____________________</p>
-        <p className="receipt-foot">Người thu: ____________________</p>
+        <div className="receipt-signatures">
+          <p>Người nộp</p>
+          <p>Người thu</p>
+        </div>
       </div>
       <div className="receipt-actions">
         <button type="button" className="plain-button" onClick={onClose}>Đóng</button>

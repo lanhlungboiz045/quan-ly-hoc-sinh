@@ -1,5 +1,7 @@
 import express from "express";
 import { requireAdmin } from "../auth.js";
+import { isValidDate } from "../dates.js";
+import { highlightValue } from "../studentPayload.js";
 import { badRequest, intId, optionalIntId, requireIntId, requiredString, wrap } from "../http.js";
 
 export function createEnrollmentsRouter(db, store) {
@@ -11,7 +13,7 @@ export function createEnrollmentsRouter(db, store) {
   router.post("/", requireAdmin, wrap(async (req, res) => {
     const classId = requireIntId(req.body?.class_id, "Lớp học");
     const joinedOn = requiredString(req.body?.joined_on, "Ngày nhập học");
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(joinedOn)) throw badRequest("Thông tin xếp lớp không hợp lệ.");
+    if (!isValidDate(joinedOn)) throw badRequest("Ngày nhập học không hợp lệ.");
     if (Array.isArray(req.body?.student_ids)) {
       const studentIds = req.body.student_ids.map(intId);
       if (!studentIds.length || studentIds.some((id) => !Number.isInteger(id))) throw badRequest("Chọn ít nhất một học sinh hợp lệ.");
@@ -20,6 +22,12 @@ export function createEnrollmentsRouter(db, store) {
     }
     const studentId = requireIntId(req.body?.student_id, "Học sinh");
     res.status(201).json(await store.createEnrollment({ classId, studentId, joinedOn }));
+  }));
+  router.patch("/:id", requireAdmin, wrap(async (req, res) => {
+    const id = requireIntId(req.params.id, "Đợt ghi danh");
+    const row = await store.setEnrollmentHighlight(id, highlightValue(req.body?.highlight));
+    if (!row) return res.status(404).json({ error: "Không tìm thấy đợt ghi danh." });
+    res.json(row);
   }));
   router.post("/:id/leave", requireAdmin, wrap(async (req, res) => {
     const id = requireIntId(req.params.id, "Đợt ghi danh");

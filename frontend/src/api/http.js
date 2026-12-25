@@ -13,7 +13,7 @@ export async function request(path, options = {}) {
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
     if (response.status === 401 && unauthorizedHandler) unauthorizedHandler();
-    throw new Error(body.error || "Không thể kết nối máy chủ.");
+    throw Object.assign(new Error(body.error || "Không thể kết nối máy chủ."), { status: response.status });
   }
   return response.status === 204 ? undefined : response.json();
 }

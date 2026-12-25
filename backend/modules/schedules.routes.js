@@ -1,14 +1,14 @@
 import express from "express";
 import { toWallClock } from "../dates.js";
 import { requireAssignedClass } from "../permissions.js";
-import { badRequest, optionalIntId, requireIntId, wrap } from "../http.js";
+import { optionalIntId, requireIntId, validated, wrap } from "../http.js";
 
-function scheduleTimes(body = {}) {
-  const startsAt = toWallClock(body.starts_at);
-  const endsAt = toWallClock(body.ends_at);
-  if (!startsAt || !endsAt) throw badRequest("Thời gian bắt đầu và kết thúc phải là ngày giờ hợp lệ.");
-  if (endsAt <= startsAt) throw badRequest("Thời gian kết thúc phải sau thời gian bắt đầu.");
-  return { startsAt, endsAt };
+function schedulePayload(body) {
+  return validated("schedules", {
+    ...body,
+    starts_at: toWallClock(body.starts_at) ?? body.starts_at,
+    ends_at: toWallClock(body.ends_at) ?? body.ends_at,
+  });
 }
 
 export function createSchedulesRouter(db, store) {
@@ -21,8 +21,7 @@ export function createSchedulesRouter(db, store) {
   router.post("/", wrap(async (req, res) => {
     const classId = requireIntId(req.body?.class_id, "Lớp học");
     if (!await requireAssignedClass(db, req, res, classId)) return;
-    const { startsAt, endsAt } = scheduleTimes(req.body);
-    res.status(201).json(await store.createSchedule({ ...req.body, class_id: classId, starts_at: startsAt, ends_at: endsAt }, req.user.id));
+    res.status(201).json(await store.createSchedule(schedulePayload(req.body), req.user.id));
   }));
   router.patch("/:id", wrap(async (req, res) => {
     const id = requireIntId(req.params.id, "Buổi học");
@@ -30,11 +29,11 @@ export function createSchedulesRouter(db, store) {
     if (!old) return res.status(404).json({ error: "Không tìm thấy buổi học." });
     const classId = requireIntId(req.body?.class_id, "Lớp học");
     if (!await requireAssignedClass(db, req, res, old.class_id) || !await requireAssignedClass(db, req, res, classId)) return;
-    const { startsAt, endsAt } = scheduleTimes(req.body);
+    const data = schedulePayload(req.body);
     if (classId !== old.class_id && await store.scheduleHasAttendance(old.id)) {
       return res.status(409).json({ error: "Buổi học đã có điểm danh. Hãy xoá điểm danh của buổi này trước khi chuyển sang lớp khác." });
     }
-    res.json(await store.updateSchedule(old.id, { ...req.body, class_id: classId, starts_at: startsAt, ends_at: endsAt }));
+    res.json(await store.updateSchedule(old.id, data));
   }));
   router.delete("/:id", wrap(async (req, res) => {
     const id = requireIntId(req.params.id, "Buổi học");

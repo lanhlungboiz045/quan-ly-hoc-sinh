@@ -38,12 +38,10 @@ export function OverviewSummarySkeleton() {
   return (
     <section className="overview-summary overview-summary-skeleton" aria-busy="true" aria-label="Đang tải chỉ số tổng quan">
       <article className="summary-panel">
-        <header className="summary-heading"><span className="skeleton-cell" /></header>
-        <div className="summary-metrics">{["students", "classes", "attendance", "grades"].map(metric)}</div>
+        <div className="summary-financial-grid">{["collected", "outstanding"].map(metric)}</div>
       </article>
       <article className="summary-panel">
-        <header className="summary-heading"><span className="skeleton-cell" /></header>
-        <div className="summary-financial-grid">{["collected", "outstanding"].map(metric)}</div>
+        <div className="summary-metrics">{["students", "classes", "attendance", "grades"].map(metric)}</div>
       </article>
     </section>
   );

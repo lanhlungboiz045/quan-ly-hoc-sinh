@@ -1,9 +1,11 @@
+import { rules } from "../../../../shared/validation.js";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getAttendanceSession, listResource, saveAttendanceSession } from "../../api.js";
 import { formatDateTime } from "../../lib/clock.js";
-import { downloadCsv } from "../../lib/csv.js";
+import { exportTable } from "../../lib/excelFile.js";
+import { attendanceExport } from "../../lib/exportConfig.js";
 import { statusNames } from "../../lib/format.js";
 import { keys, invalidateRelated } from "../../lib/queries.js";
 import { useSession } from "../../lib/session.js";
@@ -135,26 +137,9 @@ export default function AttendanceSessionPage() {
     if (session && !busy) saveMutation.mutate({ id: session.schedule.id, records: buildRecords(draft) });
   }
 
-  function exportCsv() {
+  function exportExcel() {
     if (!session) return;
-    const headers = ["Mã buổi học", "Lớp", "Thời gian học", "Mã học sinh", "Họ tên", "Chuyên cần", "Ghi chú"];
-    const rows = roster.map((row) => {
-      const entry = draft[row.enrollment_id] || {};
-      return [
-        session.schedule.id,
-        session.schedule.class_name,
-        session.schedule.starts_at,
-        row.student_id,
-        row.full_name,
-        statusNames[entry.status] || "",
-        entry.note || "",
-      ];
-    });
-    downloadCsv(
-      `chuyen-can-${session.schedule.id}-${String(session.schedule.starts_at).slice(0, 10)}.csv`,
-      headers,
-      rows,
-    );
+    exportTable(attendanceExport(session.schedule), roster.map((row) => ({ ...row, ...draft[row.enrollment_id] })), notify);
   }
 
   function handleKeyDown(event) {
@@ -236,12 +221,12 @@ export default function AttendanceSessionPage() {
           </div>
         </div>
         <div className="attendance-session-summary">
-          <span>{marked}/{roster.length} đã điểm danh{dirty ? " · chưa lưu" : ""}</span>
+          <span className={dirty ? "is-dirty" : undefined}>{dirty ? "Có thay đổi chưa lưu" : `${marked}/${roster.length} đã điểm danh`}</span>
           <span><strong>{present}</strong> có mặt</span>
           <span><strong>{unmarked}</strong> chưa điểm danh</span>
         </div>
         <div className="attendance-actions">
-          <button type="button" className="plain-button" disabled={!roster.length} onClick={exportCsv}>Xuất CSV</button>
+          <button type="button" className="plain-button" disabled={!roster.length} onClick={exportExcel}>Xuất Excel</button>
           <button type="button" className="plain-button" disabled={!roster.length || busy}
             onClick={() => editDraft((current) => markAll(roster, current, "PRESENT"))}>Tất cả có mặt</button>
           <button type="button" disabled={!dirty || busy} onClick={save}>
@@ -303,6 +288,7 @@ export default function AttendanceSessionPage() {
                   <td>
                     <input
                       className="note-input"
+                      maxLength={rules.attendance.note.max}
                       disabled={busy}
                       value={draft[row.enrollment_id]?.note || ""}
                       placeholder="—"

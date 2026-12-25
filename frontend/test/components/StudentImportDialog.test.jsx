@@ -44,8 +44,8 @@ describe("StudentImportDialog", () => {
 
     expect(screen.getByRole("dialog", { name: "Nhập học sinh từ Excel" })).toBeInTheDocument();
     expect(screen.getByText("Nguyễn Văn An")).toBeInTheDocument();
-    expect(screen.getByText("2012-07-10")).toBeInTheDocument();
-    expect(screen.getByText("Bỏ qua 1 dòng trùng họ tên trong file")).toBeInTheDocument();
+    expect(screen.getByText("10/07/2012")).toBeInTheDocument();
+    expect(screen.getByText("Bỏ qua 1 dòng trùng học sinh trong file")).toBeInTheDocument();
     expect(screen.getByText(/Bỏ qua 1 học sinh đã có trong sổ/)).toBeInTheDocument();
 
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "8" } });
@@ -54,6 +54,13 @@ describe("StudentImportDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Nhập 1 học sinh" }));
     expect(onSubmit).toHaveBeenCalledTimes(1);
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("lists the cells that will be left blank", () => {
+    const warnings = [{ sheet: "DS ĐK", rowNumber: 9, full_name: "Lê Mẫu", reason: "Giới tính chỉ nhận Nam hoặc Nữ." }];
+    render(<StudentImportDialog preview={makePreview({ warnings })} onGradeLevelChange={vi.fn()} onClose={vi.fn()} onSubmit={vi.fn()} />);
+    expect(screen.getByText(/1 ô sai sẽ để trống/)).toBeInTheDocument();
+    expect(screen.getByText(/dòng 9: Lê Mẫu — Giới tính/)).toBeInTheDocument();
   });
 
   it("disables submitting when every row is a duplicate or already exists", () => {

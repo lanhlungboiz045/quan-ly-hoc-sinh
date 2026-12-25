@@ -19,7 +19,7 @@ export default [
   },
   js.configs.recommended,
   {
-    files: ["backend/**/*.js", "eslint.config.mjs"],
+    files: ["backend/**/*.js", "shared/**/*.js", "eslint.config.mjs"],
     languageOptions: {
       ecmaVersion: 2023,
       sourceType: "module",

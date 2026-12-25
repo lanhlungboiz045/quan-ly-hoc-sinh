@@ -1,7 +1,8 @@
 import { titles } from "../lib/nav.js";
 import { useSession } from "../lib/session.js";
 import { useToasts } from "../lib/toastContext.js";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { schoolYear } from "../lib/clock.js";
 import { applyTheme, getPreferredTheme, getStoredTheme, setTheme } from "../lib/theme.js";
 
 export default function AppShell({ view, nav, onView, children }) {
@@ -15,7 +16,14 @@ export default function AppShell({ view, nav, onView, children }) {
     ? displayName
     : user.username?.trim() || "Tài khoản";
 
+  const navRef = useRef(null);
+
   useEffect(() => applyTheme(theme), [theme]);
+
+  // Trên màn hẹp thanh mục cuộn ngang: đưa mục đang mở vào tầm nhìn.
+  useEffect(() => {
+    navRef.current?.querySelector(".active")?.scrollIntoView?.({ block: "nearest", inline: "center" });
+  }, [view]);
 
   function toggleTheme() {
     const nextTheme = theme === "dark" ? "light" : "dark";
@@ -28,14 +36,11 @@ export default function AppShell({ view, nav, onView, children }) {
       <a className="skip-link" href="#main-content">Bỏ qua điều hướng</a>
       <aside className="sidebar">
         <div className="brand">
-          <span className="brand-mark">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M3 9.5 12 4l9 5.5-9 5.5zM6.5 12v5.5c3.4 2.4 7.6 2.4 11 0V12M21 10v6" />
-            </svg>
-          </span>
-          <span><strong>EduCore</strong><small>Quản trị đào tạo</small></span>
+          <strong>EduCore</strong>
+          <small>Sổ lớp học thêm</small>
+          <p>Năm học <span>{schoolYear()}</span></p>
         </div>
-        <nav aria-label="Điều hướng chính">
+        <nav ref={navRef} aria-label="Điều hướng chính">
           {nav.map(([id, name]) => (
             <button
               key={id}
@@ -65,7 +70,6 @@ export default function AppShell({ view, nav, onView, children }) {
             <time dateTime={new Date().toISOString()}>
               {new Date().toLocaleDateString("vi-VN", { weekday: "long", day: "2-digit", month: "2-digit", year: "numeric" })}
             </time>
-            <span>{user.role === "ADMIN" ? "Quản trị viên" : "Giáo viên"}</span>
             <button
               type="button"
               className="theme-toggle"

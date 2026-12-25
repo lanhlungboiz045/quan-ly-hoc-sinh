@@ -1,12 +1,9 @@
-const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+import { isValidDate, localToday } from "../shared/validation.js";
+
+export { isValidDate };
+
 const WALL_CLOCK_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/;
 const pad = (value) => String(value).padStart(2, "0");
-
-export function isValidDate(value) {
-  if (typeof value !== "string" || !DATE_PATTERN.test(value)) return false;
-  const parsed = Date.parse(`${value}T00:00:00.000Z`);
-  return Number.isFinite(parsed) && new Date(parsed).toISOString().slice(0, 10) === value;
-}
 
 /**
  * Giờ học được lưu dưới dạng giờ địa phương "YYYY-MM-DDTHH:mm:ss" (không kèm Z).
@@ -24,6 +21,7 @@ export function toWallClock(value) {
     if (Number(hours) > 23 || Number(minutes) > 59 || Number(seconds) > 59) return null;
     return `${date}T${hours}:${minutes}:${seconds}`;
   }
+  if (!/^\d{4}-\d{2}-\d{2}T/.test(text)) return null;
   const parsed = Date.parse(text);
   if (!Number.isFinite(parsed)) return null;
   const date = new Date(parsed);
@@ -34,6 +32,4 @@ export function wallClockDate(value) {
   return typeof value === "string" ? value.slice(0, 10) : "";
 }
 
-export function localDateString(date = new Date()) {
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-}
+export const localDateString = localToday;

@@ -57,8 +57,51 @@ test("student and class creation supports enrollment and roster review", async (
   await enrollmentDialog.getByRole("checkbox", { name: studentName }).check();
   await enrollmentDialog.getByRole("button", { name: "Xếp 1 học sinh" }).click();
 
-  const roster = page.getByRole("table", { name: `Học sinh đang học lớp ${className}` });
+  const roster = page.getByRole("table", { name: `Danh sách học sinh lớp ${className}` });
   await expect(roster).toContainText(studentName);
+});
+
+test("class roster edits like a spreadsheet, keeps withdrawn students and exports Excel", async ({ page }) => {
+  await login(page, baseURL);
+  const classroom = await createClassFixture(page, "Văn sổ lớp E2E", 125_000);
+  const student = await createStudentFixture(page, "Phan Mẫu Bảo");
+  await enrollFixture(page, classroom.id, student.id);
+  await page.goto(`${baseURL}/#/classes/${classroom.id}`);
+  const roster = page.getByRole("table", { name: `Danh sách học sinh lớp ${classroom.name}` });
+  const cell = (label) => roster.getByRole("button", { name: new RegExp(`^Sửa ${label} của ${student.full_name}`) });
+
+  await expect(roster.getByRole("cell", { name: student.full_name })).toBeVisible();
+  await expect(cell("Lớp")).toHaveCount(0);
+  await page.getByRole("button", { name: "Sửa danh sách" }).click();
+
+  // Hai ô liên tiếp của cùng một học sinh phải cùng được giữ.
+  await cell("Lớp").focus();
+  await page.keyboard.type("9A2");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("THCS Mẫu");
+  await page.keyboard.press("Enter");
+  await roster.getByRole("combobox", { name: `Tô màu dòng của ${student.full_name}` }).selectOption("GREEN");
+  await expect(page.getByText("Đã lưu.")).toBeVisible();
+  await page.getByRole("textbox", { name: "Họ và tên học sinh mới" }).fill("Đỗ Mẫu Anh");
+  await page.keyboard.press("Enter");
+  await expect(roster.getByRole("row", { name: /Đỗ Mẫu Anh/ })).toBeVisible();
+
+  await page.getByRole("button", { name: "Rút học sinh" }).click();
+  const leaveDialog = page.getByRole("dialog");
+  await leaveDialog.getByRole("combobox").selectOption({ label: "Đỗ Mẫu Anh" });
+  await leaveDialog.locator(".modal-actions button").last().click();
+  await expect(roster.getByRole("row", { name: /Đỗ Mẫu Anh/ })).toContainText("Nghỉ từ");
+
+  await page.reload();
+  const savedRow = roster.getByRole("row", { name: /Phan Mẫu Bảo/ });
+  await expect(savedRow.getByRole("cell", { name: "9A2", exact: true })).toBeVisible();
+  await expect(savedRow.getByRole("cell", { name: "THCS Mẫu", exact: true })).toBeVisible();
+  await expect(roster.getByRole("row", { name: /Phan Mẫu Bảo/ })).toHaveClass("is-green");
+  await expect(roster.getByRole("row", { name: /Đỗ Mẫu Anh/ })).toHaveClass("is-yellow");
+
+  const downloading = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Xuất Excel" }).click();
+  expect((await downloading).suggestedFilename()).toMatch(/^Văn sổ lớp E2E-.*\.xlsx$/);
 });
 
 test("attendance edits save and persist after reload", async ({ page }) => {
@@ -188,12 +231,12 @@ test("light and dark color schemes use their matching surfaces", async ({ page }
   await themeToggle.click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   let darkPaper = await page.evaluate(() => globalThis.getComputedStyle(globalThis.document.documentElement).getPropertyValue("--paper").trim());
-  expect(darkPaper.toLowerCase()).toBe("#0b1115");
+  expect(darkPaper.toLowerCase()).toBe("#1c2533");
   for (const route of ["/overview", "/students", "/classes", "/schedules", "/attendance", "/grades", "/payments", "/users"]) {
     await page.goto(`${baseURL}/#${route}`);
     await expect(page.locator(".topbar h1")).toBeVisible();
     const headingColor = await page.locator(".topbar h1").evaluate((element) => globalThis.getComputedStyle(element).color);
-    expect(headingColor, `heading color on ${route}`).toBe("rgb(241, 245, 249)");
+    expect(headingColor, `heading color on ${route}`).toBe("rgb(241, 245, 251)");
   }
   await page.goto(`${baseURL}/#/users`);
   await page.locator(".empty-state strong").waitFor();
@@ -203,9 +246,9 @@ test("light and dark color schemes use their matching surfaces", async ({ page }
     heading: globalThis.getComputedStyle(globalThis.document.querySelector(".topbar h1")).color,
   }));
   expect(darkText).toEqual({
-    emptyState: "rgb(241, 245, 249)",
-    brand: "rgb(241, 245, 249)",
-    heading: "rgb(241, 245, 249)",
+    emptyState: "rgb(241, 245, 251)",
+    brand: "rgb(31, 85, 165)",
+    heading: "rgb(241, 245, 251)",
   });
   await page.goto(`${baseURL}/#/payments`);
   await page.locator(".payments-page .money-card span").first().waitFor();
@@ -214,21 +257,21 @@ test("light and dark color schemes use their matching surfaces", async ({ page }
     filterLabel: globalThis.getComputedStyle(globalThis.document.querySelector(".payment-toolbar label")).color,
   }));
   expect(darkPaymentText).toEqual({
-    metricLabel: "rgb(148, 163, 184)",
-    filterLabel: "rgb(148, 163, 184)",
+    metricLabel: "rgb(192, 204, 221)",
+    filterLabel: "rgb(192, 204, 221)",
   });
 
   await page.goto(`${baseURL}/#/overview`);
   const darkOverviewNav = await page.locator(".nav-link.active").evaluate((element) => globalThis.getComputedStyle(element).color);
-  expect(darkOverviewNav).toBe("rgb(20, 184, 166)");
+  expect(darkOverviewNav).toBe("rgb(165, 202, 255)");
   await page.getByRole("button", { name: "Chuyển sang giao diện sáng" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   const lightPaper = await page.evaluate(() => globalThis.getComputedStyle(globalThis.document.documentElement).getPropertyValue("--paper").trim());
-  expect(lightPaper.toLowerCase()).toBe("#f4f7f8");
+  expect(lightPaper.toLowerCase()).toBe("#f4f7fb");
   await page.goto(`${baseURL}/#/users`);
   await page.locator(".empty-state strong").waitFor();
   await expect.poll(() => page.locator(".empty-state strong").evaluate((element) => globalThis.getComputedStyle(element).color))
-    .toBe("rgb(15, 23, 42)");
+    .toBe("rgb(23, 35, 58)");
 });
 
 test("production serves compressed JavaScript assets", async ({ page }) => {
@@ -263,7 +306,7 @@ test("overview, roster and receipt print views isolate their content", async ({ 
   await page.goto(`${baseURL}/#/classes`);
   const classRow = page.getByRole("row", { name: new RegExp(classroom.name) });
   await classRow.getByRole("button", { name: new RegExp(`Xem chi tiết lớp ${classroom.name}`) }).click();
-  const roster = page.getByRole("table", { name: `Học sinh đang học lớp ${classroom.name}` });
+  const roster = page.getByRole("table", { name: `Danh sách học sinh lớp ${classroom.name}` });
   await expect(roster).toBeVisible();
   await page.getByRole("button", { name: "In danh sách lớp" }).click();
   await expect(page.locator("body")).toHaveAttribute("data-print-target", "class-roster");

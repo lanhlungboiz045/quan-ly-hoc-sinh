@@ -19,6 +19,8 @@ export const keys = {
   schedules: ["resource", "schedules"],
   resource: (name, filter = "") => ["resource", name, ...(filter ? [filter] : [])],
   students: (query, classId) => ["students", query || "", ...(classId ? [String(classId)] : [])],
+  // Nằm dưới ["students"] để tự làm mới cùng mọi thay đổi học sinh và xếp lớp.
+  roster: (classId) => ["students", "", String(classId), "roster"],
   option: (name) => ["option", name],
   attendanceSession: (scheduleId) => ["attendance-session", String(scheduleId || "")],
 };

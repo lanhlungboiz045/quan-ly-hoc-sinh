@@ -42,16 +42,8 @@ export default function LoginPage({ onLogin, error }) {
       </button>
       <section className="login-sheet" aria-labelledby="login-title">
         <header className="login-header">
-          <div className="login-brand" aria-label="EduCore">
-            <span className="login-brand-mark" aria-hidden="true">
-              <svg viewBox="0 0 24 24" role="img">
-                <path d="M3 9.5 12 4l9 5.5-9 5.5zM6.5 12v5.5c3.4 2.4 7.6 2.4 11 0V12M21 10v6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </span>
-            <span>EduCore</span>
-          </div>
-          <h1 id="login-title">Đăng nhập hệ thống</h1>
-          <p>Cổng quản trị dành cho Quản trị viên và Giáo viên.</p>
+          <p className="login-brand">EduCore</p>
+          <h1 id="login-title">Đăng nhập sổ lớp</h1>
         </header>
 
         {error && (
@@ -69,7 +61,6 @@ export default function LoginPage({ onLogin, error }) {
               autoComplete="username"
               value={username}
               onChange={(event) => setUsername(event.target.value)}
-              placeholder="Nhập tên đăng nhập"
             />
           </label>
 
@@ -83,7 +74,6 @@ export default function LoginPage({ onLogin, error }) {
                 autoComplete="current-password"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
-                placeholder="Nhập mật khẩu"
               />
               <button
                 type="button"
@@ -112,7 +102,7 @@ export default function LoginPage({ onLogin, error }) {
         </form>
 
         <footer className="login-footer">
-          Nếu quên mật khẩu, vui lòng liên hệ Quản trị viên để đặt lại tài khoản.
+          Quên mật khẩu? Nhờ quản trị viên đặt lại giúp bạn.
         </footer>
       </section>
     </main>

@@ -1,4 +1,4 @@
-import { formatDateTime, formatMoney } from "./clock.js";
+import { formatDateTime, formatMoney, formatMonth } from "./clock.js";
 
 export const statusNames = {
   ACTIVE: "Đang học",
@@ -12,6 +12,12 @@ export const statusNames = {
   PAID: "Đã thu",
 };
 
+// Ngày thuần "YYYY-MM-DD" → "DD/MM/YYYY", không qua Date để tránh lệch ngày theo múi giờ.
+export function formatDay(value) {
+  const day = /^(\d{4})-(\d{2})-(\d{2})/.exec(value || "");
+  return day ? `${day[3]}/${day[2]}/${day[1]}` : value || "—";
+}
+
 export function show(row, key) {
   const value = row[key];
   if (["classes", "teachers"].includes(key)) return value?.map((item) => item.name || item.display_name).join(", ") || "—";
@@ -19,6 +25,8 @@ export function show(row, key) {
   if (key === "grade_level") return value ? `Khối ${value}` : "—";
   if (key === "is_active") return value ? "Đang hoạt động" : "Đã khóa";
   if (key.endsWith("_vnd")) return formatMoney(value);
+  if (["date_of_birth", "assessed_at"].includes(key)) return formatDay(value);
+  if (key === "billing_month") return formatMonth(value);
   if (["starts_at", "ends_at"].includes(key)) return formatDateTime(value);
   return statusNames[value] || value || "—";
 }

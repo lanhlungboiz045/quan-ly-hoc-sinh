@@ -140,6 +140,9 @@ const performanceIndexes = [
   "CREATE INDEX IF NOT EXISTS idx_grades_enrollment_id ON grades(enrollment_id)",
   "CREATE INDEX IF NOT EXISTS idx_payments_billing_month ON payments(billing_month)",
 ];
+// Màu đánh dấu dòng trong danh sách lớp, thay cho việc tô màu trong file Excel.
+const enrollmentHighlight = `ALTER TABLE enrollments ADD COLUMN IF NOT EXISTS highlight TEXT NOT NULL DEFAULT ''
+  CHECK (highlight IN ('', 'YELLOW', 'GREEN'))`;
 let nestedTransactionId = 0;
 
 function logConnectionError(error) {
@@ -226,6 +229,11 @@ export async function initializeDatabase(db) {
     if (!appliedV3.rowCount) {
       for (const statement of studentProfileColumns) await client.query(statement);
       await client.query("INSERT INTO schema_migrations(version) VALUES ($1)", [3]);
+    }
+    const appliedV4 = await client.query("SELECT version FROM schema_migrations WHERE version = $1", [4]);
+    if (!appliedV4.rowCount) {
+      await client.query(enrollmentHighlight);
+      await client.query("INSERT INTO schema_migrations(version) VALUES ($1)", [4]);
     }
   });
 }

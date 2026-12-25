@@ -1,3 +1,7 @@
+import { checkField, normalizePhone, rules } from "../../../../shared/validation.js";
+
+export { normalizePhone };
+
 const pad = (value) => String(value).padStart(2, "0");
 
 const NAME_HEADER = "họ và tên";
@@ -24,6 +28,17 @@ function normalize(value) {
 
 export function studentNameKey(name) {
   return normalize(name);
+}
+
+const swapDayMonth = (iso) => iso.replace(/^(\d{4})-(\d{2})-(\d{2})$/, "$1-$3-$2");
+
+// Chỉ coi là hai em khác nhau khi cùng tên mà ngày sinh và số điện thoại đều khác.
+// Cùng một em hay bị gõ đảo ngày/tháng giữa các sheet, nên không dựa vào riêng ngày sinh.
+export function isSameStudent(left, right) {
+  if (studentNameKey(left.full_name) !== studentNameKey(right.full_name)) return false;
+  if (left.contact_phone && left.contact_phone === right.contact_phone) return true;
+  if (!left.date_of_birth || !right.date_of_birth) return true;
+  return [right.date_of_birth, swapDayMonth(right.date_of_birth)].includes(left.date_of_birth);
 }
 
 function isoFromParts(year, month, day) {
@@ -63,18 +78,43 @@ export function parseDateCell(value) {
   return null;
 }
 
-export function normalizePhone(value) {
-  if (value === null || value === undefined) return "";
-  const text = (typeof value === "number" ? String(Math.trunc(value)) : cleanText(value)).replace(/[\s.()-]/g, "");
-  // Ô số của Excel cắt mất số 0 đầu của số di động 10 chữ số.
-  return /^[35789]\d{8}$/.test(text) ? `0${text}` : text;
+// Màu nền ô → màu đánh dấu dòng. Chỉ nhận vàng và xanh lá, bỏ qua nền nhạt trang trí.
+export function highlightFromRgb(rgb) {
+  const match = /([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(rgb || "");
+  if (!match) return "";
+  const [red, green, blue] = match.slice(1).map((part) => parseInt(part, 16));
+  const max = Math.max(red, green, blue);
+  const range = max - Math.min(red, green, blue);
+  if (max < 100 || range / max < 0.3 || blue === max) return "";
+  const hue = green === max ? 120 + (60 * (blue - red)) / range : (60 * (green - blue)) / range;
+  if (hue >= 40 && hue < 70) return "YELLOW";
+  return hue >= 70 && hue <= 170 ? "GREEN" : "";
 }
 
-function normalizeGender(value) {
-  const text = cleanText(value);
-  if (/^nam$/i.test(text)) return "Nam";
-  if (/^(nữ|nu)$/i.test(text)) return "Nữ";
-  return text;
+// Đọc sheet thành mảng dòng. Khi đọc file kèm màu, thư viện đổi ô có định dạng ngày thành
+// đối tượng Date (ô trống thành "Invalid Date"); bỏ định dạng để luôn nhận số serial gốc.
+export function sheetMatrix(XLSX, sheet) {
+  const plain = Object.fromEntries(
+    Object.entries(sheet).map(([key, value]) => [key, key.startsWith("!") ? value : { ...value, z: undefined }]),
+  );
+  return XLSX.utils.sheet_to_json(plain, { header: 1, defval: "", raw: true });
+}
+
+// Ma trận màu cùng chỉ số dòng/cột với sheet_to_json (đều tính từ ô đầu của vùng dữ liệu).
+export function sheetHighlights(XLSX, sheet) {
+  if (!sheet?.["!ref"]) return [];
+  const range = XLSX.utils.decode_range(sheet["!ref"]);
+  const rows = [];
+  for (let row = range.s.r; row <= range.e.r; row++) {
+    const cells = [];
+    for (let col = range.s.c; col <= range.e.c; col++) {
+      const style = sheet[XLSX.utils.encode_cell({ r: row, c: col })]?.s;
+      const highlight = style?.patternType === "solid" ? highlightFromRgb(style.fgColor?.rgb) : "";
+      if (highlight) cells[col - range.s.c] = highlight;
+    }
+    rows.push(cells);
+  }
+  return rows;
 }
 
 function isAttendanceSheet(headers, sheetName) {
@@ -134,6 +174,7 @@ function findColumns(headerRow, subRow) {
     || descriptor.main.includes("trường")
     || descriptor.sub.includes("phân hiệu"),
   );
+  const gradeCol = claim((descriptor) => /^khối(\s|$)/.test(combined(descriptor)));
   const addressCol = claim((descriptor) => combined(descriptor).includes("địa chỉ"));
   const parentNameCol = claim((descriptor) =>
     ["bố/mẹ", "cha/mẹ", "bố mẹ", "cha mẹ", "phụ huynh", "họ tên bố", "họ tên mẹ"].some((word) =>
@@ -171,6 +212,7 @@ function findColumns(headerRow, subRow) {
     callNameCol,
     dobCol,
     genderCol,
+    gradeCol,
     schoolClassCol,
     schoolNameCol,
     addressCol,
@@ -233,29 +275,41 @@ function subjectSummary(row, layout) {
   return subjects.join(", ");
 }
 
-function extractStudent(row, layout, gradeLevel, sheetName) {
-  const rawDate = cell(row, layout.dobCol);
+// Đọc một dòng thành { student, warnings }, hoặc { invalid } khi họ tên không dùng được.
+// Ô khác bị sai thì để trống và ghi vào warnings, không bỏ cả học sinh.
+function extractStudent(row, layout, gradeLevel, sheetName, rowNumber) {
   const fullName = cleanText(cell(row, layout.nameCol));
-  return {
-    fullName,
-    rawDate,
-    dateOfBirth: parseDateCell(rawDate),
-    student: {
-      full_name: fullName,
-      grade_level: gradeLevel,
-      date_of_birth: "",
-      contact_phone: normalizePhone(cell(row, layout.phoneCol)),
-      address: cleanText(cell(row, layout.addressCol)),
-      notes: cleanText(cell(row, layout.noteCol)),
-      call_name: cleanText(cell(row, layout.callNameCol)),
-      gender: normalizeGender(cell(row, layout.genderCol)),
-      school_class: cleanText(cell(row, layout.schoolClassCol)),
-      school_name: cleanText(cell(row, layout.schoolNameCol)),
-      parent_name: cleanText(cell(row, layout.parentNameCol)),
-      registered_subjects: subjectSummary(row, layout),
-      source_sheet: sheetName,
-    },
+  const problem = (reason) => ({ sheet: sheetName, rowNumber, full_name: fullName, reason });
+  const name = checkField(rules.students.full_name, fullName);
+  if (name.error) return { invalid: problem(name.error) };
+
+  const rawDate = cell(row, layout.dobCol);
+  const raw = {
+    date_of_birth: parseDateCell(rawDate) ?? cleanText(rawDate),
+    contact_phone: cell(row, layout.phoneCol),
+    address: cleanText(cell(row, layout.addressCol)),
+    notes: cleanText(cell(row, layout.noteCol)),
+    call_name: cleanText(cell(row, layout.callNameCol)),
+    gender: cleanText(cell(row, layout.genderCol)),
+    school_class: cleanText(cell(row, layout.schoolClassCol)),
+    school_name: cleanText(cell(row, layout.schoolNameCol)),
+    parent_name: cleanText(cell(row, layout.parentNameCol)),
+    registered_subjects: subjectSummary(row, layout),
   };
+  const student = { full_name: name.value, grade_level: gradeLevel, source_sheet: sheetName };
+  const warnings = [];
+  for (const [key, value] of Object.entries(raw)) {
+    const result = checkField(rules.students[key], value);
+    student[key] = result.error ? "" : result.value;
+    if (result.error) warnings.push(problem(`${result.error} Trong file ghi “${cleanText(value).slice(0, 60)}”.`));
+  }
+  const rawGrade = cleanText(cell(row, layout.gradeCol)).replace(/^khối\s*/i, "");
+  if (rawGrade) {
+    const grade = checkField(rules.students.grade_level, rawGrade);
+    if (grade.error) warnings.push(problem(`${grade.error} Trong file ghi “${rawGrade.slice(0, 60)}”.`));
+    else Object.assign(student, { grade_level: grade.value, grade_from_file: true });
+  }
+  return { student, warnings };
 }
 
 /**
@@ -264,9 +318,9 @@ function extractStudent(row, layout, gradeLevel, sheetName) {
  */
 export function parseStudentSheets(sheets, { gradeLevel = 9 } = {}) {
   const students = [];
-  const seen = new Map();
   const duplicates = [];
   const invalidRows = [];
+  const warnings = [];
   const sheetsUsed = [];
   const skippedSheets = [];
 
@@ -283,24 +337,18 @@ export function parseStudentSheets(sheets, { gradeLevel = 9 } = {}) {
       const fullName = cleanText(cell(row, layout.nameCol));
       if (!fullName || TOTAL_ROW.test(fullName)) continue;
       sheetRows++;
-      const extracted = extractStudent(row, layout, gradeLevel, name);
-      if (extracted.dateOfBirth === null) {
-        invalidRows.push({
-          sheet: name,
-          rowNumber: index + 1,
-          full_name: fullName,
-          reason: `Ngày sinh không hợp lệ (“${cleanText(extracted.rawDate)}”).`,
-        });
+      const extracted = extractStudent(row, layout, gradeLevel, name, index + 1);
+      if (extracted.invalid) {
+        invalidRows.push(extracted.invalid);
         continue;
       }
-      const student = { ...extracted.student, date_of_birth: extracted.dateOfBirth };
-      const key = studentNameKey(fullName);
-      if (seen.has(key)) {
-        duplicates.push({ full_name: fullName, sheet: name, firstSheet: seen.get(key) });
+      const first = students.find((student) => isSameStudent(student, extracted.student));
+      if (first) {
+        duplicates.push({ full_name: fullName, sheet: name, firstSheet: first.source_sheet });
         continue;
       }
-      seen.set(key, name);
-      students.push(student);
+      students.push(extracted.student);
+      warnings.push(...extracted.warnings);
     }
     if (sheetRows > 0) sheetsUsed.push(name);
   }
@@ -312,6 +360,7 @@ export function parseStudentSheets(sheets, { gradeLevel = 9 } = {}) {
     skippedSheets,
     duplicates,
     invalidRows,
+    warnings,
   };
 }
 
@@ -354,7 +403,7 @@ export function parseClassSheets(sheets) {
   const classes = [];
   const skippedSheets = [];
 
-  for (const { name, matrix } of sheets) {
+  for (const { name, matrix, highlights } of sheets) {
     if (REGISTRATION_SHEET.test(cleanText(name))) {
       skippedSheets.push({ name, reason: "Sheet tổng hợp đăng ký, không phải danh sách lớp." });
       continue;
@@ -371,6 +420,7 @@ export function parseClassSheets(sheets) {
     const seen = new Map();
     const duplicates = [];
     const invalidRows = [];
+    const warnings = [];
     let totalRows = 0;
 
     for (let index = dataStartIndex; index < rows.length; index++) {
@@ -378,14 +428,9 @@ export function parseClassSheets(sheets) {
       const fullName = cleanText(cell(row, layout.nameCol));
       if (!fullName || TOTAL_ROW.test(fullName)) continue;
       totalRows++;
-      const extracted = extractStudent(row, layout, gradeLevel, name);
-      if (extracted.dateOfBirth === null) {
-        invalidRows.push({
-          sheet: name,
-          rowNumber: index + 1,
-          full_name: fullName,
-          reason: `Ngày sinh không hợp lệ (“${cleanText(extracted.rawDate)}”).`,
-        });
+      const extracted = extractStudent(row, layout, gradeLevel, name, index + 1);
+      if (extracted.invalid) {
+        invalidRows.push(extracted.invalid);
         continue;
       }
       const key = studentNameKey(fullName);
@@ -400,7 +445,12 @@ export function parseClassSheets(sheets) {
         continue;
       }
       seen.set(key, index + 1);
-      students.push({ ...extracted.student, date_of_birth: extracted.dateOfBirth });
+      const highlight = highlights?.[index]?.[layout.nameCol];
+      // Trong một lớp, mọi học sinh theo khối của lớp.
+      const student = { ...extracted.student, grade_level: gradeLevel, ...(highlight && { highlight }) };
+      delete student.grade_from_file;
+      students.push(student);
+      warnings.push(...extracted.warnings);
     }
 
     if (!students.length) {
@@ -418,6 +468,7 @@ export function parseClassSheets(sheets) {
       totalRows,
       duplicates,
       invalidRows,
+      warnings,
     });
   }
 

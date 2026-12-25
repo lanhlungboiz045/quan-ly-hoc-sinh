@@ -7,15 +7,18 @@ import ClassesPage from "../../src/features/classes/ClassesPage.jsx";
 import { SessionContext } from "../../src/lib/session.js";
 
 const api = vi.hoisted(() => ({
+  addRosterStudent: vi.fn(),
   assignClassTeachers: vi.fn(),
   createResource: vi.fn(),
   deleteResource: vi.fn(),
   importClass: vi.fn(),
   leaveEnrollment: vi.fn(),
   listResource: vi.fn(),
+  listRoster: vi.fn(),
   listStudents: vi.fn(),
   setTeacherActive: vi.fn(),
   updateResource: vi.fn(),
+  updateStudent: vi.fn(),
 }));
 
 vi.mock("../../src/api.js", () => api);
@@ -38,8 +41,38 @@ function renderPage() {
   );
 }
 
+const rosterRow = (id, full_name, extra) => ({
+  id, enrollment_id: id + 100, enrollment_status: "ACTIVE", highlight: "", full_name, call_name: "", gender: "Nam", ...extra,
+});
+
+async function openRoster() {
+  const user = userEvent.setup();
+  renderPage();
+  await user.click(await screen.findByRole("button", { name: "Xem chi tiết lớp Toán 8" }));
+  const table = await screen.findByRole("table", { name: "Danh sách học sinh lớp Toán 8" });
+  return { user, table };
+}
+
+async function editRoster() {
+  const context = await openRoster();
+  await context.user.click(screen.getByRole("button", { name: "Sửa danh sách" }));
+  return context;
+}
+
 describe("ClassesPage", () => {
   beforeEach(() => {
+    vi.clearAllMocks();
+    let roster = [
+      rosterRow(1, "Nguyễn An", { date_of_birth: "2012-10-05", contact_phone: "0900000001" }),
+      rosterRow(2, "Trần Bình", { enrollment_status: "INACTIVE", left_on: "2026-10-26", highlight: "YELLOW" }),
+      rosterRow(3, "Lê Cường"),
+    ];
+    api.listRoster.mockImplementation(async () => roster);
+    api.updateStudent.mockImplementation(async (id, patch) => {
+      roster = roster.map((row) => (row.id === id ? { ...row, ...patch } : row));
+      return roster.find((row) => row.id === id);
+    });
+    api.updateResource.mockResolvedValue({});
     api.listResource.mockResolvedValue([
       {
         id: 8,
@@ -83,6 +116,11 @@ describe("ClassesPage", () => {
     expect(screen.getByText("750.000 ₫")).toBeInTheDocument();
     expect(screen.getByText("Cô Lan")).toBeInTheDocument();
     expect(await screen.findByText("Nguyễn An")).toBeInTheDocument();
+    expect(screen.getByText("Nghỉ từ 26/10/2026")).toBeInTheDocument();
+    expect(screen.getByRole("row", { name: /Trần Bình/ })).toHaveClass("is-yellow");
+    expect(screen.getByText("2 học sinh")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("checkbox", { name: "Hiện học sinh đã nghỉ" }));
     expect(screen.queryByText("Trần Bình")).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "← Danh sách lớp" }));
@@ -124,5 +162,74 @@ describe("ClassesPage", () => {
       "enrollments",
       expect.objectContaining({ class_id: 8, student_ids: [2, 4] }),
     );
+  });
+
+  it("keeps the roster read-only until editing is turned on, and locks it again", async () => {
+    const { user, table } = await openRoster();
+    const expectLocked = () => {
+      expect(within(table).queryByRole("button", { name: /^Sửa/ })).not.toBeInTheDocument();
+      expect(within(table).queryByRole("combobox")).not.toBeInTheDocument();
+      expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    };
+    expectLocked();
+    await user.click(within(table).getByText("Nguyễn An"));
+    expectLocked();
+
+    await user.click(screen.getByRole("button", { name: "Sửa danh sách" }));
+    await user.click(within(table).getByRole("button", { name: /Sửa Lớp của Nguyễn An/ }));
+    await user.keyboard("abc{Enter}");
+    expect(within(table).getByRole("textbox", { name: "Lớp của Nguyễn An" })).toHaveAccessibleDescription(/9A2/);
+    expect(api.updateStudent).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Xong" }));
+    expectLocked();
+    await user.click(screen.getByRole("button", { name: "Sửa danh sách" }));
+    expect(within(table).queryByRole("textbox")).not.toBeInTheDocument();
+  });
+
+  it("edits roster cells in place and moves down like a spreadsheet", async () => {
+    const { user, table } = await editRoster();
+    await user.click(within(table).getByRole("button", { name: /Sửa Ngày sinh của Nguyễn An/ }));
+    const input = within(table).getByRole("textbox", { name: "Ngày sinh của Nguyễn An" });
+    expect(input).toHaveValue("05/10/2012");
+    await user.clear(input);
+    await user.type(input, "6/3/2012{Enter}");
+
+    expect(api.updateStudent).toHaveBeenCalledWith(1, { date_of_birth: "2012-03-06" });
+    expect(await within(table).findByText("06/03/2012")).toBeInTheDocument();
+    expect(within(table).getByRole("button", { name: /Sửa Ngày sinh của Trần Bình/ })).toHaveFocus();
+
+    await user.keyboard("x{Escape}");
+    expect(within(table).getByRole("button", { name: /Sửa Ngày sinh của Trần Bình: trống/ })).toHaveFocus();
+    expect(api.updateStudent).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the editor open for an invalid date and restores a cell the server rejects", async () => {
+    const { user, table } = await editRoster();
+    await user.click(within(table).getByRole("button", { name: /Sửa Ngày sinh của Lê Cường/ }));
+    await user.keyboard("31/2/2012{Enter}");
+    expect(within(table).getByRole("textbox", { name: "Ngày sinh của Lê Cường" })).toHaveAttribute("aria-invalid", "true");
+    expect(api.updateStudent).not.toHaveBeenCalled();
+    await user.keyboard("{Escape}");
+
+    api.updateStudent.mockRejectedValueOnce(new Error("Mất kết nối."));
+    await user.click(within(table).getByRole("button", { name: /Sửa Ghi chú của Lê Cường/ }));
+    await user.keyboard("Học 3 buổi{Enter}");
+    expect(await within(table).findByRole("button", { name: /Sửa Ghi chú của Lê Cường: trống/ })).toBeInTheDocument();
+  });
+
+  it("colours a row and adds a student, asking before duplicating a profile", async () => {
+    const { user, table } = await editRoster();
+    await user.selectOptions(within(table).getByRole("combobox", { name: "Tô màu dòng của Lê Cường" }), "GREEN");
+    expect(api.updateResource).toHaveBeenCalledWith("enrollments", 103, { highlight: "GREEN" });
+
+    api.addRosterStudent.mockRejectedValueOnce(Object.assign(new Error("Trùng"), { status: 409 }));
+    api.addRosterStudent.mockResolvedValueOnce({ id: 9, full_name: "Vũ Dung" });
+    await user.type(screen.getByRole("textbox", { name: "Họ và tên học sinh mới" }), " Vũ  Dung {Enter}");
+    await user.click(await screen.findByRole("button", { name: "Tạo hồ sơ mới" }));
+    expect(api.addRosterStudent.mock.calls).toEqual([
+      [8, { full_name: "Vũ Dung", call_name: "Dung" }],
+      [8, { full_name: "Vũ Dung", call_name: "Dung", allow_duplicate: true }],
+    ]);
   });
 });

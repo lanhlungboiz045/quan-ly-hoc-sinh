@@ -1,0 +1,175 @@
+/* Bản in: báo cáo tổng quan, danh sách lớp, phiếu thu. */
+@media print{
+  @page{
+    margin:14mm
+  }
+  @page roster{
+    margin:10mm;
+    size:A4 landscape
+  }
+  body{
+    background:#fff;
+    color:#000
+  }
+  body[data-print-target="receipt"] .app-frame{
+    display:none!important
+  }
+  body[data-print-target="receipt"] .receipt-overlay{
+    background:#fff;
+    display:block;
+    padding:0;
+    position:static
+  }
+  body[data-print-target="receipt"] .receipt-sheet{
+    background:#fff;
+    box-shadow:none;
+    color:#000;
+    padding:0;
+    width:auto
+  }
+  body[data-print-target="receipt"] .receipt-actions{
+    display:none
+  }
+  body[data-print-target="overview"] .sidebar,
+  body[data-print-target="overview"] .topbar,
+  body[data-print-target="overview"] .toast-stack,
+  body[data-print-target="overview"] .page-actions,
+  body[data-print-target="overview"] .page-heading label,
+  body[data-print-target="overview"] .overview-toolbar,
+  body[data-print-target="overview"] button,
+  body[data-print-target="overview"] input{
+    display:none!important
+  }
+  body[data-print-target="overview"] .app-frame,
+  body[data-print-target="overview"] .workspace{
+    display:block
+  }
+  body[data-print-target="overview"] .content-sheet{
+    border:0;
+    box-shadow:none;
+    margin:0;
+    padding:0
+  }
+  body[data-print-target="class-roster"] .sidebar,
+  body[data-print-target="class-roster"] .topbar,
+  body[data-print-target="class-roster"] .toast-stack{
+    display:none!important
+  }
+  body[data-print-target="class-roster"] .content-sheet{
+    border:0;
+    box-shadow:none;
+    margin:0;
+    padding:0
+  }
+  body[data-print-target="class-roster"] .content-sheet>section> :not(.class-detail-heading):not(.class-detail-content){
+    display:none!important
+  }
+  body[data-print-target="class-roster"] .app-frame,
+  body[data-print-target="class-roster"] .workspace{
+    display:block
+  }
+  body[data-print-target="class-roster"] .class-detail-content{
+    background:#fff;
+    color:#000;
+    max-width:none;
+    padding:0
+  }
+  body[data-print-target="class-roster"] .class-detail-heading{
+    display:block;
+    margin-bottom:12px
+  }
+  body[data-print-target="class-roster"] .class-detail-title h2,
+  body[data-print-target="class-roster"] .class-detail-title p{
+    color:#000
+  }
+  body[data-print-target="class-roster"] .class-back-action{
+    display:none!important
+  }
+  body[data-print-target="class-roster"] .class-detail-grid{
+    background:#fff;
+    border-color:#bbb
+  }
+  body[data-print-target="class-roster"] .class-detail-grid>div{
+    border-color:#bbb
+  }
+  body[data-print-target="class-roster"] .class-detail-content .print-action{
+    display:none!important
+  }
+  body[data-print-target="class-roster"] .class-detail-content :is(.class-detail-grid,.roster-toolbar,.roster-add,.roster-mark,.session-hint){
+    display:none!important
+  }
+  body[data-print-target="class-roster"] .app-frame{
+    page:roster
+  }
+  body[data-print-target="class-roster"] .table-sort span{
+    display:none
+  }
+  body[data-print-target="class-roster"] .class-detail-content .table-scroll{
+    border:0;
+    max-height:none;
+    overflow:visible
+  }
+  body[data-print-target="class-roster"] .class-detail-content .roster-table{
+    border-collapse:collapse;
+    min-width:0
+  }
+  body[data-print-target="class-roster"] .class-detail-content .roster-table thead{
+    position:static
+  }
+  body[data-print-target="class-roster"] .class-detail-content .roster-table :is(th,td){
+    border:1px solid #888;
+    font-size:9.5pt;
+    height:auto;
+    min-width:0;
+    padding:2px 4px;
+    position:static;
+    print-color-adjust:exact;
+    width:auto
+  }
+  body[data-print-target="class-roster"] .roster-table :is(.roster-cell,.roster-left,.table-sort){
+    font-size:inherit;
+    margin:0;
+    min-height:0;
+    padding:0
+  }
+  body[data-print-target="class-roster"] .class-detail-content tr{
+    break-inside:avoid
+  }
+}
+
+/* In luôn dùng giấy trắng, kể cả khi đang mở giao diện tối. */
+@media print {
+  :root,
+  :root[data-theme="dark"],
+  :root:not([data-theme]) {
+    --surface: #fff;
+    --paper: #fff;
+    --wash: #eee;
+    --ink: #000;
+    --ink-soft: #444;
+    --rule: #bbb;
+    --rule-strong: #888;
+    --margin-line: #bbb;
+    --mark-yellow: #fff2a0;
+    --mark-green: #cdeeb4;
+    --primary: #1f55a5;
+    --primary-wash: #e4edf9;
+    --good: #1f7a4d;
+    --bad: #c8263b;
+    --bad-bg: #fce9eb;
+    color-scheme: light;
+  }
+
+  .fee-progress,
+  .fee-progress i,
+  .attendance-bar i,
+  .attendance-bar b,
+  .chart-legend span::before {
+    print-color-adjust: exact;
+  }
+
+  .overview-summary,
+  .overview-chart {
+    break-inside: avoid;
+  }
+}

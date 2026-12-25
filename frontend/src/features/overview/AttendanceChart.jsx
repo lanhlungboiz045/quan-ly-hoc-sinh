@@ -7,8 +7,6 @@ function percent(rate) {
 
 export default function AttendanceChart({ rows }) {
   const titleId = useId();
-  const rowHeight = 38;
-  const height = Math.max(74, rows.length * rowHeight + 8);
 
   if (!rows.length) {
     return (
@@ -27,25 +25,19 @@ export default function AttendanceChart({ rows }) {
 
   return (
     <figure className="chart-figure">
-      <svg className="attendance-chart" viewBox={`0 0 520 ${height}`} role="img" aria-labelledby={`${titleId}-title`}>
-        <title id={`${titleId}-title`}>Tỷ lệ chuyên cần theo lớp</title>
-        {rows.map((row, index) => {
-          const y = 10 + index * rowHeight;
+      <div className="attendance-chart" role="img" aria-labelledby={titleId}>
+        <span id={titleId} className="sr-only">Tỷ lệ chuyên cần theo lớp</span>
+        {rows.map((row) => {
           const ratio = Math.max(0, Math.min(1, Number(row.rate) || 0));
-          const label = row.class_name.length > 29 ? `${row.class_name.slice(0, 28)}…` : row.class_name;
-          const valueTone = ratio >= 0.95 ? "chart-attendance-good" : ratio < 0.85 ? "chart-attendance-warning" : "";
           return (
-            <g key={row.class_id}>
-              <title>{`${row.class_name}: ${percent(row.rate)}`}</title>
-              <text className="chart-class-label" x="0" y={y + 12}>{label}</text>
-              <text className={`chart-value-label ${valueTone}`} x="510" y={y + 12} textAnchor="end">{percent(row.rate)}</text>
-              <rect className="chart-track" x="0" y={y + 19} width="510" height="7" rx="3.5" />
-              <rect className="chart-bar-attendance" x="0" y={y + 19} width={510 * ratio} height="7" rx="3.5" />
-              {index < rows.length - 1 && <line className="attendance-divider" x1="0" x2="510" y1={y + 34} y2={y + 34} />}
-            </g>
+            <div key={row.class_id} className={`attendance-bar${ratio < 0.85 ? " is-low" : ""}`}>
+              <span>{row.class_name}</span>
+              <strong>{percent(row.rate)}</strong>
+              <i><b style={{ width: `${ratio * 100}%` }} /></i>
+            </div>
           );
         })}
-      </svg>
+      </div>
       <table className="sr-only">
         <caption>Tỷ lệ chuyên cần theo lớp</caption>
         <thead><tr><th scope="col">Lớp</th><th scope="col">Tỷ lệ chuyên cần</th></tr></thead>

@@ -1,6 +1,6 @@
 # Sổ lớp – Quản lý lớp học thêm
 
-Ứng dụng quản lý lớp học thêm bằng tiếng Việt. `backend/` chạy Express + PostgreSQL (`pg`); `frontend/` là React + Vite. Khi build production, backend phục vụ React cùng origin để cookie phiên hoạt động an toàn.
+Ứng dụng quản lý lớp học thêm bằng tiếng Việt. `backend/` chạy Express + PostgreSQL (`pg`); `frontend/` là React + Vite; `shared/validation.js` chứa quy tắc kiểm tra dữ liệu dùng chung cho cả hai. Khi build production, backend phục vụ React cùng origin để cookie phiên hoạt động an toàn.
 
 ## Yêu cầu
 
@@ -98,9 +98,9 @@ npm start
 
 Mở `http://localhost:3001`. Backend phục vụ `frontend/dist` và API trên cùng origin.
 
-## Xuất CSV
+## Xuất Excel
 
-Các màn Học sinh, Chuyên cần, Điểm và Học phí có thể xuất dữ liệu đang hiển thị ra CSV. File dùng UTF-8 BOM, mở đúng tiếng Việt trong spreadsheet và chặn công thức nguy hiểm từ nội dung dữ liệu.
+Các màn Học sinh, Chuyên cần, Điểm và Học phí có thể xuất dữ liệu đang hiển thị ra file `.xlsx`. Ngày và số tiền là giá trị thật của Excel, nội dung do người dùng nhập luôn được ghi dạng chữ chứ không thành công thức. File xuất ở màn Học sinh nhập lại được bằng nút Nhập Excel.
 
 ## Thời gian
 

@@ -20,68 +20,64 @@ export default function OverviewPage({
 }) {
   const attendanceRate = (data?.attendanceRate || 0) * 100;
   const averageScore = (data?.averageScore || 0) * 10;
+  const collected = Number(data?.collectedVnd) || 0;
+  const outstanding = Number(data?.outstandingVnd) || 0;
+  const due = collected + outstanding;
+  const collectedPercent = due ? Math.floor((collected / due) * 100) : 0;
   const monthLabel = monthAxisLabel(period);
   const monthShortLabel = `Tháng ${monthLabel}`;
 
   return (
     <section className="overview-page" aria-label="Bảng điều khiển tổng quan">
       <div className="overview-toolbar">
-        <p>Số liệu hoạt động tháng {monthLabel}</p>
-        <div className="overview-toolbar-actions">
-          <MonthPicker value={period} onChange={onMonth} label={monthShortLabel} />
-          <button type="button" className="plain-button print-action" onClick={() => printDocument("overview")}>
-            In báo cáo
-          </button>
-        </div>
+        <MonthPicker value={period} onChange={onMonth} label={monthShortLabel} />
+        <button type="button" className="plain-button print-action" onClick={() => printDocument("overview")}>
+          In báo cáo
+        </button>
       </div>
       {loading ? (
         <OverviewSummarySkeleton />
       ) : !hasError && (
         <section className="overview-summary" aria-label="Chỉ số hoạt động">
+          <article className="summary-panel summary-financial">
+            <h2>Học phí tháng {monthLabel}</h2>
+            <div className="summary-financial-grid">
+              <div className="metric metric-collected">
+                <span>Đã thu</span>
+                <strong>{formatMoney(collected)}</strong>
+              </div>
+              <Link to="/payments" className="metric metric-outstanding metric-link">
+                <span>Học phí còn nợ</span>
+                <strong>{formatMoney(outstanding)}</strong>
+              </Link>
+            </div>
+            <div className="fee-progress" aria-hidden="true">
+              <i style={{ width: `${collectedPercent}%` }} />
+            </div>
+            <p className="fee-progress-note">
+              {due ? `Đã thu ${collectedPercent}% trên tổng ${formatMoney(due)}.` : "Tháng này chưa có hóa đơn học phí."}
+            </p>
+          </article>
+
           <article className="summary-panel summary-academic">
-            <header className="summary-heading">
-              <h2>Tình hình học vụ</h2>
-              <span>Tháng {monthLabel}</span>
-            </header>
+            <h2>Tình hình lớp học</h2>
             <div className="summary-metrics">
               <Link to="/students" className="metric metric-link">
                 <span>Học sinh hoạt động</span>
                 <strong>{data?.activeStudents || 0}</strong>
-                <small>người</small>
               </Link>
               <Link to="/classes" className="metric metric-link">
                 <span>Lớp đang hoạt động</span>
                 <strong>{data?.activeClasses || 0}</strong>
-                <small>lớp</small>
               </Link>
               <div className="metric">
                 <span>Tỷ lệ chuyên cần</span>
                 <strong>{attendanceRate.toFixed(1)}%</strong>
-                <small>có mặt và đi trễ</small>
               </div>
               <div className="metric">
                 <span>Điểm trung bình</span>
-                <strong>{averageScore.toFixed(2)} / 10</strong>
-                <small>tất cả bài kiểm tra</small>
+                <strong>{averageScore.toFixed(2)}<small> / 10</small></strong>
               </div>
-            </div>
-          </article>
-
-          <article className="summary-panel summary-financial">
-            <header className="summary-heading">
-              <h2>Học phí tháng {monthLabel}</h2>
-            </header>
-            <div className="summary-financial-grid">
-              <div className="metric metric-collected">
-                <span>Tổng học phí đã thu</span>
-                <strong>{formatMoney(data?.collectedVnd)}</strong>
-                <small>tháng {monthLabel}</small>
-              </div>
-              <Link to="/payments" className="metric metric-outstanding metric-link">
-                <span>Học phí còn nợ</span>
-                <strong>{formatMoney(data?.outstandingVnd)}</strong>
-                <small>tháng {monthLabel}</small>
-              </Link>
             </div>
           </article>
         </section>
@@ -89,8 +85,8 @@ export default function OverviewPage({
       <div className="overview-charts">
         <section className="overview-chart">
           <div className="chart-heading">
-            <h2>Xu hướng doanh thu</h2>
-            <p>Học phí thực thu 6 tháng gần nhất</p>
+            <h2>Học phí 6 tháng gần nhất</h2>
+            <p className="chart-legend"><span className="legend-paid">Đã thu</span><span className="legend-due">Phải thu</span></p>
           </div>
           {trendsLoading ? (
             <ChartSkeleton />
@@ -106,7 +102,7 @@ export default function OverviewPage({
         <section className="overview-chart">
           <div className="chart-heading">
             <h2>Chuyên cần theo lớp</h2>
-            <p>Tháng {monthLabel} · Loại trừ nghỉ có phép</p>
+            <p>Tháng {monthLabel}, không tính nghỉ có phép</p>
           </div>
           {trendsLoading ? (
             <ChartSkeleton />

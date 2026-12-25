@@ -7,7 +7,7 @@ function focusableElements(element) {
   return [...element.querySelectorAll(focusableSelector)].filter((item) => !item.hidden && item.getAttribute("aria-hidden") !== "true");
 }
 
-export default function Dialog({ title, eyebrow, description, initialFocusSelector, busy = false, onClose, children, className = "" }) {
+export default function Dialog({ title, description, initialFocusSelector, busy = false, onClose, children, className = "" }) {
   const dialogRef = useRef(null);
   const openerRef = useRef(null);
   const titleId = useId();
@@ -51,5 +51,5 @@ export default function Dialog({ title, eyebrow, description, initialFocusSelect
     }
   }
 
-  return <div className={`modal-backdrop ${className ? `${className}-backdrop` : ""}`}><section ref={dialogRef} className={`modal-sheet ${className}`} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={description ? descriptionId : undefined} tabIndex={-1} onKeyDown={handleKeyDown}><div className="modal-heading"><div>{eyebrow && <p className="eyebrow">{eyebrow}</p>}<h2 id={titleId}>{title}</h2>{description && <p id={descriptionId} className="muted">{description}</p>}</div><button type="button" className="plain-button" disabled={busy} onClick={onClose}>Đóng</button></div>{children}</section></div>;
+  return <div className={`modal-backdrop ${className ? `${className}-backdrop` : ""}`}><section ref={dialogRef} className={`modal-sheet ${className}`} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={description ? descriptionId : undefined} tabIndex={-1} onKeyDown={handleKeyDown}><div className="modal-heading"><div><h2 id={titleId}>{title}</h2>{description && <p id={descriptionId} className="muted">{description}</p>}</div><button type="button" className="plain-button" disabled={busy} onClick={onClose}>Đóng</button></div>{children}</section></div>;
 }

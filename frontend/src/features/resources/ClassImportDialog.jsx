@@ -1,4 +1,7 @@
+import { rules } from "../../../../shared/validation.js";
 import Dialog from "../../components/Dialog.jsx";
+import ImportWarnings from "./ImportWarnings.jsx";
+import { show } from "../../lib/format.js";
 import { staticChoices } from "../../lib/schema.js";
 import { studentNameKey } from "./excelImport.js";
 
@@ -43,7 +46,7 @@ export default function ClassImportDialog({
   const active = preview.classes[preview.selectedIndex] || preview.classes[0];
   if (!active) return null;
   const { fileName, classes, skippedSheets, existingStudents, name, gradeLevel } = preview;
-  const { sheet, students, totalRows, duplicates, invalidRows } = active;
+  const { sheet, students, totalRows, duplicates, invalidRows, warnings } = active;
   const previewRows = students.slice(0, MAX_PREVIEW_ROWS);
   const existingCount = countReusableProfiles(students, gradeLevel, existingStudents);
   const canSubmit = students.length > 0 && name.trim().length > 0;
@@ -51,7 +54,6 @@ export default function ClassImportDialog({
   return (
     <Dialog
       title="Nhập lớp từ Excel"
-      eyebrow="EduCore · Nhập dữ liệu"
       description={`File “${fileName}” · ${classes.length} danh sách lớp trong file · đang xem sheet “${sheet}”.`}
       initialFocusSelector="input.import-class-name"
       busy={busy}
@@ -93,6 +95,7 @@ export default function ClassImportDialog({
               className="import-class-name"
               type="text"
               required
+              maxLength={rules.classes.name.max}
               value={name}
               disabled={busy}
               onChange={(event) => onNameChange(event.target.value)}
@@ -169,7 +172,7 @@ export default function ClassImportDialog({
                       <td data-label="Họ tên">{student.full_name}</td>
                       <td data-label="Tên gọi">{student.call_name || "—"}</td>
                       <td data-label="Giới tính">{student.gender || "—"}</td>
-                      <td data-label="Ngày sinh">{student.date_of_birth || "—"}</td>
+                      <td data-label="Ngày sinh">{show(student, "date_of_birth")}</td>
                       <td data-label="Lớp">{student.school_class || "—"}</td>
                       <td data-label="Trường THCS">{student.school_name || "—"}</td>
                       <td data-label="Họ tên bố/mẹ">{student.parent_name || "—"}</td>
@@ -187,6 +190,7 @@ export default function ClassImportDialog({
           </div>
         )}
 
+        <ImportWarnings warnings={warnings} open />
         {duplicates.length > 0 && (
           <details className="import-details">
             <summary>Bỏ qua {duplicates.length} dòng trùng họ tên trong sheet</summary>

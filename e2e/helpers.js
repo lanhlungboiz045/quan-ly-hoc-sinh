@@ -46,7 +46,11 @@ export async function createE2eEnvironment() {
     return {
       baseURL,
       async cleanup() {
-        await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+        await new Promise((resolve, reject) => {
+          server.close((error) => error ? reject(error) : resolve());
+          // Chrome có thể còn giữ kết nối mở sẵn, làm server.close chờ mãi.
+          server.closeAllConnections();
+        });
         await db.close();
       },
     };

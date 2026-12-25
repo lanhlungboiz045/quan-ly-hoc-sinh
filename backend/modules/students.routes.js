@@ -1,8 +1,8 @@
 import express from "express";
 import { requireAdmin } from "../auth.js";
 import { requireAssignedClass, teacherCanAccessStudent } from "../permissions.js";
-import { badRequest, optionalIntId, requireIntId, requiredString, wrap } from "../http.js";
-import { studentPayload, validateOptionalDate } from "../studentPayload.js";
+import { badRequest, optionalIntId, requireIntId, wrap } from "../http.js";
+import { studentPayload } from "../studentPayload.js";
 
 export function createStudentsRouter(db, store) {
   const router = express.Router();
@@ -18,10 +18,7 @@ export function createStudentsRouter(db, store) {
     }));
   }));
   router.post("/", requireAdmin, wrap(async (req, res) => {
-    const data = studentPayload(req.body);
-    requiredString(data.full_name, "Họ tên");
-    validateOptionalDate(data.date_of_birth, "Ngày sinh");
-    res.status(201).json(await store.createStudent(data));
+    res.status(201).json(await store.createStudent(studentPayload(req.body)));
   }));
 
   const patchStudent = wrap(async (req, res) => {
@@ -29,9 +26,7 @@ export function createStudentsRouter(db, store) {
     if (req.user.role === "TEACHER" && !await teacherCanAccessStudent(db, req.user.id, id)) return res.status(403).json({ error: "Bạn không được phân công học sinh này." });
     const existing = await store.getStudent(id);
     if (!existing) return res.status(404).json({ error: "Không tìm thấy học sinh." });
-    const data = { ...existing, ...studentPayload({ ...existing, ...req.body }) };
-    requiredString(data.full_name, "Họ tên");
-    if (req.body?.date_of_birth !== undefined) validateOptionalDate(req.body.date_of_birth, "Ngày sinh");
+    const data = { ...existing, ...studentPayload(req.body, { existing }) };
     if (req.user.role === "ADMIN" && req.body?.status !== undefined) {
       if (!["ACTIVE", "INACTIVE"].includes(req.body.status)) throw badRequest("Tình trạng học sinh không hợp lệ.");
       data.status = req.body.status;

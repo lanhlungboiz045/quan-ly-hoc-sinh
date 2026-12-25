@@ -9,6 +9,7 @@ import {
   parseClassSheets,
   parseDateCell,
   parseStudentSheets,
+  sheetMatrix,
   studentNameKey,
 } from "../src/features/resources/excelImport.js";
 
@@ -79,6 +80,7 @@ test("reads student sheets, skips attendance sheets, dedupes names and reports b
   assert.deepEqual(parsed.students.map((student) => student.full_name), [
     "Nguyễn Văn An",
     "Trần Bình",
+    "Lê Lỗi",
     "Phan Thị Mẫu Anh",
   ]);
   assert.deepEqual(parsed.sheetsUsed, ["DS ĐK", "Lớp phụ"]);
@@ -88,12 +90,14 @@ test("reads student sheets, skips attendance sheets, dedupes names and reports b
   );
   assert.equal(parsed.duplicates.length, 1);
   assert.deepEqual(parsed.duplicates[0], { full_name: "Nguyễn Văn An", sheet: "Lớp phụ", firstSheet: "DS ĐK" });
-  assert.equal(parsed.invalidRows.length, 1);
-  assert.equal(parsed.invalidRows[0].full_name, "Lê Lỗi");
-  assert.equal(parsed.invalidRows[0].rowNumber, 7);
+  // Ô ngày sinh hỏng: vẫn nhập học sinh, để trống ô đó và báo lại.
+  assert.equal(parsed.invalidRows.length, 0);
+  assert.equal(parsed.warnings.length, 1);
+  assert.equal(parsed.warnings[0].full_name, "Lê Lỗi");
+  assert.equal(parsed.warnings[0].rowNumber, 7);
   assert.equal(parsed.totalRows, 5);
 
-  const [an, binh, lan] = parsed.students;
+  const [an, binh, , lan] = parsed.students;
   assert.deepEqual(
     {
       full_name: an.full_name,
@@ -189,7 +193,7 @@ test("parses class roster sheets with class name, grade and extended profile fie
   assert.deepEqual(
     parsed.classes.map((item) => [item.sheet, item.suggestedName, item.gradeLevel, item.students.length]),
     [
-      ["Lớp Toán 9A3", "Toán 9A3", 9, 2],
+      ["Lớp Toán 9A3", "Toán 9A3", 9, 3],
       ["Văn 9A2 XT", "Văn 9A2 XT", 9, 1],
     ],
   );
@@ -204,9 +208,10 @@ test("parses class roster sheets with class name, grade and extended profile fie
   assert.deepEqual(toan.duplicates, [
     { full_name: "Phan Thị Mẫu Anh", sheet: "Lớp Toán 9A3", firstSheet: "Lớp Toán 9A3", firstRowNumber: 5, rowNumber: 7 },
   ]);
-  assert.equal(toan.invalidRows.length, 1);
-  assert.equal(toan.invalidRows[0].full_name, "Lê Lỗi");
-  assert.equal(toan.invalidRows[0].rowNumber, 8);
+  assert.equal(toan.invalidRows.length, 0);
+  assert.equal(toan.warnings.length, 1);
+  assert.equal(toan.warnings[0].full_name, "Lê Lỗi");
+  assert.equal(toan.warnings[0].rowNumber, 8);
   assert.equal(toan.totalRows, 4);
   assert.deepEqual(
     {
@@ -274,4 +279,32 @@ test("classifies the real workbook into seven class rosters and skips attendance
   // Không ghi dữ liệu thật vào đây: chỉ cần có học sinh được đọc đủ mọi cột.
   const fields = ["call_name", "gender", "date_of_birth", "school_class", "school_name", "parent_name", "contact_phone", "registered_subjects"];
   assert.ok(toanA3.students.some((student) => fields.every((field) => student[field])));
+});
+
+test("import blanks wrong optional cells with a warning and skips rows without a usable name", () => {
+  const matrix = [
+    ["STT", "Họ và tên", "Ngày sinh", "Giới tính", "Số ĐT liên hệ"],
+    [1, "Lê Mẫu An", "Invalid Date", "Invalid Date", "03512345678"],
+    [2, "12345", "", "", ""],
+  ];
+  const { classes: [result] } = parseClassSheets([{ name: "Văn 9", matrix }]);
+  assert.equal(result.students.length, 1);
+  const [student] = result.students;
+  assert.deepEqual([student.date_of_birth, student.gender, student.contact_phone], ["", "", ""]);
+  assert.equal(result.warnings.length, 3);
+  assert.ok(result.warnings.some((item) => item.reason.includes("03512345678")));
+  assert.equal(result.invalidRows.length, 1);
+  assert.equal(result.invalidRows[0].rowNumber, 3);
+});
+
+test("reading colours keeps date cells as serials and blank date cells blank", () => {
+  const sheet = XLSX.utils.aoa_to_sheet([["Họ và tên", "Ngày sinh"], ["Lê Mẫu An", 41071], ["Trần Mẫu Bình", ""]]);
+  sheet.B2.z = "dd/mm/yyyy";
+  sheet.B3 = { t: "z", z: "dd/mm/yyyy" };
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, sheet, "Văn 9");
+  const file = XLSX.write(workbook, { type: "array", bookType: "xlsx", cellStyles: true, sheetStubs: true });
+  const read = XLSX.read(file, { cellStyles: true }).Sheets["Văn 9"];
+  const matrix = sheetMatrix(XLSX, read);
+  assert.deepEqual(matrix.slice(1), [["Lê Mẫu An", 41071], ["Trần Mẫu Bình", ""]]);
 });

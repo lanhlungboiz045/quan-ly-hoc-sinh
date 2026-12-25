@@ -74,32 +74,33 @@ test("admin previews and imports students from an Excel workbook, then skips the
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText("đọc từ 2 sheet: DS ĐK, Lớp phụ.");
     await expect(dialog.locator(".import-summary div").filter({ hasText: "Dòng học sinh trong file" }).locator("dd")).toHaveText("6");
-    await expect(dialog.locator(".import-summary div").filter({ hasText: "Sẽ nhập mới" }).locator("dd")).toHaveText("3");
+    await expect(dialog.locator(".import-summary div").filter({ hasText: "Sẽ nhập mới" }).locator("dd")).toHaveText("4");
     await expect(dialog.locator(".import-summary div").filter({ hasText: "Trùng trong file" }).locator("dd")).toHaveText("1");
     await expect(dialog.locator(".import-summary div").filter({ hasText: "Đã có trong sổ" }).locator("dd")).toHaveText("1");
-    await expect(dialog.locator(".import-summary div").filter({ hasText: "Dòng lỗi" }).locator("dd")).toHaveText("1");
-    await expect(dialog.getByText("Bỏ qua 1 dòng trùng họ tên trong file")).toBeVisible();
-    await expect(dialog.getByText("Bỏ qua 1 dòng lỗi")).toBeVisible();
+    await expect(dialog.locator(".import-summary div").filter({ hasText: "Dòng lỗi" }).locator("dd")).toHaveText("0");
+    await expect(dialog.getByText("Bỏ qua 1 dòng trùng học sinh trong file")).toBeVisible();
+    await expect(dialog.getByText(/1 ô sai sẽ để trống/)).toBeVisible();
+    await expect(dialog.getByText(/dòng 4: Lê Lỗi — Ngày sinh.*31\/02\/2012/)).toBeVisible();
     await expect(dialog.getByText("Bỏ qua 1 sheet không phải danh sách học sinh")).toBeVisible();
-    await expect(dialog.getByRole("row", { name: /Nguyễn Văn An/ })).toContainText("2012-07-10");
+    await expect(dialog.getByRole("row", { name: /Nguyễn Văn An/ })).toContainText("10/07/2012");
     await expect(dialog.getByRole("row", { name: /Nguyễn Văn An/ })).toContainText("0900000103");
 
     await dialog.getByLabel("Khối lớp áp dụng cho học sinh nhập mới").selectOption("8");
-    await dialog.getByRole("button", { name: "Nhập 3 học sinh" }).click();
+    await dialog.getByRole("button", { name: "Nhập 4 học sinh" }).click();
 
     const notice = page.locator(".notice").filter({ hasText: "Đã nhập" });
-    await expect(notice).toContainText("Đã nhập 3/3 học sinh.");
+    await expect(notice).toContainText("Đã nhập 4/4 học sinh.");
     await expect(notice).toContainText("Bỏ qua 1 học sinh đã có trong sổ.");
     await expect(notice).toContainText("Bỏ qua 1 dòng trùng trong file.");
-    await expect(notice).toContainText("Bỏ qua 1 dòng lỗi.");
+    await expect(notice).toContainText("1 ô sai sẽ để trống");
 
     const response = await page.request.get(new globalThis.URL("/api/students?q=", baseURL).toString());
     expect(response.ok()).toBe(true);
     const students = await response.json();
-    expect(students).toHaveLength(4);
+    expect(students).toHaveLength(5);
     const names = students.map((student) => student.full_name);
     expect(names).toEqual(expect.arrayContaining(["Học sinh đã có E2E", "Nguyễn Văn An", "Trần Bình", "Phan Thị Mẫu Anh"]));
-    expect(names).not.toContain("Lê Lỗi");
+    expect(students.find((student) => student.full_name === "Lê Lỗi").date_of_birth).toBeFalsy();
     const an = students.find((student) => student.full_name === "Nguyễn Văn An");
     expect({
       date_of_birth: an.date_of_birth,
@@ -122,7 +123,7 @@ test("admin previews and imports students from an Excel workbook, then skips the
     await fileInput.setInputFiles(filePath);
     await expect(dialog).toBeVisible();
     await expect(dialog.locator(".import-summary div").filter({ hasText: "Sẽ nhập mới" }).locator("dd")).toHaveText("0");
-    await expect(dialog.locator(".import-summary div").filter({ hasText: "Đã có trong sổ" }).locator("dd")).toHaveText("4");
+    await expect(dialog.locator(".import-summary div").filter({ hasText: "Đã có trong sổ" }).locator("dd")).toHaveText("5");
     await expect(dialog.getByText(/Không còn học sinh mới để nhập/)).toBeVisible();
     await expect(dialog.getByRole("button", { name: "Nhập 0 học sinh" })).toBeDisabled();
     await dialog.getByRole("button", { name: "Hủy" }).click();
@@ -146,13 +147,13 @@ test("admin downloads the Excel template and imports a student filled into it", 
 
   const workbook = XLSX.read(fs.readFileSync(downloadedPath), { cellDates: false });
   expect(workbook.SheetNames).toEqual(["Danh sách học sinh", "Hướng dẫn"]);
-  const headers = XLSX.utils.sheet_to_json(workbook.Sheets["Danh sách học sinh"], { header: 1, defval: "", raw: true })[0];
-  expect(headers).toEqual(["STT", "Họ và tên", "Ngày sinh", "Số ĐT liên hệ", "Địa chỉ", "Ghi chú"]);
+  const headers = XLSX.utils.sheet_to_json(workbook.Sheets["Danh sách học sinh"], { header: 1, defval: "", raw: true })[2];
+  expect(headers.slice(0, 6)).toEqual(["STT", "Họ và tên", "Tên gọi", "Khối", "Ngày sinh", "Giới tính"]);
 
   XLSX.utils.sheet_add_aoa(
     workbook.Sheets["Danh sách học sinh"],
-    [[1, "Hoàng Thị Mẫu", "05/03/2012", "0912345678", "Sơn Tây", "Nhập theo mẫu"]],
-    { origin: "A2" },
+    [[1, "Hoàng Thị Mẫu", "Mẫu", 8, "05/03/2012", "Nữ", "8A1", "THCS Mẫu", "Sơn Tây", "Lý Mẫu", "0912345678", 1, "", "", "Nhập theo mẫu"]],
+    { origin: "A5" },
   );
   const filledPath = writeWorkbook(workbook);
 
@@ -164,7 +165,7 @@ test("admin downloads the Excel template and imports a student filled into it", 
     await expect(dialog.locator(".import-summary div").filter({ hasText: "Sẽ nhập mới" }).locator("dd")).toHaveText("1");
     await expect(dialog.locator(".import-summary div").filter({ hasText: "Dòng lỗi" }).locator("dd")).toHaveText("0");
     await expect(dialog.getByText("Bỏ qua 1 sheet không phải danh sách học sinh")).toBeVisible();
-    await expect(dialog.getByRole("row", { name: /Hoàng Thị Mẫu/ })).toContainText("2012-03-05");
+    await expect(dialog.getByRole("row", { name: /Hoàng Thị Mẫu/ })).toContainText("05/03/2012");
     await expect(dialog.getByRole("row", { name: /Hoàng Thị Mẫu/ })).toContainText("0912345678");
 
     await dialog.getByRole("button", { name: "Nhập 1 học sinh" }).click();
@@ -182,14 +183,30 @@ test("admin downloads the Excel template and imports a student filled into it", 
       address: students[0].address,
       notes: students[0].notes,
       grade_level: students[0].grade_level,
+      gender: students[0].gender,
+      school_class: students[0].school_class,
+      registered_subjects: students[0].registered_subjects,
     }).toEqual({
       full_name: "Hoàng Thị Mẫu",
       date_of_birth: "2012-03-05",
       contact_phone: "0912345678",
       address: "Sơn Tây",
       notes: "Nhập theo mẫu",
-      grade_level: 9,
+      grade_level: 8,
+      gender: "Nữ",
+      school_class: "8A1",
+      registered_subjects: "Toán",
     });
+
+    // File xuất ra nhập lại được: học sinh đã có nên không tạo thêm hồ sơ.
+    const [exported] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: "Xuất Excel" }).click(),
+    ]);
+    expect(exported.suggestedFilename()).toMatch(/^hoc-sinh-.*\.xlsx$/);
+    fs.copyFileSync(await exported.path(), filledPath);
+    await page.getByLabel("Nhập danh sách học sinh từ Excel").setInputFiles(filledPath);
+    await expect(dialog.locator(".import-summary div").filter({ hasText: "Sẽ nhập mới" }).locator("dd")).toHaveText("0");
   } finally {
     fs.rmSync(filledPath, { force: true });
   }
@@ -267,15 +284,16 @@ test("admin imports a class roster from Excel, reuses existing student profiles 
     const summaryValue = (label) =>
       dialog.locator(".import-summary div").filter({ hasText: label }).locator("dd");
     await expect(summaryValue("Dòng học sinh trong sheet")).toHaveText("4");
-    await expect(summaryValue("Học sinh hợp lệ")).toHaveText("2");
+    await expect(summaryValue("Học sinh hợp lệ")).toHaveText("3");
     await expect(summaryValue("Đã có hồ sơ")).toHaveText("1");
     await expect(summaryValue("Trùng trong file")).toHaveText("1");
-    await expect(summaryValue("Dòng lỗi")).toHaveText("1");
+    await expect(summaryValue("Dòng lỗi")).toHaveText("0");
+    await expect(dialog.getByText(/1 ô sai sẽ để trống/)).toBeVisible();
     await expect(dialog.getByText("Bỏ qua 2 sheet không phải danh sách lớp")).toBeVisible();
     const lanAnhRow = dialog.getByRole("row", { name: /Phan Thị Mẫu Anh/ });
     await expect(lanAnhRow).toContainText("Anh");
     await expect(lanAnhRow).toContainText("Nữ");
-    await expect(lanAnhRow).toContainText("2012-06-11");
+    await expect(lanAnhRow).toContainText("11/06/2012");
     await expect(lanAnhRow).toContainText("Bình Mẫu - CH");
     await expect(lanAnhRow).toContainText("Phan Văn Mẫu Ba");
     await expect(lanAnhRow).toContainText("Toán");
@@ -288,20 +306,20 @@ test("admin imports a class roster from Excel, reuses existing student profiles 
     await expect(dialog.getByLabel("Tên lớp")).toHaveValue("Toán 9A3");
 
     await dialog.getByLabel("Tên lớp").fill("Toán 9A3 E2E");
-    await dialog.getByRole("button", { name: "Nhập lớp và 2 học sinh" }).click();
+    await dialog.getByRole("button", { name: "Nhập lớp và 3 học sinh" }).click();
 
     const notice = page.locator(".notice").filter({ hasText: "dùng lại 1 hồ sơ" });
     await expect(notice).toContainText("Đã tạo lớp “Toán 9A3 E2E” (khối 9)");
-    await expect(notice).toContainText("nhập mới 1 học sinh");
+    await expect(notice).toContainText("nhập mới 2 học sinh");
     await expect(notice).toContainText("dùng lại 1 hồ sơ");
-    await expect(notice).toContainText("xếp 2 học sinh vào lớp");
+    await expect(notice).toContainText("xếp 3 học sinh vào lớp");
 
     const classesResponse = await page.request.get(new globalThis.URL("/api/classes", baseURL).toString());
     expect(classesResponse.ok()).toBe(true);
     const classes = await classesResponse.json();
     expect(classes).toHaveLength(1);
     const importedClass = classes[0];
-    expect(importedClass).toMatchObject({ name: "Toán 9A3 E2E", grade_level: 9, student_count: 2 });
+    expect(importedClass).toMatchObject({ name: "Toán 9A3 E2E", grade_level: 9, student_count: 3 });
 
     const rosterResponse = await page.request.get(
       new globalThis.URL(`/api/students?classId=${importedClass.id}`, baseURL).toString(),
@@ -310,6 +328,7 @@ test("admin imports a class roster from Excel, reuses existing student profiles 
     const roster = await rosterResponse.json();
     expect(roster.map((student) => student.full_name).sort()).toEqual([
       "Học Sinh Đã Có E2E",
+      "Lê Lỗi",
       "Phan Thị Mẫu Anh",
     ]);
     const lanAnh = roster.find((student) => student.full_name === "Phan Thị Mẫu Anh");
@@ -355,20 +374,20 @@ test("admin imports a class roster from Excel, reuses existing student profiles 
 
     await fileInput.setInputFiles(filePath);
     await expect(dialog).toBeVisible();
-    await expect(summaryValue("Đã có hồ sơ")).toHaveText("2");
+    await expect(summaryValue("Đã có hồ sơ")).toHaveText("3");
     await dialog.getByLabel("Tên lớp").fill("Toán 9A3 E2E");
-    await dialog.getByRole("button", { name: "Nhập lớp và 2 học sinh" }).click();
+    await dialog.getByRole("button", { name: "Nhập lớp và 3 học sinh" }).click();
 
-    const repeatedNotice = page.locator(".notice").filter({ hasText: "dùng lại 2 hồ sơ" });
+    const repeatedNotice = page.locator(".notice").filter({ hasText: "dùng lại 3 hồ sơ" });
     await expect(repeatedNotice).toContainText("Đã dùng lớp “Toán 9A3 E2E” (khối 9)");
     await expect(repeatedNotice).toContainText("nhập mới 0 học sinh");
-    await expect(repeatedNotice).toContainText("dùng lại 2 hồ sơ");
+    await expect(repeatedNotice).toContainText("dùng lại 3 hồ sơ");
     await expect(repeatedNotice).toContainText("xếp 0 học sinh vào lớp");
-    await expect(repeatedNotice).toContainText("2 học sinh đã có trong lớp");
+    await expect(repeatedNotice).toContainText("3 học sinh đã có trong lớp");
 
     const classesAfter = await (await page.request.get(new globalThis.URL("/api/classes", baseURL).toString())).json();
     expect(classesAfter).toHaveLength(1);
-    expect(classesAfter[0].student_count).toBe(2);
+    expect(classesAfter[0].student_count).toBe(3);
   } finally {
     fs.rmSync(filePath, { force: true });
   }

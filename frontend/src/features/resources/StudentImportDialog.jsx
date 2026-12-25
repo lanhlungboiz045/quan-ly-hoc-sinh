@@ -1,4 +1,6 @@
 import Dialog from "../../components/Dialog.jsx";
+import ImportWarnings from "./ImportWarnings.jsx";
+import { show } from "../../lib/format.js";
 import { staticChoices } from "../../lib/schema.js";
 
 const MAX_PREVIEW_ROWS = 30;
@@ -26,13 +28,13 @@ export default function StudentImportDialog({
   onSubmit,
 }) {
   if (!preview) return null;
-  const { fileName, fresh, gradeLevel, totalRows, duplicates, existingCount, invalidRows, skippedSheets, sheetsUsed } = preview;
+  const { fileName, fresh, gradeLevel, totalRows, duplicates, existingCount, invalidRows, warnings, skippedSheets, sheetsUsed } = preview;
+  const gradedCount = fresh.filter((student) => student.grade_from_file).length;
   const previewRows = fresh.slice(0, MAX_PREVIEW_ROWS);
 
   return (
     <Dialog
       title="Nhập học sinh từ Excel"
-      eyebrow="EduCore · Nhập dữ liệu"
       description={`File “${fileName}” · đọc từ ${sheetsUsed.length} sheet: ${sheetsUsed.join(", ") || "—"}.`}
       initialFocusSelector="select"
       busy={busy}
@@ -82,6 +84,9 @@ export default function StudentImportDialog({
             ))}
           </select>
         </label>
+        {gradedCount > 0 && (
+          <p className="muted import-note">{gradedCount} học sinh đã ghi khối trong file nên giữ khối đó.</p>
+        )}
 
         {fresh.length ? (
           <>
@@ -94,9 +99,15 @@ export default function StudentImportDialog({
                 <thead>
                   <tr>
                     <th scope="col">Họ tên</th>
+                    <th scope="col">Khối</th>
                     <th scope="col">Ngày sinh</th>
-                    <th scope="col">Điện thoại</th>
+                    <th scope="col">Giới tính</th>
+                    <th scope="col">Lớp</th>
+                    <th scope="col">Trường THCS</th>
                     <th scope="col">Địa chỉ</th>
+                    <th scope="col">Họ tên bố/mẹ</th>
+                    <th scope="col">Điện thoại</th>
+                    <th scope="col">Đăng ký học</th>
                     <th scope="col">Ghi chú</th>
                   </tr>
                 </thead>
@@ -104,9 +115,15 @@ export default function StudentImportDialog({
                   {previewRows.map((student, index) => (
                     <tr key={`${student.full_name}-${index}`}>
                       <td data-label="Họ tên">{student.full_name}</td>
-                      <td data-label="Ngày sinh">{student.date_of_birth || "—"}</td>
-                      <td data-label="Điện thoại">{student.contact_phone || "—"}</td>
+                      <td data-label="Khối">{student.grade_from_file ? student.grade_level : gradeLevel}</td>
+                      <td data-label="Ngày sinh">{show(student, "date_of_birth")}</td>
+                      <td data-label="Giới tính">{student.gender || "—"}</td>
+                      <td data-label="Lớp">{student.school_class || "—"}</td>
+                      <td data-label="Trường THCS">{student.school_name || "—"}</td>
                       <td data-label="Địa chỉ">{student.address || "—"}</td>
+                      <td data-label="Họ tên bố/mẹ">{student.parent_name || "—"}</td>
+                      <td data-label="Điện thoại">{student.contact_phone || "—"}</td>
+                      <td data-label="Đăng ký học">{student.registered_subjects || "—"}</td>
                       <td data-label="Ghi chú">{student.notes || "—"}</td>
                     </tr>
                   ))}
@@ -120,14 +137,15 @@ export default function StudentImportDialog({
           </div>
         )}
 
+        <ImportWarnings warnings={warnings} open />
         {duplicates.length > 0 && (
           <details className="import-details">
-            <summary>Bỏ qua {duplicates.length} dòng trùng họ tên trong file</summary>
+            <summary>Bỏ qua {duplicates.length} dòng trùng học sinh trong file</summary>
             {detailList(duplicates, (item) => `${item.full_name} — ${item.sheet} (giữ dòng ở ${item.firstSheet})`)}
           </details>
         )}
         {existingCount > 0 && (
-          <p className="muted import-note">Bỏ qua {existingCount} học sinh đã có trong sổ (so khớp theo họ tên).</p>
+          <p className="muted import-note">Bỏ qua {existingCount} học sinh đã có trong sổ (so khớp theo họ tên, ngày sinh và số điện thoại).</p>
         )}
         {invalidRows.length > 0 && (
           <details className="import-details">

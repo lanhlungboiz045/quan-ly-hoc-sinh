@@ -1,41 +1,19 @@
-import { isValidDate } from "./dates.js";
-import { badRequest, gradeLevel } from "./http.js";
+import { rules } from "../shared/validation.js";
+import { badRequest, validated } from "./http.js";
 
-const textFields = [
-  "full_name",
-  "call_name",
-  "gender",
-  "date_of_birth",
-  "contact_phone",
-  "address",
-  "school_class",
-  "school_name",
-  "parent_name",
-  "registered_subjects",
-  "notes",
-];
+const profileFields = Object.keys(rules.students).filter((key) => key !== "status");
+const sameValue = (left, right) => String(left ?? "") === String(right ?? "");
 
-function normalizeGender(value) {
-  if (typeof value !== "string") return "";
-  const text = value.trim().replace(/\s+/g, " ");
-  if (/^nam$/i.test(text)) return "Nam";
-  if (/^(nữ|nu)$/i.test(text)) return "Nữ";
-  return text;
+// existing: hồ sơ đang lưu. Trường không gửi lên hoặc không đổi được giữ nguyên, để hồ sơ cũ
+// chưa đúng quy tắc vẫn sửa được từng ô.
+export function studentPayload(body, { existing, prefix } = {}) {
+  const data = { ...existing, ...body };
+  const skip = existing && ((key) => sameValue(data[key], existing[key]));
+  return validated("students", data, { fields: profileFields, prefix, ...(skip && { skip }) });
 }
 
-export function studentPayload(body = {}) {
-  const data = Object.fromEntries(
-    textFields.map((key) => [
-      key,
-      typeof body[key] === "string" ? body[key].trim() : "",
-    ]),
-  );
-  data.gender = normalizeGender(body.gender);
-  data.grade_level = gradeLevel(body.grade_level);
-  return data;
-}
-
-export function validateOptionalDate(value, label) {
-  if (value === undefined || value === null || value === "") return;
-  if (!isValidDate(value)) throw badRequest(`${label} phải theo định dạng YYYY-MM-DD.`);
+export function highlightValue(value) {
+  const highlight = value ?? "";
+  if (!["", "YELLOW", "GREEN"].includes(highlight)) throw badRequest("Màu đánh dấu không hợp lệ.");
+  return highlight;
 }

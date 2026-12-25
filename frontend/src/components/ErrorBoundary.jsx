@@ -19,8 +19,6 @@ export default class ErrorBoundary extends Component {
     return (
       <main className="login-page">
         <section className="login-sheet">
-          <div className="brand-mark">!</div>
-          <p className="eyebrow">EduCore</p>
           <h1>Giao diện gặp lỗi</h1>
           <p className="muted">Dữ liệu vẫn an toàn. Hãy tải lại trang để tiếp tục; nếu lỗi lặp lại, kiểm tra bảng điều khiển của trình duyệt.</p>
           <p className="notice error" role="alert">{String(this.state.error?.message || this.state.error)}</p>

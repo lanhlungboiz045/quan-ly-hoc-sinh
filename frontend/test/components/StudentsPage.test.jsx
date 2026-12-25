@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import StudentsPage from "../../src/features/students/StudentsPage.jsx";
@@ -69,5 +69,30 @@ describe("StudentsPage", () => {
 
     expect(within(table).getByText("Trần Bình")).toBeInTheDocument();
     expect(within(table).queryByText("Nguyễn An")).not.toBeInTheDocument();
+  });
+
+  it("shows an error under each wrong field and only saves once they are fixed", async () => {
+    api.createResource.mockResolvedValue({ id: 3 });
+    renderPage();
+    await screen.findByRole("table");
+    fireEvent.click(screen.getByRole("button", { name: "Thêm học sinh" }));
+    const dialog = screen.getByRole("dialog");
+    const field = (name) => within(dialog).getByLabelText(name);
+    expect(within(dialog).queryByText(/bắt buộc/)).not.toBeInTheDocument();
+
+    fireEvent.change(field("Điện thoại liên hệ"), { target: { value: "0901" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Lưu thay đổi" }));
+    expect(within(dialog).getByText("Họ và tên là bắt buộc.")).toBeInTheDocument();
+    expect(field("Họ và tên")).toHaveFocus();
+    expect(field("Điện thoại liên hệ")).toHaveAccessibleDescription(/10 chữ số/);
+    expect(field("Điện thoại liên hệ")).toHaveAttribute("aria-invalid", "true");
+    expect(api.createResource).not.toHaveBeenCalled();
+
+    fireEvent.change(field("Họ và tên"), { target: { value: "Lê Mẫu" } });
+    fireEvent.change(field("Khối"), { target: { value: "9" } });
+    fireEvent.change(field("Điện thoại liên hệ"), { target: { value: "0901234567" } });
+    expect(within(dialog).queryByText(/bắt buộc|10 chữ số/)).not.toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Lưu thay đổi" }));
+    await waitFor(() => expect(api.createResource).toHaveBeenCalledTimes(1));
   });
 });

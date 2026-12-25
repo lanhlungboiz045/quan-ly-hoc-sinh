@@ -3,8 +3,9 @@ import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { generateInvoices, listPayments, listResource, updatePayment } from "../../api.js";
 import MonthPicker from "../../components/MonthPicker.jsx";
-import { formatMoney, getCurrentMonth, monthPattern } from "../../lib/clock.js";
-import { downloadCsv } from "../../lib/csv.js";
+import { formatMoney, formatMonth, getCurrentMonth, monthPattern } from "../../lib/clock.js";
+import { exportTable } from "../../lib/excelFile.js";
+import { paymentsExport } from "../../lib/exportConfig.js";
 import { statusNames } from "../../lib/format.js";
 import { keys, OPTION_STALE_MS, invalidateRelated } from "../../lib/queries.js";
 import { useSession } from "../../lib/session.js";
@@ -109,40 +110,12 @@ export default function PaymentsPage() {
     if (collectTarget && !busy) collectMutation.mutate({ target: collectTarget, values });
   }
 
-  function exportCsv() {
-    const headers = [
-      "Mã hoá đơn",
-      "Học sinh",
-      "Lớp",
-      "Tháng",
-      "Đến hạn",
-      "Đã thu",
-      "Còn nợ",
-      "Tình trạng",
-      "Ngày thu",
-      "Ghi chú",
-    ];
-    const values = rows.map((row) => [
-      row.id,
-      row.full_name,
-      row.class_name,
-      row.billing_month,
-      row.due_amount_vnd,
-      row.paid_amount_vnd,
-      remainingOf(row),
-      statusNames[row.status] || row.status,
-      row.paid_at || "",
-      row.note || "",
-    ]);
-    downloadCsv(`hoc-phi-${period}.csv`, headers, values);
-  }
-
   return (
     <section className="payments-page">
       {loading ? <MetricSkeleton count={3} /> : (
         <div className="money-summary">
           <div className="money-card is-paid">
-            <span>Đã thu tháng {period}</span>
+            <span>Đã thu tháng {formatMonth(period)}</span>
             <strong>{formatMoney(totals.paid)}</strong>
           </div>
           <div className="money-card is-due">
@@ -150,7 +123,7 @@ export default function PaymentsPage() {
             <strong>{formatMoney(totals.remaining)}</strong>
           </div>
           <div className="money-card">
-            <span>Khoản cần theo dõi</span>
+            <span>Chưa thu đủ</span>
             <strong>{rows.filter((row) => remainingOf(row) > 0).length} hóa đơn</strong>
           </div>
         </div>
@@ -186,7 +159,7 @@ export default function PaymentsPage() {
           </select>
         </label>
         <div className="payment-toolbar-actions">
-          <button type="button" className="plain-button" disabled={!rows.length} onClick={exportCsv}>Xuất CSV</button>
+          <button type="button" className="plain-button" disabled={!rows.length} onClick={() => exportTable(paymentsExport(period), rows, notify)}>Xuất Excel</button>
           <button type="button" disabled={!activeClasses.length} onClick={() => setGenerateOpen(true)}>Tạo hóa đơn</button>
         </div>
       </div>
@@ -203,7 +176,7 @@ export default function PaymentsPage() {
         <TableSkeleton columns={7} />
       ) : !filteredRows.length ? (
         <div className="empty-state">
-          <strong>{rows.length ? "Không có hóa đơn phù hợp với bộ lọc." : `Chưa có hóa đơn cho tháng ${period}.`}</strong>
+          <strong>{rows.length ? "Không có hóa đơn phù hợp với bộ lọc." : `Chưa có hóa đơn cho tháng ${formatMonth(period)}.`}</strong>
           <p>
             {rows.length
               ? "Hãy đổi trạng thái hoặc lớp để xem các khoản khác."
@@ -230,7 +203,7 @@ export default function PaymentsPage() {
                 <tr key={row.id}>
                   <td data-label="Học sinh">{row.full_name}</td>
                   <td data-label="Lớp">{row.class_name}</td>
-                  <td data-label="Tháng">{row.billing_month}</td>
+                  <td data-label="Tháng">{formatMonth(row.billing_month)}</td>
                   <td data-label="Đến hạn" className="num">{formatMoney(row.due_amount_vnd)}</td>
                   <td data-label="Đã thu" className="num">{formatMoney(row.paid_amount_vnd)}</td>
                   <td data-label="Tình trạng">

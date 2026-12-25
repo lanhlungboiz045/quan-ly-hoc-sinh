@@ -1,13 +1,11 @@
 import express from "express";
 import { requireAdmin } from "../auth.js";
 import { requireAssignedClass } from "../permissions.js";
-import { badRequest, intId, optionalIntId, requireIntId, wrap } from "../http.js";
+import { badRequest, optionalIntId, requireIntId, validated, wrap } from "../http.js";
 
-function attendancePayload(body = {}) {
-  const scheduleId = intId(body.schedule_id);
-  const enrollmentId = intId(body.enrollment_id);
-  if (!Number.isInteger(scheduleId) || !Number.isInteger(enrollmentId) || !["PRESENT", "ABSENT", "LATE", "EXCUSED"].includes(body.status)) throw badRequest("Thông tin chuyên cần không hợp lệ.");
-  return { scheduleId, enrollmentId, status: body.status, note: body.note };
+function attendancePayload(body) {
+  const data = validated("attendance", body);
+  return { scheduleId: data.schedule_id, enrollmentId: data.enrollment_id, status: data.status, note: data.note };
 }
 
 export function createAttendanceRouter(db, store) {
@@ -27,11 +25,7 @@ export function createAttendanceRouter(db, store) {
     if (!await requireAssignedClass(db, req, res, data.schedule.class_id)) return;
     if (!Array.isArray(req.body?.records)) throw badRequest("Danh sách điểm danh không hợp lệ.");
     if (req.body.records.length > 500) throw badRequest("Một buổi học không thể có quá 500 học sinh.");
-    const records = req.body.records.map((record) => {
-      const enrollmentId = intId(record?.enrollment_id);
-      if (!Number.isInteger(enrollmentId) || !["PRESENT", "ABSENT", "LATE", "EXCUSED"].includes(record?.status)) throw badRequest("Thông tin chuyên cần không hợp lệ.");
-      return { enrollmentId, status: record.status, note: record.note };
-    });
+    const records = req.body.records.map((record) => attendancePayload({ ...record, schedule_id: id }));
     const rows = await store.saveAttendanceSession(id, records);
     if (!rows) return res.status(404).json({ error: "Không tìm thấy buổi học." });
     res.json({ records: rows });

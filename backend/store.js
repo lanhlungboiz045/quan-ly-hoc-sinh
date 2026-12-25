@@ -5,6 +5,8 @@ import { badRequest } from "./http.js";
 const clean = (value) => typeof value === "string" ? value.trim() : "";
 const userColumns = "id, username, display_name, role, is_active, created_at, updated_at";
 const normalizeSearch = (value) => clean(value).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[đĐ]/g, "d").toLocaleLowerCase("vi");
+// Học sinh rời lớp được tô vàng, trừ khi giáo viên đã tự chọn màu.
+const markLeft = "highlight = CASE WHEN highlight = '' THEN 'YELLOW' ELSE highlight END";
 const studentNameKey = (value) => clean(value).normalize("NFC").toLocaleLowerCase("vi");
 
 async function insertStudentRecord(executor, data) {
@@ -81,7 +83,7 @@ export function createStore(db, { today = localDateString } = {}) {
     }
   }
 
-  async function createEnrollmentRecord({ classId, studentId, joinedOn }, executor, requireGradeMatch = false) {
+  async function createEnrollmentRecord({ classId, studentId, joinedOn, highlight = "" }, executor, requireGradeMatch = false) {
     if (!isValidDate(joinedOn)) throw badRequest("Ngày nhập học không hợp lệ.");
     const student = await one(executor, "SELECT status, grade_level FROM students WHERE id = $1", [studentId]);
     const classRow = await one(executor, "SELECT is_active, grade_level FROM classes WHERE id = $1", [classId]);
@@ -93,14 +95,14 @@ export function createStore(db, { today = localDateString } = {}) {
     if (student.grade_level !== null && classRow.grade_level !== null && student.grade_level !== classRow.grade_level) {
       throw badRequest("Chỉ xếp học sinh cùng khối với lớp.");
     }
-    return one(executor, "INSERT INTO enrollments(class_id, student_id, joined_on) VALUES ($1, $2, $3) RETURNING *", [classId, studentId, joinedOn]);
+    return one(executor, "INSERT INTO enrollments(class_id, student_id, joined_on, highlight) VALUES ($1, $2, $3, $4) RETURNING *", [classId, studentId, joinedOn, highlight]);
   }
 
   async function closeStudentEnrollments(id, executor) {
     const leftOn = today();
     if (!isValidDate(leftOn)) throw new Error("The application date provider returned an invalid date.");
     await executor.query(`UPDATE enrollments SET status = 'INACTIVE',
-      left_on = $1::date, updated_at = CURRENT_TIMESTAMP
+      left_on = $1::date, ${markLeft}, updated_at = CURRENT_TIMESTAMP
       WHERE student_id = $2 AND status = 'ACTIVE'`, [leftOn, id]);
   }
 
@@ -271,16 +273,19 @@ export function createStore(db, { today = localDateString } = {}) {
               clean(row.parent_name), clean(row.registered_subjects), clean(row.notes), gradeLevel,
             ]);
             if (enrolledIds.has(student.id)) {
+              if (row.highlight) {
+                await client.query("UPDATE enrollments SET highlight = $1, updated_at = CURRENT_TIMESTAMP WHERE class_id = $2 AND student_id = $3 AND status = 'ACTIVE'", [row.highlight, classRow.id, student.id]);
+              }
               alreadyEnrolled++;
               continue;
             }
-            await createEnrollmentRecord({ classId: classRow.id, studentId: student.id, joinedOn }, client);
+            await createEnrollmentRecord({ classId: classRow.id, studentId: student.id, joinedOn, highlight: row.highlight }, client);
             enrolledIds.add(student.id);
             enrolled++;
           } else {
             const studentId = await insertStudentRecord(client, { ...row, full_name: fullName, grade_level: gradeLevel });
             imported++;
-            await createEnrollmentRecord({ classId: classRow.id, studentId, joinedOn }, client);
+            await createEnrollmentRecord({ classId: classRow.id, studentId, joinedOn, highlight: row.highlight }, client);
             enrolledIds.add(studentId);
             enrolled++;
           }
@@ -366,6 +371,33 @@ export function createStore(db, { today = localDateString } = {}) {
         ${conditions.length ? `WHERE ${conditions.join(" AND ")}` : ""}
         ORDER BY e.joined_on DESC, e.id DESC`, params);
     },
+    // Danh sách lớp như trên giấy: giữ cả học sinh đã nghỉ, mỗi em một dòng theo đợt học mới nhất.
+    async listRoster(classId) {
+      return many(db, `SELECT s.*, e.id AS enrollment_id, e.status AS enrollment_status,
+          e.joined_on, e.left_on, e.highlight
+        FROM (SELECT DISTINCT ON (student_id) * FROM enrollments WHERE class_id = $1
+          ORDER BY student_id, (status = 'ACTIVE') DESC, id DESC) e
+        JOIN students s ON s.id = e.student_id
+        ORDER BY s.full_name, s.id`, [classId]);
+    },
+    // Trả về { duplicate } nếu đã có hồ sơ trùng tên mà người dùng chưa xác nhận tạo thêm.
+    async addRosterStudent({ classId, data, allowDuplicate = false }) {
+      return withTransaction(db, async (client) => {
+        const classRow = await one(client, "SELECT grade_level FROM classes WHERE id = $1", [classId]);
+        if (!classRow) throw badRequest("Không tìm thấy lớp học.");
+        if (!allowDuplicate) {
+          const key = studentNameKey(data.full_name);
+          const names = await many(client, "SELECT full_name FROM students");
+          if (names.some((row) => studentNameKey(row.full_name) === key)) return { duplicate: true };
+        }
+        const studentId = await insertStudentRecord(client, { ...data, grade_level: classRow.grade_level });
+        await createEnrollmentRecord({ classId, studentId, joinedOn: today() }, client);
+        return { student: await getStudent(studentId, client) };
+      });
+    },
+    async setEnrollmentHighlight(id, highlight) {
+      return one(db, "UPDATE enrollments SET highlight = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2 RETURNING *", [highlight, id]);
+    },
     createEnrollment({ classId, studentId, joinedOn }) {
       return createEnrollmentRecord({ classId, studentId, joinedOn }, db);
     },
@@ -383,7 +415,7 @@ export function createStore(db, { today = localDateString } = {}) {
       const enrollment = await one(db, "SELECT joined_on FROM enrollments WHERE id = $1 AND status = 'ACTIVE'", [id]);
       if (!enrollment) return undefined;
       if (leftOn < enrollment.joined_on) throw badRequest("Ngày rút lớp không thể trước ngày nhập học.");
-      return one(db, `UPDATE enrollments SET status = 'INACTIVE', left_on = $1,
+      return one(db, `UPDATE enrollments SET status = 'INACTIVE', left_on = $1, ${markLeft},
         updated_at = CURRENT_TIMESTAMP WHERE id = $2 AND status = 'ACTIVE' RETURNING *`, [leftOn, id]);
     },
     async listSchedules({ classId, teacherId } = {}) {

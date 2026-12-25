@@ -4,26 +4,27 @@ import { useQueryClient } from "@tanstack/react-query";
 import { keys, OPTION_STALE_MS, invalidateRelated } from "../../lib/queries.js";
 import { assignClassTeachers, createResource, createStudent, importClass, leaveEnrollment, listResource, listStudents } from "../../api.js";
 import ConfirmDialog from "../../components/ConfirmDialog.jsx";
-import { downloadCsv } from "../../lib/csv.js";
+import { exportTable, saveExcel } from "../../lib/excelFile.js";
+import { gradesExport } from "../../lib/exportConfig.js";
 import { getToday } from "../../lib/clock.js";
-import { titles } from "../../lib/nav.js";
+import { itemNames, titles } from "../../lib/nav.js";
 import { useSession } from "../../lib/session.js";
 import { TableSkeleton } from "../../components/LoadingSkeleton.jsx";
 import ClassImportDialog from "./ClassImportDialog.jsx";
+import ClassDetailsPanel from "./ClassDetailsPanel.jsx";
 import {
-  ClassDetailsPanel,
   EnrollmentDialog,
   LeaveClassDialog,
   TeacherAssignmentDialog,
 } from "./ClassActionDialogs.jsx";
-import { csvConfig } from "./csvConfig.js";
-import { parseClassSheets, parseStudentSheets, studentNameKey } from "./excelImport.js";
+import { parseClassSheets, isSameStudent, parseStudentSheets, sheetHighlights, sheetMatrix } from "./excelImport.js";
+import ImportWarnings from "./ImportWarnings.jsx";
 import ResourceFormDialog from "./ResourceFormDialog.jsx";
 import ResourceTable from "./ResourceTable.jsx";
+import { createStudentListFile } from "./rosterExcel.js";
 import StudentImportDialog from "./StudentImportDialog.jsx";
 import {
-  createStudentTemplateWorkbook,
-  downloadExcelFile,
+  createStudentTemplateFile,
   STUDENT_TEMPLATE_FILENAME,
 } from "./studentTemplate.js";
 import useResourceController from "./useResourceController.js";
@@ -58,7 +59,7 @@ export default function ResourcePage({ resource }) {
     resource === "students" && studentStatus
       ? controller.rows.filter((row) => row.status === studentStatus)
       : controller.rows;
-  const exportable = ["students", "attendance", "grades", "payments"].includes(resource);
+  const exportable = ["students", "grades"].includes(resource);
   const canCreate = !controller.teacher || resource === "schedules";
   const createLabel =
     resource === "users"
@@ -183,22 +184,20 @@ export default function ResourcePage({ resource }) {
     if (await controller.deleteRow(pendingDelete)) setPendingDelete(null);
   }
 
-  function exportRows() {
-    const config = csvConfig(resource);
-    if (config) downloadCsv(`${config.name}-${getToday()}.csv`, config.headers, visibleRows.map(config.values));
+  async function exportRows() {
+    setActionBusy(true);
+    if (resource === "students") {
+      await saveExcel(`hoc-sinh-${getToday()}.xlsx`, (XLSX) => createStudentListFile(XLSX, visibleRows), notify);
+    } else {
+      await exportTable(gradesExport(), visibleRows, notify);
+    }
+    setActionBusy(false);
   }
 
   async function downloadStudentTemplate() {
     setActionBusy(true);
-    try {
-      const XLSX = await import("xlsx");
-      const data = XLSX.write(createStudentTemplateWorkbook(XLSX), { type: "array", bookType: "xlsx" });
-      downloadExcelFile(STUDENT_TEMPLATE_FILENAME, data);
-    } catch (error) {
-      notify(error.message || "Không tạo được mẫu Excel.", "error");
-    } finally {
-      setActionBusy(false);
-    }
+    await saveExcel(STUDENT_TEMPLATE_FILENAME, (XLSX) => createStudentTemplateFile(XLSX), notify);
+    setActionBusy(false);
   }
 
   async function importStudents(event) {
@@ -213,7 +212,7 @@ export default function ResourcePage({ resource }) {
       const workbook = XLSX.read(await file.arrayBuffer(), { cellDates: false });
       const sheets = workbook.SheetNames.map((name) => ({
         name,
-        matrix: XLSX.utils.sheet_to_json(workbook.Sheets[name], { header: 1, defval: "", raw: true }),
+        matrix: sheetMatrix(XLSX, workbook.Sheets[name]),
       }));
       const parsed = parseStudentSheets(sheets, { gradeLevel: 9 });
       if (!parsed.students.length) {
@@ -225,8 +224,7 @@ export default function ResourcePage({ resource }) {
         queryFn: () => listStudents(""),
         staleTime: OPTION_STALE_MS,
       });
-      const existingNames = new Set((existing || []).map((student) => studentNameKey(student.full_name)));
-      const fresh = parsed.students.filter((student) => !existingNames.has(studentNameKey(student.full_name)));
+      const fresh = parsed.students.filter((student) => !(existing || []).some((other) => isSameStudent(student, other)));
       setImportPreview({
         ...parsed,
         fileName: file.name,
@@ -245,6 +243,8 @@ export default function ResourcePage({ resource }) {
     if (!importPreview) return;
     const rows = importPreview.fresh.map(({
       full_name,
+      grade_level,
+      grade_from_file,
       call_name,
       gender,
       date_of_birth,
@@ -267,7 +267,7 @@ export default function ResourcePage({ resource }) {
       parent_name,
       registered_subjects,
       notes,
-      grade_level: importPreview.gradeLevel,
+      grade_level: grade_from_file ? grade_level : importPreview.gradeLevel,
     }));
     const preview = importPreview;
     setActionBusy(true);
@@ -292,6 +292,7 @@ export default function ResourcePage({ resource }) {
         existingCount: preview.existingCount,
         duplicateCount: preview.duplicates.length,
         invalidCount: preview.invalidRows.length,
+        warnings: preview.warnings.filter((item) => rows.some((row) => row.full_name === item.full_name)),
       });
       setImportPreview(null);
     } catch (error) {
@@ -310,10 +311,11 @@ export default function ResourcePage({ resource }) {
     setClassImportResult(null);
     try {
       const XLSX = await import("xlsx");
-      const workbook = XLSX.read(await file.arrayBuffer(), { cellDates: false });
+      const workbook = XLSX.read(await file.arrayBuffer(), { cellDates: false, cellStyles: true });
       const sheets = workbook.SheetNames.map((sheetName) => ({
         name: sheetName,
-        matrix: XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], { header: 1, defval: "", raw: true }),
+        matrix: sheetMatrix(XLSX, workbook.Sheets[sheetName]),
+        highlights: sheetHighlights(XLSX, workbook.Sheets[sheetName]),
       }));
       const parsed = parseClassSheets(sheets);
       if (!parsed.classes.length) {
@@ -363,6 +365,7 @@ export default function ResourcePage({ resource }) {
         parent_name,
         registered_subjects,
         notes,
+        highlight,
       }) => ({
         full_name,
         call_name,
@@ -375,13 +378,14 @@ export default function ResourcePage({ resource }) {
         parent_name,
         registered_subjects,
         notes,
+        highlight,
       })),
     };
     setActionBusy(true);
     try {
       const result = await importClass(payload);
       setClassImportPreview(null);
-      setClassImportResult(result);
+      setClassImportResult({ ...result, warnings: sheet.warnings });
       notify(
         result.created
           ? `Đã tạo lớp “${result.class.name}” và nhập học sinh.`
@@ -447,7 +451,7 @@ export default function ResourcePage({ resource }) {
                 {classDetail.is_active ? "Khóa lớp" : "Mở lớp"}
               </button>
             </div>
-            <ClassDetailsPanel target={classDetail} />
+            <ClassDetailsPanel target={classDetail} notify={notify} />
           </>
         )
       ) : (
@@ -500,8 +504,8 @@ export default function ResourcePage({ resource }) {
                     />
                   </>
                 )}
-                <button type="button" className="plain-button" disabled={controller.loading} onClick={exportRows}>
-                  Xuất CSV
+                <button type="button" className="plain-button" disabled={busy || controller.loading || !visibleRows.length} onClick={exportRows}>
+                  Xuất Excel
                 </button>
                 {canCreate && <button onClick={() => controller.openForm(null)}>Thêm học sinh</button>}
               </div>
@@ -511,7 +515,7 @@ export default function ResourcePage({ resource }) {
               <div>
                 <h1>{titles[resource]}</h1>
                 <p className="muted">
-                  {controller.rows.length} {resource === "classes" ? "lớp học" : "bản ghi"}
+                  {controller.rows.length} {itemNames[resource]}
                 </p>
               </div>
               <div className="page-actions">
@@ -536,8 +540,8 @@ export default function ResourcePage({ resource }) {
                   </>
                 )}
                 {exportable && (
-                  <button type="button" className="plain-button" disabled={controller.loading} onClick={exportRows}>
-                    Xuất CSV
+                  <button type="button" className="plain-button" disabled={busy || controller.loading || !visibleRows.length} onClick={exportRows}>
+                    Xuất Excel
                   </button>
                 )}
                 {canCreate && <button onClick={() => controller.openForm(null)}>Thêm {createLabel}</button>}
@@ -563,6 +567,7 @@ export default function ResourcePage({ resource }) {
                   </ul>
                 </details>
               )}
+              <ImportWarnings warnings={classImportResult.warnings} />
             </div>
           )}
           {resource === "students" && importResult && (
@@ -581,6 +586,7 @@ export default function ResourcePage({ resource }) {
                   </ul>
                 </details>
               )}
+              <ImportWarnings warnings={importResult.warnings} />
             </div>
           )}
           {controller.error && (

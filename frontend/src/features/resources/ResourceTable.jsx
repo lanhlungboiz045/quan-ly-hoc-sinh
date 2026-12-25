@@ -88,6 +88,10 @@ export default function ResourceTable({
     if (resource === "classes" && column.key === "student_count") {
       return `${show(row, column.key)} học sinh`;
     }
+    if (column.key === "status" || column.key === "is_active") {
+      const active = column.key === "status" ? row.status === "ACTIVE" : row.is_active;
+      return <span className={`status-pill ${active ? "is-active" : "is-inactive"}`}>{show(row, column.key)}</span>;
+    }
     return show(row, column.key);
   }
 

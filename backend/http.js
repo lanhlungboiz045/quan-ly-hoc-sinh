@@ -1,7 +1,19 @@
+import { checkField, checkRecord, localToday, rules } from "../shared/validation.js";
+
+const DAY_MS = 86_400_000;
+
 export function intId(value) {
-  if (!/^\d+$/.test(String(value))) return NaN;
-  const parsed = Number(value);
-  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : NaN;
+  return checkField({ type: "id", label: "Mã" }, value).value || NaN;
+}
+
+// Kiểm tra dữ liệu gửi lên theo shared/validation.js; sai thì báo lỗi đầu tiên với mã 400.
+// Máy chủ có thể chạy theo giờ UTC nên "hôm nay" được nới thêm một ngày.
+export function validated(resource, body, { prefix = "", ...options } = {}) {
+  const today = localToday(new Date(Date.now() + DAY_MS));
+  const { values, errors } = checkRecord(resource, body ?? {}, { ...options, today });
+  const [message] = Object.values(errors);
+  if (message) throw badRequest(prefix + message);
+  return values;
 }
 
 export function requireIntId(value, label = "Mã bản ghi") {
@@ -60,12 +72,7 @@ export function requiredString(value, label) {
 }
 
 export function gradeLevel(value) {
-  if (value === undefined || value === null || value === "") return null;
-  const parsed = Number(value);
-  if (!Number.isInteger(parsed) || parsed < 6 || parsed > 9) throw badRequest("Khối phải từ 6 đến 9 (THCS).");
-  return parsed;
-}
-
-export function validateMoney(value) {
-  if (!Number.isSafeInteger(value) || value < 0) throw badRequest("Số tiền phải là số nguyên VND không âm.");
+  const result = checkField(rules.students.grade_level, value);
+  if (result.error) throw badRequest(result.error);
+  return result.value;
 }

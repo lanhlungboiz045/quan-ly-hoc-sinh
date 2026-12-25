@@ -12,6 +12,17 @@ export const titles = {
   users: "Quản lý giáo viên",
 };
 
+// Tên gọi một mục trong danh sách, dùng cho số lượng và tiêu đề biểu mẫu.
+export const itemNames = {
+  students: "học sinh",
+  classes: "lớp học",
+  schedules: "buổi học",
+  attendance: "lượt điểm danh",
+  grades: "bài đánh giá",
+  payments: "khoản học phí",
+  users: "giáo viên",
+};
+
 export function navFor(role) {
   return role === "ADMIN" ? adminNav : teacherNav;
 }

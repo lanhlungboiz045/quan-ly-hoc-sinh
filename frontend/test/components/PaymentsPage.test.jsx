@@ -89,7 +89,21 @@ describe("PaymentsPage", () => {
 
     expect(screen.getByText("Nguyễn An")).toBeInTheDocument();
     expect(screen.queryByText("Lê Chi")).not.toBeInTheDocument();
-    expect(screen.getByText("Đã thu tháng 2026-12").parentElement).toHaveTextContent("500.000");
+    expect(screen.getByText("Đã thu tháng 12/2026").parentElement).toHaveTextContent("500.000");
+  });
+
+  it("blocks a collection date that is blank or in the future", async () => {
+    renderPage(vi.fn());
+    await screen.findByText("Nguyễn An");
+    fireEvent.click(screen.getByRole("button", { name: "Thu tiền" }));
+    const date = screen.getByLabelText("Ngày thu");
+    const submit = screen.getByRole("button", { name: /^Thu 500\.000/ });
+    expect(submit).toBeEnabled();
+    fireEvent.change(date, { target: { value: "2099-01-01" } });
+    expect(submit).toBeDisabled();
+    expect(date).toHaveAccessibleDescription(/tương lai/);
+    fireEvent.change(date, { target: { value: "" } });
+    expect(submit).toBeDisabled();
   });
 
   it("formats collections and does not claim payment success when the API fails", async () => {
