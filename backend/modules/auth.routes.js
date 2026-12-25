@@ -10,38 +10,42 @@ function createLoginRateLimiter({ limit = 10, windowMs = 15 * 60 * 1000 } = {}) 
     const now = Date.now();
     if (now - lastCleanup >= windowMs) {
       for (const [key, entry] of attempts) {
-        if (entry.resetAt <= now) attempts.delete(key);
+        if (entry.resetAt <= now && !entry.pending) attempts.delete(key);
       }
       lastCleanup = now;
     }
 
     const key = req.ip || req.socket.remoteAddress || "unknown";
     let entry = attempts.get(key);
-    if (entry?.resetAt <= now) {
-      attempts.delete(key);
-      entry = undefined;
+    if (!entry) {
+      if (attempts.size >= 10_000) attempts.delete(attempts.keys().next().value);
+      entry = { failures: 0, pending: 0, resetAt: now + windowMs };
+      attempts.set(key, entry);
+    } else if (entry.resetAt <= now) {
+      entry.failures = 0;
+      entry.resetAt = now + windowMs;
     }
-    if (entry?.count >= limit) {
-      res.set("Retry-After", String(Math.ceil((entry.resetAt - now) / 1000)));
+
+    // Tính cả các lần đang xử lý, nếu không các yêu cầu song song sẽ cùng vượt qua giới hạn.
+    if (entry.failures + entry.pending >= limit) {
+      const retryMs = entry.failures >= limit ? entry.resetAt - now : 1000;
+      res.set("Retry-After", String(Math.ceil(retryMs / 1000)));
       return res.status(429).json({ error: "Quá nhiều lần đăng nhập không thành công. Vui lòng thử lại sau." });
     }
 
-    res.once("finish", () => {
-      if (res.statusCode === 401) {
-        if (!attempts.has(key) && attempts.size >= 10_000) {
-          const oldestKey = attempts.keys().next().value;
-          if (oldestKey !== undefined) attempts.delete(oldestKey);
-        }
-        const current = attempts.get(key);
-        const nextEntry = current?.resetAt > Date.now()
-          ? current
-          : { count: 0, resetAt: Date.now() + windowMs };
-        nextEntry.count += 1;
-        attempts.set(key, nextEntry);
-      } else if (res.statusCode < 400) {
-        attempts.delete(key);
-      }
-    });
+    entry.pending += 1;
+    let settled = false;
+    const settle = (failed, succeeded) => {
+      if (settled) return;
+      settled = true;
+      entry.pending -= 1;
+      if (failed) entry.failures += 1;
+      else if (succeeded) entry.failures = 0;
+      if (!entry.failures && !entry.pending && attempts.get(key) === entry) attempts.delete(key);
+    };
+    res.once("finish", () => settle(res.statusCode === 401, res.statusCode < 400));
+    // Client ngắt trước khi có phản hồi: tính là một lần sai để không lách được giới hạn.
+    res.once("close", () => settle(true, false));
     return next();
   };
 }

@@ -81,4 +81,32 @@ describe("AttendanceSessionPage", () => {
     expect(screen.queryByRole("dialog", { name: "Bỏ thay đổi chưa lưu?" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Có mặt" })).toHaveAttribute("aria-pressed", "true");
   });
+
+  it("types digits into the note without changing the attendance status", async () => {
+    const user = userEvent.setup();
+    renderPage(vi.fn());
+
+    await screen.findByText("Nguyễn An");
+    await user.click(screen.getByRole("button", { name: "Có mặt" }));
+    const note = screen.getByRole("textbox", { name: "Ghi chú cho Nguyễn An" });
+    await user.type(note, "trễ 10 phút, gọi 0912 234");
+
+    expect(note).toHaveValue("trễ 10 phút, gọi 0912 234");
+    expect(screen.getByRole("button", { name: "Có mặt" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("applies number shortcuts on a status button but ignores modifier combinations", async () => {
+    const user = userEvent.setup();
+    renderPage(vi.fn());
+
+    await screen.findByText("Nguyễn An");
+    const present = screen.getByRole("button", { name: "Có mặt" });
+    const [, second] = screen.getByRole("group", { name: "Chuyên cần của Nguyễn An" }).querySelectorAll("button");
+    await user.click(present);
+    await user.keyboard("{Control>}2{/Control}{Alt>}2{/Alt}{Meta>}2{/Meta}");
+    expect(present).toHaveAttribute("aria-pressed", "true");
+
+    await user.keyboard("2");
+    expect(second).toHaveAttribute("aria-pressed", "true");
+  });
 });

@@ -52,8 +52,10 @@ npm run seed:demo
 Nếu database đã có dữ liệu, lệnh sẽ dừng để tránh ghi đè. Để xóa toàn bộ dữ liệu ứng dụng rồi nạp lại bộ demo:
 
 ```powershell
-npm run seed:demo -- --reset
+node backend/seed-demo.js --reset
 ```
+
+Lệnh dừng lại và in ra database sắp bị xóa. Kiểm tra đúng database rồi chạy lại kèm `--confirm=...` như thông báo. Lệnh luôn bị từ chối khi `NODE_ENV=production`.
 
 Luôn dừng backend trước khi seed database. Tài khoản demo:
 

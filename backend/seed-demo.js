@@ -177,7 +177,21 @@ export async function seedDemo(db) {
       students: students.length,
       enrollments: enrollments.length,
     };
-  })();
+  });
+}
+
+export function assertDemoSeedAllowed({ args = [], env = process.env } = {}) {
+  if (env.NODE_ENV === "production") {
+    throw new Error("Không nạp dữ liệu mẫu khi NODE_ENV=production: tài khoản demo dùng mật khẩu công khai.");
+  }
+  if (!args.includes("--reset")) return;
+  if (!URL.canParse(env.DATABASE_URL)) throw new Error("DATABASE_URL must be a valid PostgreSQL connection string.");
+  // Kèm username vì các project Supabase có thể dùng chung host và tên database.
+  const { username, hostname, pathname } = new URL(env.DATABASE_URL);
+  const target = `${username}@${hostname}${pathname}`;
+  if (!args.includes(`--confirm=${target}`)) {
+    throw new Error(`--reset sẽ xóa toàn bộ dữ liệu trong ${target}. Nếu chắc chắn, chạy lại kèm --confirm=${target}`);
+  }
 }
 
 export async function resetDemoDatabase(db) {
@@ -188,8 +202,10 @@ export async function resetDemoDatabase(db) {
 const modulePath = fileURLToPath(import.meta.url);
 const invokedPath = process.argv[1] && path.resolve(process.argv[1]);
 if (invokedPath === modulePath) {
-  const db = createDatabase();
+  let db;
   try {
+    assertDemoSeedAllowed({ args: process.argv.slice(2) });
+    db = createDatabase();
     await initializeDatabase(db);
     if (process.argv.includes("--reset")) await resetDemoDatabase(db);
     const result = await seedDemo(db);
@@ -204,6 +220,6 @@ if (invokedPath === modulePath) {
     console.error(error.message);
     process.exitCode = 1;
   } finally {
-    await db.end();
+    await db?.end();
   }
 }

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import { types } from "pg";
-import { createDatabase, initializeDatabase } from "../db.js";
+import { createDatabase, initializeDatabase, withTransaction } from "../db.js";
 import { createTestDatabase } from "../pg-test-helper.js";
 
 test("keeps PostgreSQL DATE values as YYYY-MM-DD strings", () => {
@@ -15,6 +16,34 @@ test("maps PostgreSQL sslmode=require to encrypted transport without certificate
   } finally {
     await pool.end();
   }
+});
+
+test("survives idle connection errors and bounds the wait for a connection", async (t) => {
+  const log = t.mock.method(console, "error", () => {});
+  const pool = createDatabase("postgresql://user:password@localhost:5432/database?sslmode=disable");
+  try {
+    assert.doesNotThrow(() => pool.emit("error", new Error("Connection terminated unexpectedly"), {}));
+    assert.equal(log.mock.callCount(), 1);
+    assert.ok(pool.options.connectionTimeoutMillis > 0);
+  } finally {
+    await pool.end();
+  }
+});
+
+test("a connection lost during a transaction rejects instead of crashing", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const client = new EventEmitter();
+  let released = 0;
+  client.query = async () => ({ rows: [], rowCount: 0 });
+  client.release = () => { released++; };
+  const lost = new Error("Connection terminated unexpectedly");
+  await assert.rejects(withTransaction({ connect: async () => client }, async () => {
+    assert.equal(client.listenerCount("error"), 1);
+    client.emit("error", lost);
+    throw lost;
+  }), lost);
+  assert.equal(released, 1);
+  assert.equal(client.listenerCount("error"), 0);
 });
 
 test("rejects an invalid database URL without echoing its value", () => {

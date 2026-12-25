@@ -142,6 +142,10 @@ const performanceIndexes = [
 ];
 let nestedTransactionId = 0;
 
+function logConnectionError(error) {
+  console.error("Database connection lost:", error.message);
+}
+
 export function createDatabase(connectionString = process.env.DATABASE_URL) {
   if (typeof connectionString !== "string" || !connectionString.trim()) {
     throw new Error("DATABASE_URL must be set to a PostgreSQL connection string.");
@@ -161,7 +165,10 @@ export function createDatabase(connectionString = process.env.DATABASE_URL) {
   }
   // node-postgres treats sslmode=require as verify-full; PostgreSQL defines it as encrypted without certificate verification.
   parsedUrl.searchParams.set("sslmode", sslMode === "require" ? "no-verify" : sslMode);
-  return new Pool({ connectionString: parsedUrl.toString(), max: 10 });
+  const pool = new Pool({ connectionString: parsedUrl.toString(), max: 10, connectionTimeoutMillis: 10_000 });
+  // Pool tự thay kết nối hỏng; thiếu listener thì lỗi của kết nối rảnh sẽ làm sập tiến trình.
+  pool.on("error", logConnectionError);
+  return pool;
 }
 
 export async function withTransaction(db, work) {
@@ -179,6 +186,8 @@ export async function withTransaction(db, work) {
     }
   }
   const client = await db.connect();
+  // Pool không nghe lỗi của kết nối đang được mượn, nên phải tự nghe đến khi trả lại.
+  client.on?.("error", logConnectionError);
   try {
     await client.query("BEGIN");
     const result = await work(client);
@@ -192,6 +201,7 @@ export async function withTransaction(db, work) {
     }
     throw error;
   } finally {
+    client.off?.("error", logConnectionError);
     client.release();
   }
 }

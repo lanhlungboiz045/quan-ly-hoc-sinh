@@ -158,6 +158,7 @@ export default function AttendanceSessionPage() {
   }
 
   function handleKeyDown(event) {
+    if (event.ctrlKey || event.altKey || event.metaKey || event.target.closest?.("input")) return;
     const index = shortcutKeys.indexOf(event.key);
     if (index < 0) return;
     const row = event.target.closest?.("tr[data-enrollment]");
@@ -318,7 +319,7 @@ export default function AttendanceSessionPage() {
 
       {roster.length > 0 && (
         <p className="session-hint">
-          Mẹo: chọn trạng thái bằng phím 1–4 sau khi bấm vào một dòng. Nghỉ có phép không bị tính vào mẫu số chuyên cần.
+          Mẹo: chọn trạng thái bằng phím 1–4 sau khi bấm vào một nút trạng thái. Nghỉ có phép không bị tính vào mẫu số chuyên cần.
         </p>
       )}
       {pendingScheduleId && (
