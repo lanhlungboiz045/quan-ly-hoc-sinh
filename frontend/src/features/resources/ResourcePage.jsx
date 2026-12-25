@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { keys, OPTION_STALE_MS, invalidateRelated } from "../../lib/queries.js";
-import { assignClassTeachers, createResource, leaveEnrollment, listResource, listStudents } from "../../api.js";
+import { assignClassTeachers, createResource, createStudent, leaveEnrollment, listResource, listStudents } from "../../api.js";
 import ConfirmDialog from "../../components/ConfirmDialog.jsx";
 import { downloadCsv } from "../../lib/csv.js";
 import { getToday } from "../../lib/clock.js";
@@ -16,8 +16,10 @@ import {
   TeacherAssignmentDialog,
 } from "./ClassActionDialogs.jsx";
 import { csvConfig } from "./csvConfig.js";
+import { parseStudentSheets, studentNameKey } from "./excelImport.js";
 import ResourceFormDialog from "./ResourceFormDialog.jsx";
 import ResourceTable from "./ResourceTable.jsx";
+import StudentImportDialog from "./StudentImportDialog.jsx";
 import useResourceController from "./useResourceController.js";
 
 export default function ResourcePage({ resource }) {
@@ -35,6 +37,10 @@ export default function ResourcePage({ resource }) {
   const [leaveTarget, setLeaveTarget] = useState(null);
   const [leaveEnrollmentId, setLeaveEnrollmentId] = useState("");
   const [actionBusy, setActionBusy] = useState(false);
+  const [importResult, setImportResult] = useState(null);
+  const [importPreview, setImportPreview] = useState(null);
+  const [importProgress, setImportProgress] = useState(null);
+  const importInputRef = useRef(null);
   const busy = controller.busy || actionBusy;
   const classDetail = resource === "classes" && classId
     ? controller.rows.find((row) => Number(row.id) === Number(classId))
@@ -173,6 +179,89 @@ export default function ResourcePage({ resource }) {
     if (config) downloadCsv(`${config.name}-${getToday()}.csv`, config.headers, visibleRows.map(config.values));
   }
 
+  async function importStudents(event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setActionBusy(true);
+    setImportResult(null);
+    try {
+      const XLSX = await import("xlsx");
+      // Đọc raw để ô ngày là số serial; tự quy đổi ở parseStudentSheets cho khỏi lệch múi giờ.
+      const workbook = XLSX.read(await file.arrayBuffer(), { cellDates: false });
+      const sheets = workbook.SheetNames.map((name) => ({
+        name,
+        matrix: XLSX.utils.sheet_to_json(workbook.Sheets[name], { header: 1, defval: "", raw: true }),
+      }));
+      const parsed = parseStudentSheets(sheets, { gradeLevel: 9 });
+      if (!parsed.students.length) {
+        notify("Không tìm thấy học sinh hợp lệ trong file Excel.", "error");
+        return;
+      }
+      const existing = await client.fetchQuery({
+        queryKey: keys.students(""),
+        queryFn: () => listStudents(""),
+        staleTime: OPTION_STALE_MS,
+      });
+      const existingNames = new Set((existing || []).map((student) => studentNameKey(student.full_name)));
+      const fresh = parsed.students.filter((student) => !existingNames.has(studentNameKey(student.full_name)));
+      setImportPreview({
+        ...parsed,
+        fileName: file.name,
+        gradeLevel: 9,
+        existingCount: parsed.students.length - fresh.length,
+        fresh,
+      });
+    } catch (error) {
+      notify(error.message || "Không đọc được file Excel.", "error");
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
+  async function confirmImport() {
+    if (!importPreview) return;
+    const rows = importPreview.fresh.map(({ full_name, date_of_birth, contact_phone, address, notes }) => ({
+      full_name,
+      date_of_birth,
+      contact_phone,
+      address,
+      notes,
+      grade_level: importPreview.gradeLevel,
+    }));
+    const preview = importPreview;
+    setActionBusy(true);
+    setImportProgress({ done: 0, total: rows.length });
+    let imported = 0;
+    const errors = [];
+    try {
+      for (let index = 0; index < rows.length; index++) {
+        try {
+          await createStudent(rows[index]);
+          imported++;
+        } catch (error) {
+          errors.push(`${rows[index].full_name}: ${error.message}`);
+        }
+        setImportProgress({ done: index + 1, total: rows.length });
+      }
+      await invalidateRelated(client, "students");
+      setImportResult({
+        imported,
+        total: rows.length,
+        errors,
+        existingCount: preview.existingCount,
+        duplicateCount: preview.duplicates.length,
+        invalidCount: preview.invalidRows.length,
+      });
+      setImportPreview(null);
+    } catch (error) {
+      notify(error.message, "error");
+    } finally {
+      setActionBusy(false);
+      setImportProgress(null);
+    }
+  }
+
   return (
     <section>
       {resource === "classes" && classId ? (
@@ -247,6 +336,26 @@ export default function ResourcePage({ resource }) {
                 </select>
               </label>
               <div className="student-toolbar-actions">
+                {canCreate && (
+                  <>
+                    <button
+                      type="button"
+                      className="plain-button"
+                      disabled={busy || controller.loading}
+                      onClick={() => importInputRef.current?.click()}
+                    >
+                      Nhập Excel
+                    </button>
+                    <input
+                      ref={importInputRef}
+                      type="file"
+                      accept=".xlsx,.xls"
+                      hidden
+                      aria-label="Nhập danh sách học sinh từ Excel"
+                      onChange={importStudents}
+                    />
+                  </>
+                )}
                 <button type="button" className="plain-button" disabled={controller.loading} onClick={exportRows}>
                   Xuất CSV
                 </button>
@@ -269,6 +378,24 @@ export default function ResourcePage({ resource }) {
                 )}
                 {canCreate && <button onClick={() => controller.openForm(null)}>Thêm {createLabel}</button>}
               </div>
+            </div>
+          )}
+          {resource === "students" && importResult && (
+            <div className="notice" role="status">
+              Đã nhập {importResult.imported}/{importResult.total} học sinh.
+              {importResult.existingCount > 0 && ` Bỏ qua ${importResult.existingCount} học sinh đã có trong sổ.`}
+              {importResult.duplicateCount > 0 && ` Bỏ qua ${importResult.duplicateCount} dòng trùng trong file.`}
+              {importResult.invalidCount > 0 && ` Bỏ qua ${importResult.invalidCount} dòng lỗi.`}
+              {importResult.errors.length > 0 && (
+                <details>
+                  <summary>{importResult.errors.length} dòng lỗi khi lưu</summary>
+                  <ul>
+                    {importResult.errors.map((error, i) => (
+                      <li key={i}>{error}</li>
+                    ))}
+                  </ul>
+                </details>
+              )}
             </div>
           )}
           {controller.error && (
@@ -366,6 +493,16 @@ export default function ResourcePage({ resource }) {
         onEnrollmentChange={setLeaveEnrollmentId}
         onClose={() => setLeaveTarget(null)}
         onSubmit={saveLeave}
+      />
+      <StudentImportDialog
+        preview={importPreview}
+        busy={busy}
+        progress={importProgress}
+        onGradeLevelChange={(gradeLevel) =>
+          setImportPreview((current) => (current ? { ...current, gradeLevel } : current))
+        }
+        onClose={() => setImportPreview(null)}
+        onSubmit={confirmImport}
       />
     </section>
   );

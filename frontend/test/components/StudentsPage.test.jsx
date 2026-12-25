@@ -8,6 +8,7 @@ import { SessionContext } from "../../src/lib/session.js";
 const api = vi.hoisted(() => ({
   assignClassTeachers: vi.fn(),
   createResource: vi.fn(),
+  createStudent: vi.fn(),
   leaveEnrollment: vi.fn(),
   listResource: vi.fn(),
   listStudents: vi.fn(),

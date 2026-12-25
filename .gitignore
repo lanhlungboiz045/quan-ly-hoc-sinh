@@ -12,6 +12,9 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 # Runtime data
 backend/data.sqlite
 backend/data.demo.sqlite
+# Local student workbooks may contain personal information
+/*.xlsx
+/*.xls
 pids
 *.pid
 *.seed

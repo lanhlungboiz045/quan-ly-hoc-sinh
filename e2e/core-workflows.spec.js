@@ -128,6 +128,7 @@ test("teacher is restricted to assigned-class screens", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Học sinh" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Học phí" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Điểm" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Nhập Excel" })).toHaveCount(0);
 
   await page.goto(`${baseURL}/#/payments`);
   await expect(page).toHaveURL(/#\/students$/);
