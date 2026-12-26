@@ -289,6 +289,22 @@ describe("entering scores", () => {
     expect(api.saveClassAssessment.mock.calls[1]).toEqual(api.saveClassAssessment.mock.calls[0]);
   });
 
+  it("keeps a new assessment to be renamed when the class already has the same one", async () => {
+    const message = "Lớp đã có bài kiểm tra cùng tên, ngày và điểm tối đa.";
+    api.saveClassAssessment.mockRejectedValueOnce(Object.assign(new Error(message), { status: 409 }));
+    const { user, notify } = await openNew();
+    await user.type(screen.getByRole("textbox", { name: "Tên bài" }), "Bài 1");
+    await user.type(score("Nguyễn An"), "8");
+    await user.click(button("Lưu"));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    expect(screen.queryByRole("button", { name: "Tải bản mới" })).not.toBeInTheDocument();
+    expect(score("Nguyễn An")).toHaveValue("8");
+    await user.type(screen.getByRole("textbox", { name: "Tên bài" }), " lần 2");
+    await user.click(button("Lưu"));
+    await waitFor(() => expect(notify).toHaveBeenCalledWith("Đã lưu điểm bài Bài 1 lần 2."));
+  });
+
   it("loads the new version after a conflict only once the typed scores are given up", async () => {
     api.saveClassAssessment.mockRejectedValueOnce(conflict());
     const { user } = await openQuiz();

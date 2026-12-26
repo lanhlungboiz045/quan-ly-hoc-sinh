@@ -146,7 +146,8 @@ export default function AssessmentEditor({ classId, gradebook, original, onDone,
     setErrors({ fields: {}, cells });
     setProblem({
       message: offScreen ? `${error.message} Có ô sai không nằm trong bảng đang mở, hãy tải bản mới.` : error.message,
-      canReload: error.status === 409 || offScreen || kind === "reload",
+      // Bài mới bị trùng thì chỉ cần đổi tên; tải bản mới sẽ bỏ hết điểm vừa gõ.
+      canReload: original !== null && (error.status === 409 || offScreen || kind === "reload"),
     });
     focusTarget.current = firstWrong({ fields: {}, cells }, draft.rows) || `[data-action="${kind}"]`;
   }

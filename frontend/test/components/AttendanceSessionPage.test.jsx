@@ -212,6 +212,22 @@ describe("AttendanceSessionPage", () => {
     expect(discardDialog()).not.toBeInTheDocument();
   });
 
+  it("returns to Today without an error when the session is deleted while the question is open", async () => {
+    const user = userEvent.setup();
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { queryClient, router } = renderPage(vi.fn());
+    await markPresent(user);
+    await act(() => router.navigate("/schedules"));
+    expect(discardDialog()).toBeInTheDocument();
+
+    api.getAttendanceSession.mockRejectedValue(Object.assign(new Error("Không tìm thấy buổi học."), { status: 404 }));
+    await act(() => queryClient.invalidateQueries({ queryKey: ["attendance-session"] }));
+    expect(await screen.findByText("Trang Hôm nay")).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/today");
+    expect(discardDialog()).not.toBeInTheDocument();
+    expect(logged).not.toHaveBeenCalled();
+  });
+
   it("returns to Today when no session is given", async () => {
     renderPage(vi.fn(), "/attendance");
 

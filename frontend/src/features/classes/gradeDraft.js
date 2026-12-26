@@ -13,6 +13,8 @@ export const scoreText = (value) => String(value).replace(".", ",");
 export function parseScore(text) {
   const trimmed = text.trim();
   if (!trimmed) return { value: null };
+  // "1.000" có thể là một nghìn viết kiểu Việt Nam: hỏi lại thay vì hiểu thành 1.
+  if (/\.\d{3}$/.test(trimmed)) return { error: NOT_A_NUMBER };
   return /^-?\d+([.,]\d+)?$/.test(trimmed) ? { value: Number(trimmed.replace(",", ".")) } : { error: NOT_A_NUMBER };
 }
 

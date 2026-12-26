@@ -4,14 +4,15 @@ import { useBlocker } from "react-router-dom";
 /**
  * Một chỗ hỏi duy nhất cho mọi cách rời màn đang có thay đổi chưa lưu: liên kết, nút Quay lại, đóng hoặc tải lại tab.
  * isLeaving({ currentLocation, nextLocation }) phải là hàm cố định (khai báo ngoài component hoặc useCallback).
+ * enabled: false thì không chặn nữa dù còn thay đổi, ví dụ khi màn tự chuyển trang vì dữ liệu không còn.
  * asking: địa chỉ đang chờ người dùng đồng ý, hoặc null khi không phải hỏi.
  */
-export default function useUnsavedGuard(dirty, isLeaving) {
+export default function useUnsavedGuard(dirty, isLeaving, enabled = true) {
   // Đọc qua ref cập nhật trong layout effect: <Navigate> tự động chạy ngay sau đó phải thấy giá trị mới nhất.
   const guarded = useRef(false);
   useLayoutEffect(() => {
-    guarded.current = dirty;
-  }, [dirty]);
+    guarded.current = dirty && enabled;
+  }, [dirty, enabled]);
   const blocker = useBlocker(useCallback((move) => guarded.current && isLeaving(move), [isLeaving]));
 
   // Mỗi lần bị chặn chỉ được đi tiếp một lần; gọi lại lần hai thì router báo lỗi.
@@ -22,6 +23,7 @@ export default function useUnsavedGuard(dirty, isLeaving) {
     blocker.proceed();
   }, [blocker]);
   // Hết thay đổi chưa lưu (người dùng bỏ, hoặc lượt lưu đang chạy vừa xong) thì đi tiếp.
+  // Không xét enabled: khi guard bị tắt, màn đã tự chuyển trang và lần chặn này không còn hiệu lực.
   useEffect(() => {
     if (!dirty) leave();
   }, [dirty, leave]);

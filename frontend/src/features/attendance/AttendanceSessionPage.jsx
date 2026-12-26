@@ -96,7 +96,7 @@ export default function AttendanceSessionPage() {
 
   // Chỉ 404 của chính buổi học mới có nghĩa là buổi không còn.
   const sessionGone = !scheduleId || sessionQuery.error?.status === 404;
-  const { asking, stay } = useUnsavedGuard(dirty && !sessionGone, leavesSession);
+  const { asking, stay } = useUnsavedGuard(dirty, leavesSession, !sessionGone);
 
   // Tải lại danh sách lịch nhiều nhất một lần cho mỗi buổi được mở, để không lặp mãi.
   const { isFetching: schedulesFetching, refetch: refetchSchedules } = schedulesQuery;

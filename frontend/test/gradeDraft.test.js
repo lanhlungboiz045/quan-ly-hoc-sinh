@@ -35,6 +35,15 @@ test("parseScore reads Vietnamese decimals and keeps blank apart from zero", () 
   }
 });
 
+test("a dot before exactly three digits is refused because it may be a thousands separator", () => {
+  for (const text of ["1.000", "8.125", " 1.000 "]) {
+    assert.deepEqual(parseScore(text), { error: "Điểm phải là số, ví dụ 8 hoặc 8,5." }, text);
+  }
+  assert.deepEqual([parseScore("8.5"), parseScore("8.50"), parseScore("1000")], [{ value: 8.5 }, { value: 8.5 }, { value: 1000 }]);
+  const draft = { ...createDraft(gradebook(), null, today), title: "Bài 2", max_score: "1.000" };
+  assert.deepEqual(validateDraft(draft, null).fields, { max_score: "Điểm tối đa phải là số, ví dụ 10." });
+});
+
 test("createDraft lists active students and only those who left with a score", () => {
   const { draft } = openQuiz();
   assert.deepEqual(draft.rows.map((row) => [row.student_id, row.grade_id, row.score, row.note]), [

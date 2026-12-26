@@ -125,7 +125,7 @@ function ClassGrades({ classRow }) {
     const fresh = await getClassGrades(classRow.id);
     await queryClient.cancelQueries({ queryKey });
     queryClient.setQueryData(queryKey, fresh);
-    if (original && fresh.assessments.some((assessment) => isSameAssessment(assessment, original))) open(original, fresh);
+    if (fresh.assessments.some((assessment) => isSameAssessment(assessment, original))) open(original, fresh);
     else close(original);
   }
 
