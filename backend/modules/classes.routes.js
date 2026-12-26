@@ -1,5 +1,6 @@
 import express from "express";
 import { requireAdmin } from "../auth.js";
+import { requireAssignedClass } from "../permissions.js";
 import { badRequest, gradeLevel, requireIntId, validated, wrap } from "../http.js";
 import { highlightValue, studentPayload } from "../studentPayload.js";
 
@@ -11,7 +12,15 @@ function classPayload(body) {
 
 export function createClassesRouter(db, store) {
   const router = express.Router();
-  router.get("/", requireAdmin, wrap(async (req, res) => res.json(await store.listClasses({ includeInactive: true }))));
+  const teacherId = (req) => req.user.role === "TEACHER" ? req.user.id : undefined;
+  // Đọc một lớp: không có lớp thì 404, rồi mới kiểm tra giáo viên có được phân công.
+  const readClass = (handler) => wrap(async (req, res) => {
+    const id = requireIntId(req.params.id, "Lớp học");
+    if (!await store.classExists(id)) return res.status(404).json({ error: "Không tìm thấy lớp học." });
+    if (!await requireAssignedClass(db, req, res, id)) return;
+    await handler(req, res, id);
+  });
+  router.get("/", wrap(async (req, res) => res.json(await store.listClasses({ includeInactive: true, teacherId: teacherId(req) }))));
   router.post("/", requireAdmin, wrap(async (req, res) => {
     const data = classPayload(req.body);
     res.status(201).json(await store.createClass({ name: data.name, description: data.description, monthlyFeeVnd: data.monthly_fee_vnd, gradeLevel: data.grade_level }));
@@ -35,8 +44,13 @@ export function createClassesRouter(db, store) {
     });
     res.status(201).json(await store.importClass({ name, gradeLevel: grade, students }));
   }));
-  router.get("/:id/roster", requireAdmin, wrap(async (req, res) => {
-    res.json(await store.listRoster(requireIntId(req.params.id, "Lớp học")));
+  router.get("/:id", readClass(async (req, res, id) => res.json(await store.classDetail(id, { teacherId: teacherId(req) }))));
+  router.get("/:id/roster", readClass(async (req, res, id) => res.json(await store.listRoster(id))));
+  router.get("/:id/sessions", readClass(async (req, res, id) => res.json(await store.classSessions(id))));
+  router.get("/:id/attendance", readClass(async (req, res, id) => {
+    const { month } = req.query;
+    if (typeof month !== "string" || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw badRequest("Tháng phải theo định dạng YYYY-MM.");
+    res.json(await store.classAttendance(id, month));
   }));
   router.post("/:id/roster", requireAdmin, wrap(async (req, res) => {
     const classId = requireIntId(req.params.id, "Lớp học");

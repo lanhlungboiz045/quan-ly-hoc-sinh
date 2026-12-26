@@ -1,7 +1,8 @@
-import { isValidDate, localDateString } from "./dates.js";
+import { isValidDate, localDateString, toWallClock } from "./dates.js";
 import { sessionsOverlap } from "../shared/weeklySessions.js";
 import { withTransaction } from "./db.js";
 import { badRequest, HttpError } from "./http.js";
+import { changed, many, one } from "./query.js";
 
 const clean = (value) => typeof value === "string" ? value.trim() : "";
 const userColumns = "id, username, display_name, role, is_active, created_at, updated_at";
@@ -34,21 +35,6 @@ async function insertStudentRecord(executor, data) {
   return row.id;
 }
 
-async function one(executor, sql, values = []) {
-  const result = await executor.query(sql, values);
-  return result.rows[0];
-}
-
-async function many(executor, sql, values = []) {
-  const result = await executor.query(sql, values);
-  return result.rows;
-}
-
-async function changed(executor, sql, values = []) {
-  const result = await executor.query(sql, values);
-  return (result.rowCount ?? result.affectedRows ?? result.rows.length) > 0;
-}
-
 function activeStatus(due, paid) {
   return paid === 0 ? "UNPAID" : paid >= due ? "PAID" : "PARTIAL";
 }
@@ -70,7 +56,10 @@ function addDays(date, days) {
   return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
 }
 
-export function createStore(db, { today = localDateString } = {}) {
+// Giờ địa phương hiện tại, cùng định dạng với giờ buổi học.
+const localNow = () => toWallClock(new Date().toISOString());
+
+export function createStore(db, { today = localDateString, now = localNow } = {}) {
   const getUser = (id, executor = db) => one(executor, `SELECT ${userColumns} FROM users WHERE id = $1`, [id]);
 
   async function getStudent(id, executor = db) {
@@ -117,8 +106,8 @@ export function createStore(db, { today = localDateString } = {}) {
   }
 
   // Buổi học kèm sĩ số vào đúng ngày đó (cùng điều kiện với attendanceRoster) và số em đã điểm danh.
-  // condition nhận biểu thức SQL của ngày buổi học và so nó với các giá trị trong dates ($1, $2).
-  function listDaySessions({ condition, dates, teacherId, order = "sc.starts_at, sc.id", having = "" }) {
+  // condition nhận biểu thức SQL của ngày buổi học và lọc bằng các giá trị trong values ($1, $2).
+  function listDaySessions({ condition, values, teacherId, order = "sc.starts_at, sc.id", having = "" }) {
     const day = "substring(sc.starts_at from 1 for 10)";
     return many(db, `SELECT sc.id, sc.class_id, c.name AS class_name, sc.starts_at, sc.ends_at, sc.location,
         COUNT(e.id) AS student_count, COUNT(a.id) AS marked_count
@@ -127,9 +116,9 @@ export function createStore(db, { today = localDateString } = {}) {
         AND (e.left_on IS NULL OR e.left_on >= ${day}::date)
       LEFT JOIN attendance_records a ON a.schedule_id = sc.id AND a.enrollment_id = e.id
       WHERE ${condition(day)}
-        ${teacherId ? `AND EXISTS (SELECT 1 FROM class_teachers ct WHERE ct.class_id = sc.class_id AND ct.teacher_id = $${dates.length + 1})` : ""}
+        ${teacherId ? `AND EXISTS (SELECT 1 FROM class_teachers ct WHERE ct.class_id = sc.class_id AND ct.teacher_id = $${values.length + 1})` : ""}
       GROUP BY sc.id, c.name ${having}
-      ORDER BY ${order}`, teacherId ? [...dates, teacherId] : dates);
+      ORDER BY ${order}`, teacherId ? [...values, teacherId] : values);
   }
 
   // Vắng chưa báo phụ huynh, mọi ngày, cũ nhất trước.
@@ -154,6 +143,54 @@ export function createStore(db, { today = localDateString } = {}) {
         AND NOT EXISTS (SELECT 1 FROM payments p JOIN enrollments e ON e.id = p.enrollment_id
           WHERE e.class_id = c.id AND p.billing_month = $1)`, [month, date]);
     return { month, students_owing: owing.count, classes_without_invoices: missing.count };
+  }
+
+  // Lớp kèm sĩ số và giáo viên. Có teacherId là xem theo giáo viên: chỉ lớp được phân công, bỏ học phí.
+  async function selectClasses({ includeInactive = false, teacherId, classId } = {}) {
+    const where = [];
+    const values = [];
+    if (!includeInactive) where.push("classes.is_active = TRUE");
+    if (classId) { values.push(classId); where.push(`classes.id = $${values.length}`); }
+    if (teacherId) {
+      values.push(teacherId);
+      where.push(`EXISTS (SELECT 1 FROM class_teachers ct WHERE ct.class_id = classes.id AND ct.teacher_id = $${values.length})`);
+    }
+    const rows = await many(db, `SELECT classes.*,
+      (SELECT COUNT(DISTINCT e.student_id) FROM enrollments e JOIN students s ON s.id = e.student_id
+        WHERE e.class_id = classes.id AND e.status = 'ACTIVE' AND s.status = 'ACTIVE') AS student_count,
+      COALESCE(json_agg(json_build_object('id', users.id, 'display_name', users.display_name))
+        FILTER (WHERE users.id IS NOT NULL), '[]'::json) AS teachers
+      FROM classes LEFT JOIN class_teachers ON class_teachers.class_id = classes.id
+      LEFT JOIN users ON users.id = class_teachers.teacher_id
+      ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
+      GROUP BY classes.id ORDER BY classes.name`, values);
+    if (teacherId) for (const row of rows) delete row.monthly_fee_vnd;
+    return rows;
+  }
+
+  // Mọi buổi của một lớp kèm sĩ số và số em đã điểm danh, mới nhất trước.
+  function listClassSessions(classId) {
+    return listDaySessions({ condition: () => "sc.class_id = $1", values: [classId], order: "sc.starts_at DESC, sc.id DESC" });
+  }
+
+  // Buổi mà nút "Điểm danh" của lớp mở: buổi hôm nay đầu tiên chưa xong, buổi cuối hôm nay, rồi buổi gần nhất đã qua.
+  async function attendanceSessionId(classId) {
+    const date = today();
+    const sessions = await listClassSessions(classId);
+    const current = sessions.filter((session) => session.starts_at.slice(0, 10) === date).reverse();
+    const session = current.find((row) => row.marked_count < row.student_count)
+      ?? current.at(-1)
+      ?? sessions.find((row) => row.starts_at.slice(0, 10) < date);
+    return session?.id ?? null;
+  }
+
+  async function classTuition(classId) {
+    const month = today().slice(0, 7);
+    const row = await one(db, `SELECT COUNT(DISTINCT e.student_id) FILTER (WHERE p.due_amount_vnd > p.paid_amount_vnd) AS students_owing,
+        COUNT(*) AS invoice_count
+      FROM payments p JOIN enrollments e ON e.id = p.enrollment_id
+      WHERE p.billing_month = $1 AND e.class_id = $2`, [month, classId]);
+    return { month, students_owing: row.students_owing, has_invoices: row.invoice_count > 0 };
   }
 
   return {
@@ -207,16 +244,53 @@ export function createStore(db, { today = localDateString } = {}) {
     async revokeSessionTokenHash(tokenHash) {
       await db.query("DELETE FROM sessions WHERE token_hash = $1", [tokenHash]);
     },
-    async listClasses({ includeInactive = false } = {}) {
-      return many(db, `SELECT classes.*,
-        (SELECT COUNT(DISTINCT e.student_id) FROM enrollments e JOIN students s ON s.id = e.student_id
-          WHERE e.class_id = classes.id AND e.status = 'ACTIVE' AND s.status = 'ACTIVE') AS student_count,
-        COALESCE(json_agg(json_build_object('id', users.id, 'display_name', users.display_name))
-          FILTER (WHERE users.id IS NOT NULL), '[]'::json) AS teachers
-        FROM classes LEFT JOIN class_teachers ON class_teachers.class_id = classes.id
-        LEFT JOIN users ON users.id = class_teachers.teacher_id
-        ${includeInactive ? "" : "WHERE classes.is_active = TRUE"}
-        GROUP BY classes.id ORDER BY classes.name`);
+    listClasses({ includeInactive = false, teacherId } = {}) {
+      return selectClasses({ includeInactive, teacherId });
+    },
+    async classExists(id) {
+      return Boolean(await one(db, "SELECT 1 FROM classes WHERE id = $1", [id]));
+    },
+    async classDetail(id, { teacherId } = {}) {
+      const [row] = await selectClasses({ includeInactive: true, teacherId, classId: id });
+      if (!row) return undefined;
+      const nextSession = await one(db, `SELECT id, starts_at, ends_at, location FROM schedules
+        WHERE class_id = $1 AND ends_at > $2 ORDER BY starts_at, id LIMIT 1`, [id, now()]);
+      const { name, description, grade_level, is_active, student_count, teachers } = row;
+      const detail = {
+        id: row.id, name, description, grade_level, is_active, student_count, teachers,
+        next_session: nextSession ?? null,
+        attendance_session_id: await attendanceSessionId(id),
+      };
+      if (teacherId) return detail;
+      return { ...detail, monthly_fee_vnd: row.monthly_fee_vnd, tuition: await classTuition(id) };
+    },
+    async classSessions(id) {
+      return { date: today(), sessions: await listClassSessions(id) };
+    },
+    // Chuyên cần một tháng, mỗi em một dòng dù học nhiều đợt. statuses thiếu khóa nghĩa là em không học buổi đó.
+    async classAttendance(id, month) {
+      const sessions = await many(db, `SELECT id, starts_at FROM schedules
+        WHERE class_id = $1 AND left(starts_at, 7) = $2 ORDER BY starts_at, id`, [id, month]);
+      const day = "substring(sc.starts_at from 1 for 10)::date";
+      // Điều kiện theo học giống attendanceRoster. Hai đợt cùng khớp một buổi: ưu tiên lượt đã điểm danh,
+      // rồi đợt đang ACTIVE, rồi đợt mới nhất.
+      const rows = await many(db, `SELECT m.schedule_id, m.student_id, s.full_name, m.status,
+          (SELECT CASE WHEN bool_or(e.status = 'ACTIVE') THEN NULL ELSE MAX(e.left_on) END FROM enrollments e
+            WHERE e.class_id = $1 AND e.student_id = m.student_id) AS left_on
+        FROM (SELECT DISTINCT ON (sc.id, e.student_id) sc.id AS schedule_id, e.student_id, a.status
+          FROM schedules sc JOIN enrollments e ON e.class_id = sc.class_id AND e.joined_on <= ${day}
+            AND (e.left_on IS NULL OR e.left_on >= ${day})
+          LEFT JOIN attendance_records a ON a.schedule_id = sc.id AND a.enrollment_id = e.id
+          WHERE sc.class_id = $1 AND left(sc.starts_at, 7) = $2
+          ORDER BY sc.id, e.student_id, (a.id IS NOT NULL) DESC, (e.status = 'ACTIVE') DESC, e.id DESC) m
+        JOIN students s ON s.id = m.student_id
+        ORDER BY s.full_name, s.id`, [id, month]);
+      const students = new Map();
+      for (const { schedule_id: scheduleId, student_id, full_name, left_on, status } of rows) {
+        if (!students.has(student_id)) students.set(student_id, { student_id, full_name, left_on, statuses: {} });
+        students.get(student_id).statuses[scheduleId] = status ?? "";
+      }
+      return { month, sessions, students: [...students.values()] };
     },
     async createClass({ name, description = "", monthlyFeeVnd = 0, gradeLevel = null }) {
       const row = await one(db, "INSERT INTO classes(name, description, monthly_fee_vnd, grade_level) VALUES ($1, $2, $3, $4) RETURNING id", [clean(name), clean(description), monthlyFeeVnd, gradeLevel]);
@@ -648,12 +722,12 @@ export function createStore(db, { today = localDateString } = {}) {
     // Dữ liệu trang Hôm nay; có teacherId là xem theo giáo viên: chỉ lớp được phân công, không có vắng và học phí.
     async todayOverview({ teacherId } = {}) {
       const date = today();
-      const sessions = await listDaySessions({ condition: (day) => `${day} = $1`, dates: [date], teacherId });
+      const sessions = await listDaySessions({ condition: (day) => `${day} = $1`, values: [date], teacherId });
       const [nextSession] = sessions.length ? [] : await listDaySessions({
-        condition: (day) => `${day} > $1`, dates: [date], teacherId, order: "sc.starts_at, sc.id LIMIT 1",
+        condition: (day) => `${day} > $1`, values: [date], teacherId, order: "sc.starts_at, sc.id LIMIT 1",
       });
       const unfinished = await listDaySessions({
-        condition: (day) => `${day} < $1 AND ${day} >= $2`, dates: [date, addDays(date, -7)], teacherId,
+        condition: (day) => `${day} < $1 AND ${day} >= $2`, values: [date, addDays(date, -7)], teacherId,
         having: "HAVING COUNT(a.id) < COUNT(e.id)", order: "sc.starts_at DESC, sc.id DESC",
       });
       const overview = { date, sessions, next_session: nextSession ?? null, unfinished };

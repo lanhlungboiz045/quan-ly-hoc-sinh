@@ -37,7 +37,7 @@ function resolveTrustProxy(option) {
 
 export function createApp(db, options = {}) {
   const app = express();
-  const store = createStore(db, { today: options.today });
+  const store = createStore(db, { today: options.today, now: options.now });
 
   app.disable("x-powered-by");
   if (resolveTrustProxy(options.trustProxy)) app.set("trust proxy", 1);
