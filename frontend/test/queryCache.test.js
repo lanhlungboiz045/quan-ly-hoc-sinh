@@ -99,6 +99,14 @@ test("mọi thay đổi của lớp đều làm mới từng phần của trang 
   client.clear();
 });
 
+test("lịch tuần có khóa riêng theo tuần, lớp, giáo viên và được làm mới bởi mọi thay đổi liên quan", () => {
+  assert.deepEqual(keys.week("2026-12-28", 3), ["week", "2026-12-28", "3", ""]);
+  assert.deepEqual(keys.week("2026-12-28", "", 7), ["week", "2026-12-28", "", "7"]);
+  for (const resource of ["students", "enrollments", "classes", "assignment", "users", "schedules", "attendance"]) {
+    assert.ok(affectedKeys(resource).some((key) => key.length === 1 && key[0] === "week"), resource);
+  }
+});
+
 test("cache lựa chọn mới còn fresh nên fetchQuery không gửi lần hai", async () => {
   const client = createQueryClient();
   let requests = 0;

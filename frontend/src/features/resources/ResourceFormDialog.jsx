@@ -120,11 +120,11 @@ function FormBody({ resource, teacher, form, options, busy, onChange, onClose, o
 }
 
 export default function ResourceFormDialog(props) {
-  const { resource, form, busy, onClose } = props;
+  const { resource, form, title, busy, onClose } = props;
   if (!form) return null;
   return (
     <Dialog
-      title={`${form.id ? "Sửa" : "Thêm"} ${itemNames[resource]}`}
+      title={title || `${form.id ? "Sửa" : "Thêm"} ${itemNames[resource]}`}
       initialFocusSelector=".form-grid input, .form-grid select, .form-grid textarea"
       busy={busy}
       onClose={onClose}

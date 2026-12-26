@@ -1,0 +1,268 @@
+import { useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { isValidDate } from "../../../../shared/validation.js";
+import { getWeek, listResource } from "../../api.js";
+import { TableSkeleton } from "../../components/LoadingSkeleton.jsx";
+import { getToday } from "../../lib/clock.js";
+import { formatDay } from "../../lib/format.js";
+import { paramsFromLocation, toPath } from "../../lib/hashRoute.js";
+import { keys, OPTION_STALE_MS } from "../../lib/queries.js";
+import { useSession } from "../../lib/session.js";
+import { createFormValues } from "../resources/formValues.js";
+import SessionDialog from "./SessionDialog.jsx";
+import SessionFormDialog from "./SessionFormDialog.jsx";
+import useSessionActions from "./useSessionActions.js";
+import WeeklyScheduleDialog from "./WeeklyScheduleDialog.jsx";
+import WeekGrid from "./WeekGrid.jsx";
+import { shiftWeek, weekDays, weekStart } from "./weekState.js";
+
+const optionQuery = (name) => ({
+  queryKey: keys.option(name),
+  queryFn: () => listResource(name),
+  staleTime: OPTION_STALE_MS,
+});
+
+// Bộ lọc trong URL chỉ có tác dụng khi hộp chọn cũng hiện được nó; danh sách chưa tải xong thì tạm tin.
+const knownId = (value, items) =>
+  /^\d+$/.test(value || "") && (!items || items.some((item) => String(item.id) === value)) ? value : "";
+
+function weekRange(monday) {
+  const days = weekDays(monday);
+  return `${formatDay(days[0]).slice(0, 5)} – ${formatDay(days[6]).slice(0, 5)}`;
+}
+
+function LoadError({ children, busy, onRetry }) {
+  return (
+    <div className="notice error" role="alert">
+      {children}{" "}
+      <button type="button" className="plain-button" disabled={busy} onClick={onRetry}>
+        Thử lại
+      </button>
+    </div>
+  );
+}
+
+function FilterSelect({ label, value, all, items, onChange }) {
+  return (
+    <label>
+      {label}
+      <select value={value} onChange={(event) => onChange(event.target.value)}>
+        <option value="">{all}</option>
+        {items.map((item) => (
+          <option key={item.id} value={item.id}>
+            {item.name || item.display_name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+// draft giữ ngày đang gõ: đổi giá trị ô theo tuần vừa nhảy tới sẽ cắt ngang việc gõ. Rời ô thì lại hiện thứ Hai của tuần.
+function WeekJump({ monday, onJump }) {
+  const [draft, setDraft] = useState(null);
+  return (
+    <label>
+      Xem tuần có ngày
+      <input
+        type="date"
+        value={draft ?? monday}
+        onBlur={() => setDraft(null)}
+        onChange={(event) => {
+          const text = event.target.value;
+          setDraft(text);
+          if (isValidDate(text)) onJump(weekStart(text));
+        }}
+      />
+    </label>
+  );
+}
+
+export default function WeekPage() {
+  const { user, notify } = useSession();
+  const client = useQueryClient();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [form, setForm] = useState(null);
+  // Mọi buổi học đã tải cho hộp thoại tạo lịch; null là đang đóng.
+  const [weeklyExisting, setWeeklyExisting] = useState(null);
+  const [opening, setOpening] = useState(false);
+  const titleRef = useRef(null);
+  const gridRef = useRef(null);
+  const openedId = useRef(null);
+  const closing = useRef(false);
+
+  const admin = user.role === "ADMIN";
+  const classQuery = useQuery({ ...optionQuery("classes"), enabled: admin });
+  const teacherQuery = useQuery({ ...optionQuery("users"), enabled: admin });
+  const failedOptions = [classQuery, teacherQuery].filter((query) => query.isError);
+  const classes = admin ? classQuery.data : user.classes || [];
+
+  const params = paramsFromLocation(location);
+  const monday = weekStart(isValidDate(params.week) ? params.week : getToday());
+  const classId = knownId(params.class, classes);
+  const teacherId = admin ? knownId(params.teacher, teacherQuery.data) : "";
+  const weekQuery = useQuery({
+    queryKey: keys.week(monday, classId, teacherId),
+    queryFn: () => getWeek({ from: monday, classId, teacherId }),
+  });
+  const { data } = weekQuery;
+  const today = data?.date ?? getToday();
+  const selected = data?.sessions.find((session) => String(session.id) === params.session);
+  const selectedId = selected?.id;
+
+  // Biểu mẫu sửa thuộc về buổi đang mở: buổi đóng lại (cả bằng nút Quay lại) thì bỏ.
+  if (form?.id && form.id !== selectedId) setForm(null);
+
+  useEffect(() => {
+    closing.current = false;
+  }, [location]);
+
+  // Hộp thoại mở thẳng từ liên kết không nhớ nút nào đã mở nó, nên trang tự trả tiêu điểm.
+  useEffect(() => {
+    if (!selectedId && openedId.current) {
+      const button = gridRef.current?.querySelector(`[data-session="${openedId.current}"]`);
+      (button || titleRef.current).focus();
+    }
+    openedId.current = selectedId;
+  }, [selectedId]);
+
+  // Thay mục lịch sử: nút Quay lại rời trang thay vì đi lùi từng tuần. Chuyển tuần hay lọc đều bỏ buổi đang mở.
+  const show = (changes) => navigate(toPath("schedules", { ...params, session: "", ...changes }), { replace: true });
+
+  const openSession = (session) =>
+    navigate(toPath("schedules", { ...params, session: session.id }), { state: { openedHere: true } });
+
+  function closeSession() {
+    // Lùi lịch sử không có hiệu lực ngay: bấm Đóng hai lần liền không được lùi hai mục.
+    if (closing.current) return;
+    closing.current = true;
+    if (location.state?.openedHere) navigate(-1);
+    else show({});
+  }
+
+  const actions = useSessionActions({
+    onDone(id) {
+      if (!id) {
+        setForm(null);
+        setWeeklyExisting(null);
+      } else if (String(id) === params.session) closeSession();
+    },
+  });
+
+  async function openWeekly() {
+    if (opening) return;
+    setOpening(true);
+    try {
+      const [existing] = await Promise.all([
+        client.fetchQuery({ queryKey: keys.schedules, queryFn: () => listResource("schedules"), staleTime: 0 }),
+        admin && client.fetchQuery(optionQuery("classes")),
+      ]);
+      setWeeklyExisting(existing);
+    } catch (error) {
+      notify(error.message, "error");
+    } finally {
+      setOpening(false);
+    }
+  }
+
+  return (
+    <section>
+      <div className="week-toolbar">
+        <div className="week-nav">
+          <button type="button" className="plain-button" onClick={() => show({ week: shiftWeek(monday, -1) })}>
+            ‹ Tuần trước
+          </button>
+          <h2 ref={titleRef} tabIndex={-1} aria-live="polite">
+            {weekRange(monday)}
+          </h2>
+          <button type="button" className="plain-button" onClick={() => show({ week: shiftWeek(monday, 1) })}>
+            Tuần sau ›
+          </button>
+          <button type="button" className="plain-button" onClick={() => show({ week: "" })}>
+            Tuần này
+          </button>
+        </div>
+        <div className="week-actions">
+          <button
+            type="button"
+            className="plain-button"
+            disabled={opening}
+            onClick={() => setForm({ ...createFormValues("schedules"), class_id: classId })}
+          >
+            Thêm buổi
+          </button>
+          <button type="button" onClick={openWeekly}>
+            {opening ? "Đang mở…" : "Tạo lịch theo tuần"}
+          </button>
+        </div>
+      </div>
+      <div className="week-filters">
+        <WeekJump monday={monday} onJump={(week) => show({ week })} />
+        <FilterSelect label="Lớp" all="Tất cả lớp" value={classId} items={classes || []} onChange={(value) => show({ class: value })} />
+        {admin && (
+          <FilterSelect
+            label="Giáo viên"
+            all="Tất cả giáo viên"
+            value={teacherId}
+            items={teacherQuery.data || []}
+            onChange={(value) => show({ teacher: value })}
+          />
+        )}
+      </div>
+      {failedOptions.length > 0 && (
+        <LoadError
+          busy={failedOptions.some((query) => query.isFetching)}
+          onRetry={() => failedOptions.forEach((query) => query.refetch())}
+        >
+          Không tải được danh sách lớp và giáo viên.
+        </LoadError>
+      )}
+      {weekQuery.isError && (
+        <LoadError busy={weekQuery.isFetching} onRetry={() => weekQuery.refetch()}>
+          Không tải được lịch học.
+        </LoadError>
+      )}
+      {weekQuery.isPending && <TableSkeleton columns={7} rows={4} />}
+      {data &&
+        (data.sessions.length ? (
+          <WeekGrid ref={gridRef} monday={monday} today={today} sessions={data.sessions} onOpen={openSession} />
+        ) : (
+          <div className="empty-state">
+            <strong>
+              {monday === weekStart(today) ? "Tuần này chưa có buổi học." : `Tuần ${weekRange(monday)} chưa có buổi học.`}
+            </strong>
+          </div>
+        ))}
+      {selected && (
+        <SessionDialog
+          key={selectedId}
+          session={selected}
+          today={today}
+          busy={actions.busy}
+          onClose={closeSession}
+          actions={{ edit: (session) => setForm(createFormValues("schedules", session)), remove: actions.remove }}
+        />
+      )}
+      {form && (
+        <SessionFormDialog
+          form={form}
+          classes={classes || []}
+          busy={actions.busy}
+          onClose={() => setForm(null)}
+          onSubmit={actions.save}
+        />
+      )}
+      {weeklyExisting && (
+        <WeeklyScheduleDialog
+          classes={classes || []}
+          existing={weeklyExisting}
+          busy={actions.busy}
+          onClose={() => setWeeklyExisting(null)}
+          onSubmit={actions.saveWeekly}
+        />
+      )}
+    </section>
+  );
+}

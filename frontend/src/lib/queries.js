@@ -18,6 +18,7 @@ export const keys = {
   trends: (month) => ["reports", "trends", month],
   payments: (month, classId) => ["payments", month, String(classId || "")],
   schedules: ["resource", "schedules"],
+  week: (from, classId, teacherId) => ["week", from, String(classId || ""), String(teacherId || "")],
   resource: (name, filter = "") => ["resource", name, ...(filter ? [filter] : [])],
   students: (query, classId) => ["students", query || "", ...(classId ? [String(classId)] : [])],
   // Nằm dưới ["students"] để tự làm mới cùng mọi thay đổi học sinh và xếp lớp.
@@ -35,6 +36,7 @@ export function affectedKeys(resource) {
   const overview = ["overview"];
   const trends = ["reports", "trends"];
   const classPages = ["class"];
+  const weeks = ["week"];
   const enrollmentDependencies = [
     keys.resource("enrollments"),
     keys.option("enrollments"),
@@ -44,6 +46,7 @@ export function affectedKeys(resource) {
     ["attendance-session"],
     ["payments"],
     classPages,
+    weeks,
     overview,
     keys.today,
   ];
@@ -62,17 +65,18 @@ export function affectedKeys(resource) {
         ["attendance-session"],
         ["payments"],
         classPages,
+        weeks,
         overview,
         keys.today,
       ];
     case "assignment":
-      return [keys.resource("classes"), keys.option("classes"), keys.schedules, keys.option("schedules"), ["students"], classPages, keys.today];
+      return [keys.resource("classes"), keys.option("classes"), keys.schedules, keys.option("schedules"), ["students"], classPages, weeks, keys.today];
     case "users":
-      return [...own, keys.resource("classes"), keys.option("classes"), classPages];
+      return [...own, keys.resource("classes"), keys.option("classes"), classPages, weeks];
     case "schedules":
-      return [...own, ["attendance-session"], classPages, overview, trends, keys.today];
+      return [...own, ["attendance-session"], classPages, weeks, overview, trends, keys.today];
     case "attendance":
-      return [...own, ["attendance-session"], classPages, overview, trends, keys.today];
+      return [...own, ["attendance-session"], classPages, weeks, overview, trends, keys.today];
     case "grades":
       return [classPages, overview];
     case "payments":

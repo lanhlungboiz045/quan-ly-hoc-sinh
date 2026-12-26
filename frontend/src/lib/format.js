@@ -40,7 +40,6 @@ export function show(row, key) {
   if (key.endsWith("_vnd")) return formatMoney(value);
   if (key === "date_of_birth") return formatDay(value);
   if (key === "billing_month") return formatMonth(value);
-  if (["starts_at", "ends_at"].includes(key)) return formatDateTime(value);
   return statusNames[value] || value || "—";
 }
 

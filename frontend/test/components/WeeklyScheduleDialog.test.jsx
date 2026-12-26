@@ -58,6 +58,17 @@ describe("WeeklyScheduleDialog", () => {
     expect(onSubmit.mock.calls[0][0].sessions).toHaveLength(3);
   });
 
+  it("names a clash with a cancelled session", async () => {
+    const { user } = open([
+      { class_id: 3, starts_at: "2027-01-04T17:30:00", ends_at: "2027-01-04T19:00:00", cancelled_at: "2026-12-26T02:00:00.000Z" },
+      { class_id: 3, starts_at: "2027-01-06T17:30:00", ends_at: "2027-01-06T19:00:00", cancelled_at: "2026-12-26T02:00:00.000Z" },
+      { class_id: 3, starts_at: "2027-01-06T18:00:00", ends_at: "2027-01-06T19:30:00", cancelled_at: null },
+    ]);
+    await fill(user);
+    expect(screen.getByRole("checkbox", { name: /04\/01\/2027.*\(đã báo nghỉ\)/ })).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: /06\/01\/2027.*\(trùng buổi đã có\)/ })).toBeDisabled();
+  });
+
   it("explains what is missing or wrong instead of submitting", async () => {
     const { user, onSubmit } = open();
     await user.click(screen.getByRole("button", { name: "Tạo buổi học" }));

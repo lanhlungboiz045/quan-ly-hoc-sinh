@@ -65,7 +65,11 @@ export default function WeeklyScheduleDialog({ classes, existing, busy, onClose,
     if (!ready) return [];
     const taken = existing.filter((row) => String(row.class_id) === classId);
     return buildWeeklySessions({ from, to, slots: Object.fromEntries(JSON.parse(slotKey)) })
-      .map((session) => ({ ...session, clash: taken.some((row) => sessionsOverlap(row, session)) }));
+      .map((session) => {
+        const clashes = taken.filter((row) => sessionsOverlap(row, session));
+        if (!clashes.length) return session;
+        return { ...session, clash: clashes.every((row) => row.cancelled_at) ? "đã báo nghỉ" : "trùng buổi đã có" };
+      });
   }, [ready, existing, classId, from, to, slotKey]);
   const chosen = planned.filter((session) => !session.clash && !excluded.includes(dayOf(session)));
   let listError;
@@ -207,13 +211,13 @@ export default function WeeklyScheduleDialog({ classes, existing, busy, onClose,
                   <label key={day} className="weekly-check">
                     <input
                       type="checkbox"
-                      disabled={session.clash}
+                      disabled={Boolean(session.clash)}
                       checked={!session.clash && !excluded.includes(day)}
                       onChange={() => setExcluded((current) => toggleIn(current, day))}
                     />
                     <span>
                       {weekdayName(day)}, {formatDay(day)}, {session.starts_at.slice(11)}–{session.ends_at.slice(11)}
-                      {session.clash && " (trùng buổi đã có)"}
+                      {session.clash && ` (${session.clash})`}
                     </span>
                   </label>
                 );
