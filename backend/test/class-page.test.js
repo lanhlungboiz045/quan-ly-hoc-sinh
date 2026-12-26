@@ -211,6 +211,20 @@ test("monthly attendance takes the active enrollment, else the newest, when both
   ]);
 });
 
+test("monthly attendance prefers the active enrollment over a newer inactive one", async () => {
+  const math = await addClass("Toán 9A");
+  const session = await addSession(math, "2026-12-10");
+  const active = await addStudent(math, "An");
+  await mark(session, active, "LATE");
+  // API không tạo được đợt đã rút mới hơn đợt đang học, nên chèn thẳng.
+  const { rows } = await db.query(`INSERT INTO enrollments(class_id, student_id, status, joined_on, left_on)
+    VALUES ($1, $2, 'INACTIVE', '2026-12-05', '2026-12-15') RETURNING id`, [math.id, active.student_id]);
+  await db.query("INSERT INTO attendance_records(schedule_id, enrollment_id, status) VALUES ($1, $2, 'ABSENT')", [session.id, rows[0].id]);
+
+  const { students } = await get(`/${math.id}/attendance?month=2026-12`);
+  assert.deepEqual(students.map((row) => [row.left_on, row.statuses[session.id]]), [[null, "LATE"]]);
+});
+
 test("monthly attendance marks unrecorded sessions with an empty status", async () => {
   const math = await addClass("Toán 9A");
   const binh = await addStudent(math, "Trần Thị Bình");

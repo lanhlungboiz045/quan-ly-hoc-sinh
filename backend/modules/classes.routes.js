@@ -1,6 +1,7 @@
 import express from "express";
 import { requireAdmin } from "../auth.js";
 import { requireAssignedClass } from "../permissions.js";
+import { classGradebook, deleteAssessment, saveAssessment } from "../gradebook.js";
 import { badRequest, gradeLevel, requireIntId, validated, wrap } from "../http.js";
 import { highlightValue, studentPayload } from "../studentPayload.js";
 
@@ -13,7 +14,7 @@ function classPayload(body) {
 export function createClassesRouter(db, store) {
   const router = express.Router();
   const teacherId = (req) => req.user.role === "TEACHER" ? req.user.id : undefined;
-  // Đọc một lớp: không có lớp thì 404, rồi mới kiểm tra giáo viên có được phân công.
+  // Việc trên một lớp: không có lớp thì 404, rồi mới kiểm tra giáo viên có được phân công.
   const readClass = (handler) => wrap(async (req, res) => {
     const id = requireIntId(req.params.id, "Lớp học");
     if (!await store.classExists(id)) return res.status(404).json({ error: "Không tìm thấy lớp học." });
@@ -52,6 +53,9 @@ export function createClassesRouter(db, store) {
     if (typeof month !== "string" || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw badRequest("Tháng phải theo định dạng YYYY-MM.");
     res.json(await store.classAttendance(id, month));
   }));
+  router.get("/:id/grades", readClass(async (req, res, id) => res.json(await classGradebook(db, id))));
+  router.put("/:id/grades", readClass(async (req, res, id) => res.json(await saveAssessment(db, id, req.body))));
+  router.delete("/:id/grades", readClass(async (req, res, id) => res.json(await deleteAssessment(db, id, req.query))));
   router.post("/:id/roster", requireAdmin, wrap(async (req, res) => {
     const classId = requireIntId(req.params.id, "Lớp học");
     const data = studentPayload(req.body);

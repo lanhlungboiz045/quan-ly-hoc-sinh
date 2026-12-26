@@ -28,10 +28,12 @@ export function optionalIntId(value, label = "Mã bản ghi") {
 }
 
 export class HttpError extends Error {
-  constructor(message, status = 400) {
+  // details: dữ liệu thêm trả kèm câu báo lỗi, ví dụ danh sách ô sai.
+  constructor(message, status = 400, details = {}) {
     super(message);
     this.name = "HttpError";
     this.status = status;
+    this.details = details;
   }
 }
 
@@ -44,7 +46,7 @@ export function failure(res, error) {
     return res.status(409).json({ error: "Bản ghi đang được sử dụng hoặc vi phạm quy tắc dữ liệu." });
   }
   if (error instanceof HttpError) {
-    return res.status(error.status).json({ error: error.message });
+    return res.status(error.status).json({ ...error.details, error: error.message });
   }
   if (error?.type === "entity.parse.failed") {
     return res.status(400).json({ error: "Dữ liệu gửi lên không hợp lệ." });
