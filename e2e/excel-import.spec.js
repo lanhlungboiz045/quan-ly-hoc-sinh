@@ -148,11 +148,11 @@ test("admin downloads the Excel template and imports a student filled into it", 
   const workbook = XLSX.read(fs.readFileSync(downloadedPath), { cellDates: false });
   expect(workbook.SheetNames).toEqual(["Danh sách học sinh", "Hướng dẫn"]);
   const headers = XLSX.utils.sheet_to_json(workbook.Sheets["Danh sách học sinh"], { header: 1, defval: "", raw: true })[2];
-  expect(headers.slice(0, 6)).toEqual(["STT", "Họ và tên", "Tên gọi", "Khối", "Ngày sinh", "Giới tính"]);
+  expect(headers.slice(0, 5)).toEqual(["STT", "Họ và tên", "Tên gọi", "Ngày sinh", "Giới tính"]);
 
   XLSX.utils.sheet_add_aoa(
     workbook.Sheets["Danh sách học sinh"],
-    [[1, "Hoàng Thị Mẫu", "Mẫu", 8, "05/03/2012", "Nữ", "8A1", "THCS Mẫu", "Sơn Tây", "Lý Mẫu", "0912345678", 1, "", "", "Nhập theo mẫu"]],
+    [[1, "Hoàng Thị Mẫu", "Mẫu", "05/03/2012", "Nữ", "8A1", "THCS Mẫu", "Sơn Tây", "Lý Mẫu", "0912345678", 1, "", "", "Nhập theo mẫu"]],
     { origin: "A5" },
   );
   const filledPath = writeWorkbook(workbook);
@@ -168,6 +168,7 @@ test("admin downloads the Excel template and imports a student filled into it", 
     await expect(dialog.getByRole("row", { name: /Hoàng Thị Mẫu/ })).toContainText("05/03/2012");
     await expect(dialog.getByRole("row", { name: /Hoàng Thị Mẫu/ })).toContainText("0912345678");
 
+    await dialog.getByLabel("Khối lớp áp dụng cho học sinh nhập mới").selectOption({ label: "Khối 8" });
     await dialog.getByRole("button", { name: "Nhập 1 học sinh" }).click();
     const notice = page.locator(".notice").filter({ hasText: "Đã nhập" });
     await expect(notice).toContainText("Đã nhập 1/1 học sinh.");

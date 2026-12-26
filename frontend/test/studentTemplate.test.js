@@ -20,22 +20,21 @@ test("template follows the paper roster and imports nothing while it is empty", 
   const sheets = sheetsOf(read(file));
   assert.deepEqual(sheets.map((sheet) => sheet.name), [STUDENT_TEMPLATE_SHEET, STUDENT_GUIDE_SHEET]);
   assert.deepEqual(sheets[0].matrix[2], [
-    "STT", "Họ và tên", "Tên gọi", "Khối", "Ngày sinh", "Giới tính", "Đang học", "", "Địa chỉ (thôn)", "Họ tên bố/mẹ",
+    "STT", "Họ và tên", "Tên gọi", "Ngày sinh", "Giới tính", "Đang học", "", "Địa chỉ (thôn)", "Họ tên bố/mẹ",
     "Số ĐT liên hệ", "Đăng ký học Toán", "Đăng ký học Văn", "Đăng ký học Anh", "Ghi chú",
   ]);
-  assert.deepEqual(sheets[0].matrix[3].slice(6, 8), ["Lớp", "Trường THCS"]);
+  assert.deepEqual(sheets[0].matrix[3].slice(5, 7), ["Lớp", "Trường THCS"]);
 
   const parsed = parseStudentSheets(sheets);
   assert.deepEqual([parsed.totalRows, parsed.warnings.length, parsed.invalidRows.length], [0, 0, 0]);
   assert.deepEqual(parsed.skippedSheets.map((sheet) => sheet.name), [STUDENT_GUIDE_SHEET]);
 });
 
-test("template keeps phone zeros and offers choices for gender and grade", () => {
+test("template keeps phone zeros and offers choices for gender", () => {
   const xml = partOf(createStudentTemplateFile(XLSX), "/xl/worksheets/sheet1.xml");
-  assert.match(xml, /<dataValidation [^>]*sqref="F5:F\d+"[^>]*>.*?<formula1>"Nam,Nữ"<\/formula1>/);
-  assert.match(xml, /<formula1>"6,7,8,9"<\/formula1>/);
+  assert.match(xml, /<dataValidation [^>]*sqref="E5:E\d+"[^>]*>.*?<formula1>"Nam,Nữ"<\/formula1>/);
   assert.match(xml, /<pane [^>]*ySplit="4"/);
-  const style = Number(/<c r="K5" s="(\d+)"/.exec(xml)[1]);
+  const style = Number(/<c r="J5" s="(\d+)"/.exec(xml)[1]);
   const xfs = partOf(createStudentTemplateFile(XLSX), "/xl/styles.xml").split("<cellXfs")[1].match(/<xf [^>]*>/g);
   assert.match(xfs[style], /numFmtId="49"/);
 });
@@ -43,19 +42,19 @@ test("template keeps phone zeros and offers choices for gender and grade", () =>
 test("every column filled into the template is imported", () => {
   const workbook = read(createStudentTemplateFile(XLSX));
   XLSX.utils.sheet_add_aoa(workbook.Sheets[STUDENT_TEMPLATE_SHEET], [
-    [1, "Nguyễn Mẫu An", "An", 8, "10/07/2012", "Nam", "8A1", "THCS Mẫu", "Thôn Đông", "Lý Mẫu", "0912345678", 1, "", 1, "Học muộn"],
-    [2, "Trần Mẫu Bình", "", "", "", "", "", "", "", "", 987654321],
+    [1, "Nguyễn Mẫu An", "An", "10/07/2012", "Nam", "8A1", "THCS Mẫu", "Thôn Đông", "Lý Mẫu", "0912345678", 1, "", 1, "Học muộn"],
+    [2, "Trần Mẫu Bình", "", "", "", "", "", "", "", 987654321],
   ], { origin: "A5" });
   const { students, warnings } = parseStudentSheets(sheetsOf(workbook), { gradeLevel: 9 });
   assert.equal(warnings.length, 0);
   assert.equal(students.length, 2);
   assert.deepEqual(students[0], {
     source_sheet: STUDENT_TEMPLATE_SHEET,
-    full_name: "Nguyễn Mẫu An", call_name: "An", grade_level: 8, grade_from_file: true, date_of_birth: "2012-07-10", gender: "Nam",
+    full_name: "Nguyễn Mẫu An", call_name: "An", grade_level: 9, date_of_birth: "2012-07-10", gender: "Nam",
     school_class: "8A1", school_name: "THCS Mẫu", address: "Thôn Đông", parent_name: "Lý Mẫu", contact_phone: "0912345678",
     registered_subjects: "Toán, Anh", notes: "Học muộn",
   });
-  assert.deepEqual([students[1].grade_level, students[1].grade_from_file, students[1].contact_phone], [9, undefined, "0987654321"]);
+  assert.deepEqual([students[1].grade_level, students[1].contact_phone], [9, "0987654321"]);
 });
 
 test("exported student list imports back without losing a field", () => {
