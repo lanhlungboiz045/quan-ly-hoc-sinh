@@ -1,7 +1,8 @@
 import express from "express";
 import { toWallClock } from "../dates.js";
 import { requireAssignedClass } from "../permissions.js";
-import { optionalIntId, requireIntId, validated, wrap } from "../http.js";
+import { MAX_BULK_SESSIONS } from "../../shared/weeklySessions.js";
+import { badRequest, optionalIntId, requireIntId, validated, wrap } from "../http.js";
 
 function schedulePayload(body) {
   return validated("schedules", {
@@ -22,6 +23,19 @@ export function createSchedulesRouter(db, store) {
     const classId = requireIntId(req.body?.class_id, "Lớp học");
     if (!await requireAssignedClass(db, req, res, classId)) return;
     res.status(201).json(await store.createSchedule(schedulePayload(req.body), req.user.id));
+  }));
+  // Tạo cả loạt buổi học của một lớp; sai một buổi thì không tạo buổi nào.
+  router.post("/bulk", wrap(async (req, res) => {
+    const classId = requireIntId(req.body?.class_id, "Lớp học");
+    if (!await requireAssignedClass(db, req, res, classId)) return;
+    const { sessions, location, notes } = req.body;
+    if (!Array.isArray(sessions) || !sessions.length || sessions.length > MAX_BULK_SESSIONS) {
+      throw badRequest(`Mỗi lần tạo từ 1 đến ${MAX_BULK_SESSIONS} buổi học.`);
+    }
+    const rows = sessions.map((session) => schedulePayload({
+      class_id: classId, location, notes, starts_at: session?.starts_at, ends_at: session?.ends_at,
+    }));
+    res.status(201).json(await store.createSchedules(classId, rows, req.user.id));
   }));
   router.patch("/:id", wrap(async (req, res) => {
     const id = requireIntId(req.params.id, "Buổi học");

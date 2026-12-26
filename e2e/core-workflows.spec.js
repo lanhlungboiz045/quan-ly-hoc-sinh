@@ -123,6 +123,33 @@ test("attendance edits save and persist after reload", async ({ page }) => {
   await expect(page.getByRole("group", { name: `Chuyên cần của ${student.full_name}` }).getByRole("button", { name: "Có mặt" })).toHaveAttribute("aria-pressed", "true");
 });
 
+test("weekly pattern creates many sessions at once and skips them the second time", async ({ page }) => {
+  await login(page, baseURL);
+  await api(page, "POST", "/api/classes", { name: "Toán lịch tuần", grade_level: 9, description: "", monthly_fee_vnd: 0 });
+  await page.getByRole("button", { name: "Lịch học" }).click();
+  await page.getByRole("button", { name: "Tạo lịch theo tuần" }).click();
+  const dialog = page.getByRole("dialog", { name: "Tạo lịch theo tuần" });
+  const fill = async () => {
+    await dialog.getByRole("combobox").selectOption({ label: "Toán lịch tuần" });
+    await dialog.getByRole("button", { name: "Thứ Hai" }).click();
+    await dialog.getByRole("button", { name: "Thứ Năm" }).click();
+    await dialog.getByLabel("Giờ bắt đầu").fill("17:30");
+    await dialog.getByLabel("Giờ kết thúc").fill("19:00");
+    await dialog.getByLabel("Từ ngày").fill("2027-01-04");
+    await dialog.getByLabel("Đến ngày").fill("2027-01-31");
+  };
+  await fill();
+  await dialog.getByRole("checkbox", { name: /Thứ Năm, 07\/01\/2027/ }).uncheck();
+  await dialog.getByRole("button", { name: "Tạo 7 buổi học" }).click();
+  await expect(page.locator(".notice, [role=status]").filter({ hasText: "Đã tạo 7 buổi học." }).first()).toBeVisible();
+  await expect(page.getByText("7 buổi học", { exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "Tạo lịch theo tuần" }).click();
+  await fill();
+  await expect(dialog.getByRole("button", { name: "Tạo 1 buổi học" })).toBeVisible();
+  await expect(dialog.getByRole("checkbox", { name: /trùng buổi đã có/ })).toHaveCount(7);
+});
+
 test("payments generate invoices, collect partial amounts and print-ready receipt data", async ({ page }) => {
   await login(page, baseURL);
   const student = await createStudentFixture(page, "Học sinh học phí E2E");

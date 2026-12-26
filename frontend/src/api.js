@@ -4,5 +4,5 @@ export { generateInvoices, listPayments, updatePayment } from "./api/payments.js
 export { addRosterStudent, listRoster, assignClassTeachers, importClass, leaveEnrollment, setTeacherActive } from "./api/classes.js";
 export { request, setUnauthorizedHandler } from "./api/http.js";
 export { reportOverview, reportTrends } from "./api/reports.js";
-export { createResource, deleteResource, listResource, updateResource } from "./api/resources.js";
+export { createResource, createSchedules, deleteResource, listResource, updateResource } from "./api/resources.js";
 export { createStudent, deleteStudent, listStudents, updateStudent } from "./api/students.js";

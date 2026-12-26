@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { keys, OPTION_STALE_MS, invalidateRelated } from "../../lib/queries.js";
-import { assignClassTeachers, createResource, createStudent, importClass, leaveEnrollment, listResource, listStudents } from "../../api.js";
+import { assignClassTeachers, createResource, createSchedules, createStudent, importClass, leaveEnrollment, listResource, listStudents } from "../../api.js";
 import ConfirmDialog from "../../components/ConfirmDialog.jsx";
 import { exportTable, saveExcel } from "../../lib/excelFile.js";
 import { gradesExport } from "../../lib/exportConfig.js";
@@ -10,6 +10,7 @@ import { getToday } from "../../lib/clock.js";
 import { itemNames, titles } from "../../lib/nav.js";
 import { useSession } from "../../lib/session.js";
 import { TableSkeleton } from "../../components/LoadingSkeleton.jsx";
+import WeeklyScheduleDialog from "../schedules/WeeklyScheduleDialog.jsx";
 import ClassImportDialog from "./ClassImportDialog.jsx";
 import ClassDetailsPanel from "./ClassDetailsPanel.jsx";
 import {
@@ -43,6 +44,7 @@ export default function ResourcePage({ resource }) {
   const [assignedTeacherIds, setAssignedTeacherIds] = useState([]);
   const [leaveTarget, setLeaveTarget] = useState(null);
   const [leaveEnrollmentId, setLeaveEnrollmentId] = useState("");
+  const [weeklyOpen, setWeeklyOpen] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
   const [importResult, setImportResult] = useState(null);
   const [importPreview, setImportPreview] = useState(null);
@@ -71,6 +73,20 @@ export default function ResourcePage({ resource }) {
           : resource === "schedules"
             ? "buổi học"
             : "mục";
+
+  async function saveWeekly(values) {
+    setActionBusy(true);
+    try {
+      const { created, skipped } = await createSchedules(values);
+      setWeeklyOpen(false);
+      notify(`Đã tạo ${created} buổi học.${skipped ? ` Bỏ qua ${skipped} buổi trùng giờ.` : ""}`);
+      await invalidateRelated(client, "schedules");
+    } catch (error) {
+      notify(error.message, "error");
+    } finally {
+      setActionBusy(false);
+    }
+  }
 
   async function enroll(row) {
     try {
@@ -544,7 +560,20 @@ export default function ResourcePage({ resource }) {
                     Xuất Excel
                   </button>
                 )}
-                {canCreate && <button onClick={() => controller.openForm(null)}>Thêm {createLabel}</button>}
+                {canCreate && (
+                  <button
+                    type="button"
+                    className={resource === "schedules" ? "plain-button" : undefined}
+                    onClick={() => controller.openForm(null)}
+                  >
+                    Thêm {createLabel}
+                  </button>
+                )}
+                {resource === "schedules" && (
+                  <button type="button" disabled={busy || controller.loading} onClick={() => setWeeklyOpen(true)}>
+                    Tạo lịch theo tuần
+                  </button>
+                )}
               </div>
             </div>
           )}
@@ -607,7 +636,7 @@ export default function ResourcePage({ resource }) {
                   : `Chưa có ${titles[resource].toLocaleLowerCase("vi")} nào.`}
               </strong>
               <p>{controller.rows.length ? "Thử đổi từ khóa hoặc trạng thái lọc." : "Dữ liệu sẽ xuất hiện ở đây sau khi được ghi vào sổ lớp."}</p>
-              {canCreate && (
+              {canCreate && resource !== "schedules" && (
                 <button type="button" onClick={() => controller.openForm(null)}>
                   Thêm {createLabel}
                 </button>
@@ -641,6 +670,15 @@ export default function ResourcePage({ resource }) {
         onClose={() => controller.setForm(null)}
         onSubmit={controller.saveForm}
       />
+      {weeklyOpen && (
+        <WeeklyScheduleDialog
+          classes={controller.options.classes || []}
+          existing={controller.rows}
+          busy={busy}
+          onClose={() => setWeeklyOpen(false)}
+          onSubmit={saveWeekly}
+        />
+      )}
       {pendingDelete && (
         <ConfirmDialog
           title="Xóa bản ghi?"

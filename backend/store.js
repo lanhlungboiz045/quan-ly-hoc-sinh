@@ -1,4 +1,5 @@
 import { isValidDate, localDateString } from "./dates.js";
+import { sessionsOverlap } from "../shared/weeklySessions.js";
 import { withTransaction } from "./db.js";
 import { badRequest } from "./http.js";
 
@@ -434,6 +435,23 @@ export function createStore(db, { today = localDateString } = {}) {
       const row = await one(db, `INSERT INTO schedules(class_id, starts_at, ends_at, location, notes, created_by)
         VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`, [data.class_id, data.starts_at, data.ends_at, clean(data.location), clean(data.notes), createdBy]);
       return this.getSchedule(row.id);
+    },
+    // Bỏ qua buổi trùng giờ với buổi khác của chính lớp đó, nên gửi lại cùng một lịch không tạo trùng.
+    async createSchedules(classId, rows, createdBy) {
+      return withTransaction(db, async (client) => {
+        // Khóa dòng lớp để hai lần tạo cùng lúc không chen vào nhau.
+        if (!await one(client, "SELECT id FROM classes WHERE id = $1 FOR UPDATE", [classId])) throw badRequest("Không tìm thấy lớp học.");
+        const taken = await many(client, "SELECT starts_at, ends_at FROM schedules WHERE class_id = $1", [classId]);
+        let created = 0;
+        for (const row of rows) {
+          if (taken.some((other) => sessionsOverlap(other, row))) continue;
+          await client.query(`INSERT INTO schedules(class_id, starts_at, ends_at, location, notes, created_by)
+            VALUES ($1, $2, $3, $4, $5, $6)`, [classId, row.starts_at, row.ends_at, clean(row.location), clean(row.notes), createdBy]);
+          taken.push(row);
+          created++;
+        }
+        return { created, skipped: rows.length - created };
+      });
     },
     async updateSchedule(id, data) {
       return one(db, `UPDATE schedules SET class_id = $1, starts_at = $2, ends_at = $3, location = $4,
