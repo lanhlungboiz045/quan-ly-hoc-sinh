@@ -1,13 +1,16 @@
 import { isValidDate, localDateString } from "./dates.js";
 import { sessionsOverlap } from "../shared/weeklySessions.js";
 import { withTransaction } from "./db.js";
-import { badRequest } from "./http.js";
+import { badRequest, HttpError } from "./http.js";
 
 const clean = (value) => typeof value === "string" ? value.trim() : "";
 const userColumns = "id, username, display_name, role, is_active, created_at, updated_at";
 const normalizeSearch = (value) => clean(value).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[đĐ]/g, "d").toLocaleLowerCase("vi");
 // Học sinh rời lớp được tô vàng, trừ khi giáo viên đã tự chọn màu.
 const markLeft = "highlight = CASE WHEN highlight = '' THEN 'YELLOW' ELSE highlight END";
+// Lưu lại mà em vẫn vắng thì giữ lần đã báo phụ huynh; đổi trạng thái thì phải báo lại.
+const keepNotice = ["notified_at", "notified_by"].map((column) => `${column} = CASE
+  WHEN attendance_records.status = 'ABSENT' AND EXCLUDED.status = 'ABSENT' THEN attendance_records.${column} END`).join(", ");
 const studentNameKey = (value) => clean(value).normalize("NFC").toLocaleLowerCase("vi");
 
 async function insertStudentRecord(executor, data) {
@@ -473,15 +476,31 @@ export function createStore(db, { today = localDateString } = {}) {
       return one(db, `INSERT INTO attendance_records(schedule_id, enrollment_id, status, note)
         VALUES ($1, $2, $3, $4)
         ON CONFLICT(schedule_id, enrollment_id) DO UPDATE SET status = EXCLUDED.status,
-          note = EXCLUDED.note, recorded_at = CURRENT_TIMESTAMP RETURNING *`,
+          note = EXCLUDED.note, recorded_at = CURRENT_TIMESTAMP, ${keepNotice} RETURNING *`,
       [scheduleId, enrollmentId, status, clean(note)]);
     },
     async updateAttendance(id, { scheduleId, enrollmentId, status, note = "" }) {
       if (!await one(db, "SELECT id FROM attendance_records WHERE id = $1", [id])) return undefined;
       await assertAttendanceEligible(scheduleId, enrollmentId);
+      // Vế phải của SET đọc giá trị cũ, nên so được buổi, học sinh và trạng thái trước khi sửa.
+      const unchanged = "schedule_id = $1 AND enrollment_id = $2 AND status = 'ABSENT' AND $3 = 'ABSENT'";
       return one(db, `UPDATE attendance_records SET schedule_id = $1, enrollment_id = $2, status = $3,
-        note = $4, recorded_at = CURRENT_TIMESTAMP WHERE id = $5 RETURNING *`,
+        note = $4, recorded_at = CURRENT_TIMESTAMP,
+        notified_at = CASE WHEN ${unchanged} THEN notified_at END,
+        notified_by = CASE WHEN ${unchanged} THEN notified_by END
+        WHERE id = $5 RETURNING *`,
       [scheduleId, enrollmentId, status, clean(note), id]);
+    },
+    // userId null là hoàn tác. COALESCE giữ người và giờ báo đầu tiên khi hai quản lý cùng bấm.
+    async setAbsenceNotified(id, userId) {
+      const assignment = userId === null
+        ? "notified_at = NULL, notified_by = NULL"
+        : "notified_at = COALESCE(notified_at, CURRENT_TIMESTAMP), notified_by = COALESCE(notified_by, $2)";
+      const row = await one(db, `UPDATE attendance_records SET ${assignment}
+        WHERE id = $1 AND status = 'ABSENT' RETURNING *`, userId === null ? [id] : [id, userId]);
+      if (row) return row;
+      if (!await one(db, "SELECT id FROM attendance_records WHERE id = $1", [id])) return undefined;
+      throw new HttpError("Chỉ báo phụ huynh khi học sinh vắng.", 409);
     },
     async scheduleHasAttendance(scheduleId) {
       return Boolean(await one(db, "SELECT 1 FROM attendance_records WHERE schedule_id = $1 LIMIT 1", [scheduleId]));
@@ -507,7 +526,7 @@ export function createStore(db, { today = localDateString } = {}) {
           await client.query(`INSERT INTO attendance_records(schedule_id, enrollment_id, status, note)
             VALUES ($1, $2, $3, $4)
             ON CONFLICT(schedule_id, enrollment_id) DO UPDATE SET status = EXCLUDED.status,
-              note = EXCLUDED.note, recorded_at = CURRENT_TIMESTAMP`,
+              note = EXCLUDED.note, recorded_at = CURRENT_TIMESTAMP, ${keepNotice}`,
           [scheduleId, record.enrollmentId, record.status, clean(record.note)]);
         }
         return many(client, "SELECT * FROM attendance_records WHERE schedule_id = $1 ORDER BY enrollment_id", [scheduleId]);

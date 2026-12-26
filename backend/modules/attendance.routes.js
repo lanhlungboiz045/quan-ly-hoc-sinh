@@ -31,6 +31,13 @@ export function createAttendanceRouter(db, store) {
     res.json({ records: rows });
   }));
   router.post("/", requireAdmin, wrap(async (req, res) => res.status(201).json(await store.saveAttendance(attendancePayload(req.body)))));
+  const setNotified = (userIdOf) => wrap(async (req, res) => {
+    const row = await store.setAbsenceNotified(requireIntId(req.params.id, "Bản ghi chuyên cần"), userIdOf(req));
+    if (!row) return res.status(404).json({ error: "Không tìm thấy chuyên cần." });
+    res.json({ id: row.id, notified_at: row.notified_at });
+  });
+  router.post("/:id/notified", requireAdmin, setNotified((req) => req.user.id));
+  router.delete("/:id/notified", requireAdmin, setNotified(() => null));
   router.patch("/:id", requireAdmin, wrap(async (req, res) => {
     const id = requireIntId(req.params.id, "Bản ghi chuyên cần");
     const row = await store.updateAttendance(id, attendancePayload(req.body));
