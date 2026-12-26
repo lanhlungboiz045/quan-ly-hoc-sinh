@@ -1,8 +1,8 @@
 import { useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { keys, OPTION_STALE_MS, invalidateRelated } from "../../lib/queries.js";
-import { assignClassTeachers, createResource, createSchedules, createStudent, importClass, leaveEnrollment, listResource, listStudents } from "../../api.js";
+import { createSchedules, createStudent, importClass, listStudents } from "../../api.js";
 import ConfirmDialog from "../../components/ConfirmDialog.jsx";
 import { exportTable, saveExcel } from "../../lib/excelFile.js";
 import { gradesExport } from "../../lib/exportConfig.js";
@@ -12,12 +12,6 @@ import { useSession } from "../../lib/session.js";
 import { TableSkeleton } from "../../components/LoadingSkeleton.jsx";
 import WeeklyScheduleDialog from "../schedules/WeeklyScheduleDialog.jsx";
 import ClassImportDialog from "./ClassImportDialog.jsx";
-import ClassDetailsPanel from "./ClassDetailsPanel.jsx";
-import {
-  EnrollmentDialog,
-  LeaveClassDialog,
-  TeacherAssignmentDialog,
-} from "./ClassActionDialogs.jsx";
 import { parseClassSheets, isSameStudent, parseStudentSheets, sheetHighlights, sheetMatrix } from "./excelImport.js";
 import ImportWarnings from "./ImportWarnings.jsx";
 import ResourceFormDialog from "./ResourceFormDialog.jsx";
@@ -33,17 +27,10 @@ import useResourceController from "./useResourceController.js";
 export default function ResourcePage({ resource }) {
   const { user, notify } = useSession();
   const navigate = useNavigate();
-  const { classId } = useParams();
   const controller = useResourceController(resource, user, notify);
   const client = useQueryClient();
   const [pendingDelete, setPendingDelete] = useState(null);
   const [studentStatus, setStudentStatus] = useState("");
-  const [enrollTarget, setEnrollTarget] = useState(null);
-  const [enrollStudentIds, setEnrollStudentIds] = useState([]);
-  const [assignTarget, setAssignTarget] = useState(null);
-  const [assignedTeacherIds, setAssignedTeacherIds] = useState([]);
-  const [leaveTarget, setLeaveTarget] = useState(null);
-  const [leaveEnrollmentId, setLeaveEnrollmentId] = useState("");
   const [weeklyOpen, setWeeklyOpen] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
   const [importResult, setImportResult] = useState(null);
@@ -54,14 +41,12 @@ export default function ResourcePage({ resource }) {
   const importInputRef = useRef(null);
   const classImportInputRef = useRef(null);
   const busy = controller.busy || actionBusy;
-  const classDetail = resource === "classes" && classId
-    ? controller.rows.find((row) => Number(row.id) === Number(classId))
-    : null;
   const visibleRows =
     resource === "students" && studentStatus
       ? controller.rows.filter((row) => row.status === studentStatus)
       : controller.rows;
   const exportable = ["students", "grades"].includes(resource);
+  const teacherClasses = resource === "classes" && controller.teacher;
   const canCreate = !controller.teacher || resource === "schedules";
   const createLabel =
     resource === "users"
@@ -81,114 +66,6 @@ export default function ResourcePage({ resource }) {
       setWeeklyOpen(false);
       notify(`Đã tạo ${created} buổi học.${skipped ? ` Bỏ qua ${skipped} buổi trùng giờ.` : ""}`);
       await invalidateRelated(client, "schedules");
-    } catch (error) {
-      notify(error.message, "error");
-    } finally {
-      setActionBusy(false);
-    }
-  }
-
-  async function enroll(row) {
-    try {
-      const students = await client.fetchQuery({
-        queryKey: keys.students(""),
-        queryFn: () => listStudents(""),
-        staleTime: OPTION_STALE_MS,
-      });
-      controller.setForm(null);
-      setEnrollStudentIds([]);
-      const gradeLevel = Number(row.grade_level);
-      setEnrollTarget({
-        ...row,
-        students: students.filter(
-          (student) =>
-            student.status === "ACTIVE" &&
-            Number.isInteger(gradeLevel) &&
-            Number(student.grade_level) === gradeLevel &&
-            !student.classes?.some((classRow) => Number(classRow.id) === Number(row.id)),
-        ),
-      });
-    } catch (error) {
-      notify(error.message, "error");
-    }
-  }
-
-  async function saveEnrollment(event) {
-    event.preventDefault();
-    if (!enrollTarget || !enrollStudentIds.length) return;
-    setActionBusy(true);
-    try {
-      await createResource("enrollments", {
-        class_id: enrollTarget.id,
-        student_ids: enrollStudentIds,
-        joined_on: getToday(),
-      });
-      setEnrollTarget(null);
-      notify(`Đã xếp ${enrollStudentIds.length} học sinh vào lớp.`);
-      await invalidateRelated(client, "enrollments");
-    } catch (error) {
-      notify(error.message, "error");
-    } finally {
-      setActionBusy(false);
-    }
-  }
-
-  async function openAssignment(row) {
-    try {
-      const teachers = await client.fetchQuery({
-        queryKey: keys.option("users"),
-        queryFn: () => listResource("users"),
-        staleTime: OPTION_STALE_MS,
-      });
-      setAssignedTeacherIds((row.teachers || []).map(({ id }) => id));
-      setAssignTarget({ ...row, teachers });
-    } catch (error) {
-      notify(error.message, "error");
-    }
-  }
-
-  async function saveAssignment(event) {
-    event.preventDefault();
-    if (!assignTarget) return;
-    setActionBusy(true);
-    try {
-      await assignClassTeachers(assignTarget.id, assignedTeacherIds);
-      setAssignTarget(null);
-      notify("Đã gán giáo viên.");
-      await invalidateRelated(client, "assignment");
-    } catch (error) {
-      notify(error.message, "error");
-    } finally {
-      setActionBusy(false);
-    }
-  }
-
-  async function openLeave(row) {
-    try {
-      const filter = `classId=${encodeURIComponent(row.id)}`;
-      const enrollments = (
-        await client.fetchQuery({
-          queryKey: keys.resource("enrollments", filter),
-          queryFn: () => listResource("enrollments", filter),
-        })
-      ).filter((item) => item.status === "ACTIVE");
-      if (!enrollments.length) return notify("Lớp chưa có học sinh đang theo học.", "error");
-      setLeaveEnrollmentId("");
-      setLeaveTarget({ ...row, enrollments });
-    } catch (error) {
-      notify(error.message, "error");
-    }
-  }
-
-  async function saveLeave(event) {
-    event.preventDefault();
-    if (!leaveEnrollmentId) return;
-    setActionBusy(true);
-    try {
-      await leaveEnrollment(Number(leaveEnrollmentId), getToday());
-      setLeaveTarget(null);
-      notify("Đã rút học sinh khỏi lớp.");
-      await invalidateRelated(client, "enrollments");
     } catch (error) {
       notify(error.message, "error");
     } finally {
@@ -420,245 +297,195 @@ export default function ResourcePage({ resource }) {
 
   return (
     <section>
-      {resource === "classes" && classId ? (
-        controller.loading && !classDetail ? (
-          <TableSkeleton columns={4} rows={4} />
-        ) : controller.error && !classDetail ? (
-          <div className="notice error" role="alert">
-            Không tải được thông tin lớp.{" "}
-            <button type="button" className="plain-button" onClick={controller.refresh}>
-              Thử lại
-            </button>
-          </div>
-        ) : !classDetail ? (
-          <div className="empty-state">
-            <strong>Không tìm thấy lớp học.</strong>
-            <button type="button" className="plain-button" onClick={() => navigate("/classes")}>
-              Quay lại danh sách lớp
-            </button>
-          </div>
-        ) : (
-          <>
-            <div className="class-detail-heading">
-              <div className="class-detail-title">
-                <button type="button" className="plain-button class-back-action" onClick={() => navigate("/classes")}>
-                  ← Danh sách lớp
-                </button>
-                <h2>{classDetail.name}</h2>
-                <p className="muted">
-                  Khối {classDetail.grade_level} · {classDetail.student_count ?? 0} học sinh đang học
-                </p>
-              </div>
-            </div>
-            <div className="class-detail-actions" role="group" aria-label="Thao tác lớp học">
-              <button type="button" className="plain-button" disabled={busy} onClick={() => controller.openForm(classDetail)}>
-                Sửa lớp
-              </button>
-              <button type="button" className="plain-button" disabled={busy} onClick={() => openAssignment(classDetail)}>
-                Gán giáo viên
-              </button>
-              <button type="button" className="plain-button" disabled={busy} onClick={() => enroll(classDetail)}>
-                Xếp học sinh
-              </button>
-              <button type="button" className="plain-button" disabled={busy} onClick={() => openLeave(classDetail)}>
-                Rút học sinh
-              </button>
-              <button type="button" className="plain-button" disabled={busy} onClick={() => controller.toggleRow(classDetail)}>
-                {classDetail.is_active ? "Khóa lớp" : "Mở lớp"}
-              </button>
-            </div>
-            <ClassDetailsPanel target={classDetail} notify={notify} />
-          </>
-        )
-      ) : (
-        <>
-          {resource === "students" ? (
-            <div className="student-toolbar">
-              <label className="student-search">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.3" /><path d="m15.5 15.5 4.2 4.2" /></svg>
-                <span className="sr-only">Tìm học sinh</span>
-                <input
-                  placeholder="Tìm kiếm học sinh..."
-                  value={controller.query}
-                  onChange={(event) => controller.setQuery(event.target.value)}
-                />
-              </label>
-              <label className="student-filter">
-                <span className="sr-only">Lọc theo trạng thái</span>
-                <select value={studentStatus} onChange={(event) => setStudentStatus(event.target.value)}>
-                  <option value="">Tất cả trạng thái</option>
-                  <option value="ACTIVE">Đang học</option>
-                  <option value="INACTIVE">Đã nghỉ</option>
-                </select>
-              </label>
-              <div className="student-toolbar-actions">
-                {canCreate && (
-                  <>
-                    <button
-                      type="button"
-                      className="plain-button"
-                      disabled={busy || controller.loading}
-                      onClick={downloadStudentTemplate}
-                    >
-                      Tải mẫu Excel
-                    </button>
-                    <button
-                      type="button"
-                      className="plain-button"
-                      disabled={busy || controller.loading}
-                      onClick={() => importInputRef.current?.click()}
-                    >
-                      Nhập Excel
-                    </button>
-                    <input
-                      ref={importInputRef}
-                      type="file"
-                      accept=".xlsx,.xls"
-                      hidden
-                      aria-label="Nhập danh sách học sinh từ Excel"
-                      onChange={importStudents}
-                    />
-                  </>
-                )}
-                <button type="button" className="plain-button" disabled={busy || controller.loading || !visibleRows.length} onClick={exportRows}>
-                  Xuất Excel
-                </button>
-                {canCreate && <button onClick={() => controller.openForm(null)}>Thêm học sinh</button>}
-              </div>
-            </div>
-          ) : (
-            <div className="page-heading">
-              <div>
-                <h1>{titles[resource]}</h1>
-                <p className="muted">
-                  {controller.rows.length} {itemNames[resource]}
-                </p>
-              </div>
-              <div className="page-actions">
-                {resource === "classes" && canCreate && (
-                  <>
-                    <button
-                      type="button"
-                      className="plain-button"
-                      disabled={busy || controller.loading}
-                      onClick={() => classImportInputRef.current?.click()}
-                    >
-                      Nhập lớp Excel
-                    </button>
-                    <input
-                      ref={classImportInputRef}
-                      type="file"
-                      accept=".xlsx,.xls"
-                      hidden
-                      aria-label="Nhập lớp từ Excel"
-                      onChange={importClassSheet}
-                    />
-                  </>
-                )}
-                {exportable && (
-                  <button type="button" className="plain-button" disabled={busy || controller.loading || !visibleRows.length} onClick={exportRows}>
-                    Xuất Excel
-                  </button>
-                )}
-                {canCreate && (
-                  <button
-                    type="button"
-                    className={resource === "schedules" ? "plain-button" : undefined}
-                    onClick={() => controller.openForm(null)}
-                  >
-                    Thêm {createLabel}
-                  </button>
-                )}
-                {resource === "schedules" && (
-                  <button type="button" disabled={busy || controller.loading} onClick={() => setWeeklyOpen(true)}>
-                    Tạo lịch theo tuần
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
-          {resource === "classes" && classImportResult && (
-            <div className="notice" role="status">
-              {classImportResult.created ? "Đã tạo lớp" : "Đã dùng lớp"} “{classImportResult.class.name}” (khối{" "}
-              {classImportResult.class.grade_level}): nhập mới {classImportResult.imported} học sinh, dùng lại{" "}
-              {classImportResult.existing} hồ sơ, xếp {classImportResult.enrolled} học sinh vào lớp
-              {classImportResult.alreadyEnrolled > 0 &&
-                `, ${classImportResult.alreadyEnrolled} học sinh đã có trong lớp`}.
-              {classImportResult.skipped.length > 0 && (
-                <details>
-                  <summary>Bỏ qua {classImportResult.skipped.length} dòng</summary>
-                  <ul>
-                    {classImportResult.skipped.map((item, index) => (
-                      <li key={index}>
-                        {item.full_name}: {item.reason}
-                      </li>
-                    ))}
-                  </ul>
-                </details>
-              )}
-              <ImportWarnings warnings={classImportResult.warnings} />
-            </div>
-          )}
-          {resource === "students" && importResult && (
-            <div className="notice" role="status">
-              Đã nhập {importResult.imported}/{importResult.total} học sinh.
-              {importResult.existingCount > 0 && ` Bỏ qua ${importResult.existingCount} học sinh đã có trong sổ.`}
-              {importResult.duplicateCount > 0 && ` Bỏ qua ${importResult.duplicateCount} dòng trùng trong file.`}
-              {importResult.invalidCount > 0 && ` Bỏ qua ${importResult.invalidCount} dòng lỗi.`}
-              {importResult.errors.length > 0 && (
-                <details>
-                  <summary>{importResult.errors.length} dòng lỗi khi lưu</summary>
-                  <ul>
-                    {importResult.errors.map((error, i) => (
-                      <li key={i}>{error}</li>
-                    ))}
-                  </ul>
-                </details>
-              )}
-              <ImportWarnings warnings={importResult.warnings} />
-            </div>
-          )}
-          {controller.error && (
-            <div className="notice error" role="alert">
-              Không tải được danh sách.{" "}
-              <button type="button" className="plain-button" onClick={controller.refresh}>
-                Thử lại
-              </button>
-            </div>
-          )}
-          {controller.loading ? (
-            <TableSkeleton columns={controller.schema.cols.length + (resource === "classes" ? 0 : 1)} />
-          ) : !visibleRows.length ? (
-            <div className="empty-state">
-              <strong>
-                {controller.rows.length
-                  ? "Không tìm thấy học sinh phù hợp."
-                  : `Chưa có ${titles[resource].toLocaleLowerCase("vi")} nào.`}
-              </strong>
-              <p>{controller.rows.length ? "Thử đổi từ khóa hoặc trạng thái lọc." : "Dữ liệu sẽ xuất hiện ở đây sau khi được ghi vào sổ lớp."}</p>
-              {canCreate && resource !== "schedules" && (
-                <button type="button" onClick={() => controller.openForm(null)}>
-                  Thêm {createLabel}
-                </button>
-              )}
-            </div>
-          ) : (
-            <ResourceTable
-              resource={resource}
-              schema={controller.schema}
-              rows={visibleRows}
-              user={user}
-              busy={busy}
-              onEdit={controller.openForm}
-              onAssign={openAssignment}
-              onEnroll={enroll}
-              onViewClass={(row) => navigate(`/classes/${row.id}`)}
-              onLeave={openLeave}
-              onToggle={controller.toggleRow}
-              onRemove={setPendingDelete}
+      {resource === "students" ? (
+        <div className="student-toolbar">
+          <label className="student-search">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.3" /><path d="m15.5 15.5 4.2 4.2" /></svg>
+            <span className="sr-only">Tìm học sinh</span>
+            <input
+              placeholder="Tìm kiếm học sinh..."
+              value={controller.query}
+              onChange={(event) => controller.setQuery(event.target.value)}
             />
+          </label>
+          <label className="student-filter">
+            <span className="sr-only">Lọc theo trạng thái</span>
+            <select value={studentStatus} onChange={(event) => setStudentStatus(event.target.value)}>
+              <option value="">Tất cả trạng thái</option>
+              <option value="ACTIVE">Đang học</option>
+              <option value="INACTIVE">Đã nghỉ</option>
+            </select>
+          </label>
+          <div className="student-toolbar-actions">
+            {canCreate && (
+              <>
+                <button
+                  type="button"
+                  className="plain-button"
+                  disabled={busy || controller.loading}
+                  onClick={downloadStudentTemplate}
+                >
+                  Tải mẫu Excel
+                </button>
+                <button
+                  type="button"
+                  className="plain-button"
+                  disabled={busy || controller.loading}
+                  onClick={() => importInputRef.current?.click()}
+                >
+                  Nhập Excel
+                </button>
+                <input
+                  ref={importInputRef}
+                  type="file"
+                  accept=".xlsx,.xls"
+                  hidden
+                  aria-label="Nhập danh sách học sinh từ Excel"
+                  onChange={importStudents}
+                />
+              </>
+            )}
+            <button type="button" className="plain-button" disabled={busy || controller.loading || !visibleRows.length} onClick={exportRows}>
+              Xuất Excel
+            </button>
+            {canCreate && <button onClick={() => controller.openForm(null)}>Thêm học sinh</button>}
+          </div>
+        </div>
+      ) : (
+        <div className="page-heading">
+          <div>
+            <h1>{titles[resource]}</h1>
+            <p className="muted">
+              {controller.rows.length} {itemNames[resource]}
+            </p>
+          </div>
+          <div className="page-actions">
+            {resource === "classes" && canCreate && (
+              <>
+                <button
+                  type="button"
+                  className="plain-button"
+                  disabled={busy || controller.loading}
+                  onClick={() => classImportInputRef.current?.click()}
+                >
+                  Nhập lớp Excel
+                </button>
+                <input
+                  ref={classImportInputRef}
+                  type="file"
+                  accept=".xlsx,.xls"
+                  hidden
+                  aria-label="Nhập lớp từ Excel"
+                  onChange={importClassSheet}
+                />
+              </>
+            )}
+            {exportable && (
+              <button type="button" className="plain-button" disabled={busy || controller.loading || !visibleRows.length} onClick={exportRows}>
+                Xuất Excel
+              </button>
+            )}
+            {canCreate && (
+              <button
+                type="button"
+                className={resource === "schedules" ? "plain-button" : undefined}
+                onClick={() => controller.openForm(null)}
+              >
+                Thêm {createLabel}
+              </button>
+            )}
+            {resource === "schedules" && (
+              <button type="button" disabled={busy || controller.loading} onClick={() => setWeeklyOpen(true)}>
+                Tạo lịch theo tuần
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+      {resource === "classes" && classImportResult && (
+        <div className="notice" role="status">
+          {classImportResult.created ? "Đã tạo lớp" : "Đã dùng lớp"} “{classImportResult.class.name}” (khối{" "}
+          {classImportResult.class.grade_level}): nhập mới {classImportResult.imported} học sinh, dùng lại{" "}
+          {classImportResult.existing} hồ sơ, xếp {classImportResult.enrolled} học sinh vào lớp
+          {classImportResult.alreadyEnrolled > 0 &&
+            `, ${classImportResult.alreadyEnrolled} học sinh đã có trong lớp`}.
+          {classImportResult.skipped.length > 0 && (
+            <details>
+              <summary>Bỏ qua {classImportResult.skipped.length} dòng</summary>
+              <ul>
+                {classImportResult.skipped.map((item, index) => (
+                  <li key={index}>
+                    {item.full_name}: {item.reason}
+                  </li>
+                ))}
+              </ul>
+            </details>
           )}
-        </>
+          <ImportWarnings warnings={classImportResult.warnings} />
+        </div>
+      )}
+      {resource === "students" && importResult && (
+        <div className="notice" role="status">
+          Đã nhập {importResult.imported}/{importResult.total} học sinh.
+          {importResult.existingCount > 0 && ` Bỏ qua ${importResult.existingCount} học sinh đã có trong sổ.`}
+          {importResult.duplicateCount > 0 && ` Bỏ qua ${importResult.duplicateCount} dòng trùng trong file.`}
+          {importResult.invalidCount > 0 && ` Bỏ qua ${importResult.invalidCount} dòng lỗi.`}
+          {importResult.errors.length > 0 && (
+            <details>
+              <summary>{importResult.errors.length} dòng lỗi khi lưu</summary>
+              <ul>
+                {importResult.errors.map((error, i) => (
+                  <li key={i}>{error}</li>
+                ))}
+              </ul>
+            </details>
+          )}
+          <ImportWarnings warnings={importResult.warnings} />
+        </div>
+      )}
+      {controller.error && (
+        <div className="notice error" role="alert">
+          Không tải được danh sách.{" "}
+          <button type="button" className="plain-button" onClick={controller.refresh}>
+            Thử lại
+          </button>
+        </div>
+      )}
+      {controller.loading ? (
+        <TableSkeleton columns={controller.schema.cols.length + (resource === "classes" ? 0 : 1)} />
+      ) : teacherClasses && !visibleRows.length ? (
+        // Tải lỗi thì chưa biết giáo viên có lớp hay không: chỉ để thông báo lỗi ở trên.
+        !controller.error && (
+          <div className="empty-state">
+            <strong>Bạn chưa được phân công lớp nào. Hãy liên hệ quản lý.</strong>
+          </div>
+        )
+      ) : !visibleRows.length ? (
+        <div className="empty-state">
+          <strong>
+            {controller.rows.length
+              ? "Không tìm thấy học sinh phù hợp."
+              : `Chưa có ${titles[resource].toLocaleLowerCase("vi")} nào.`}
+          </strong>
+          <p>{controller.rows.length ? "Thử đổi từ khóa hoặc trạng thái lọc." : "Dữ liệu sẽ xuất hiện ở đây sau khi được ghi vào sổ lớp."}</p>
+          {canCreate && resource !== "schedules" && (
+            <button type="button" onClick={() => controller.openForm(null)}>
+              Thêm {createLabel}
+            </button>
+          )}
+        </div>
+      ) : (
+        <ResourceTable
+          resource={resource}
+          schema={controller.schema}
+          rows={visibleRows}
+          user={user}
+          busy={busy}
+          onEdit={controller.openForm}
+          onViewClass={(row) => navigate(`/classes/${row.id}`)}
+          onToggle={controller.toggleRow}
+          onRemove={setPendingDelete}
+        />
       )}
       <ResourceFormDialog
         resource={resource}
@@ -688,41 +515,6 @@ export default function ResourcePage({ resource }) {
           onConfirm={confirmRemove}
         />
       )}
-      <EnrollmentDialog
-        target={enrollTarget}
-        students={enrollTarget?.students || []}
-        studentIds={enrollStudentIds}
-        busy={busy}
-        onStudentToggle={(id, checked) =>
-          setEnrollStudentIds((current) =>
-            checked ? [...current, id] : current.filter((studentId) => studentId !== id),
-          )
-        }
-        onClose={() => setEnrollTarget(null)}
-        onSubmit={saveEnrollment}
-      />
-      <TeacherAssignmentDialog
-        target={assignTarget}
-        teachers={assignTarget?.teachers || []}
-        assignedTeacherIds={assignedTeacherIds}
-        busy={busy}
-        onToggle={(id, checked) =>
-          setAssignedTeacherIds((current) =>
-            checked ? [...current, id] : current.filter((currentId) => currentId !== id),
-          )
-        }
-        onClose={() => setAssignTarget(null)}
-        onSubmit={saveAssignment}
-      />
-      <LeaveClassDialog
-        target={leaveTarget}
-        enrollments={leaveTarget?.enrollments || []}
-        enrollmentId={leaveEnrollmentId}
-        busy={busy}
-        onEnrollmentChange={setLeaveEnrollmentId}
-        onClose={() => setLeaveTarget(null)}
-        onSubmit={saveLeave}
-      />
       <StudentImportDialog
         preview={importPreview}
         busy={busy}

@@ -1,5 +1,5 @@
 export const adminNav = [["today", "Hôm nay"], ["schedules", "Lịch học"], ["classes", "Lớp học"], ["students", "Học sinh"], ["grades", "Điểm"], ["payments", "Học phí"], ["users", "Giáo viên"], ["overview", "Tổng quan"]];
-export const teacherNav = [["today", "Hôm nay"], ["schedules", "Lịch học"], ["students", "Học sinh"]];
+export const teacherNav = [["today", "Hôm nay"], ["schedules", "Lịch học"], ["classes", "Lớp học"], ["students", "Học sinh"]];
 
 export const titles = {
   today: "Hôm nay",
@@ -26,6 +26,11 @@ export const itemNames = {
 
 export function navFor(role) {
   return role === "ADMIN" ? adminNav : teacherNav;
+}
+
+// Các thẻ của trang lớp theo vai trò: [đoạn đường dẫn sau /classes/:classId, tên]. Thẻ mới cần thêm route cùng đoạn trong App.jsx.
+export function classTabs(_role) {
+  return [["", "Học sinh"]];
 }
 
 // Trang mặc định sau khi đăng nhập, và nơi quay về khi URL trỏ vào màn không có quyền.

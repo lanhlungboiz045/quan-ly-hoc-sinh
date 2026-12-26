@@ -72,7 +72,7 @@ export default function RosterAddForm({ classId, notify }) {
       )}
       {duplicate && (
         <p role="alert">
-          Đã có hồ sơ tên “{duplicate}”. Nếu là em đó, dùng nút “Xếp học sinh” ở trên. Nếu là em khác trùng tên:{" "}
+          Đã có hồ sơ tên “{duplicate}”. Nếu là em đó, mở “Thêm” ở đầu trang rồi chọn “Xếp học sinh”. Nếu là em khác trùng tên:{" "}
           <button type="button" className="text-action" onClick={() => add(true)}>
             Tạo hồ sơ mới
           </button>

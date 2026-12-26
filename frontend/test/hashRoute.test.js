@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseHash, parseQuery, paramsFromLocation, toPath, viewFromLocation } from "../src/lib/hashRoute.js";
-import { adminNav, allowedView, homePath, navView, teacherNav } from "../src/lib/nav.js";
+import { adminNav, allowedView, classTabs, homePath, navView, teacherNav } from "../src/lib/nav.js";
 
 test("parseHash đọc màn hình từ hash thô của trình duyệt", () => {
   assert.equal(parseHash("#/attendance?session=5"), "attendance");
@@ -43,6 +43,7 @@ test("phân quyền theo vai trò quyết định trang mặc định", () => {
   assert.equal(allowedView("TEACHER", "payments"), false);
   assert.equal(allowedView("ADMIN", "attendance"), true);
   assert.equal(allowedView("TEACHER", "attendance"), true);
+  assert.equal(allowedView("TEACHER", "classes"), true);
   assert.equal(allowedView("TEACHER", "khong-co"), false);
 });
 
@@ -53,8 +54,12 @@ test("thanh bên bắt đầu bằng Hôm nay; màn điểm danh thuộc mục H
   );
   assert.deepEqual(
     teacherNav.map(([id]) => id),
-    ["today", "schedules", "students"],
+    ["today", "schedules", "classes", "students"],
   );
   assert.equal(navView("attendance"), "today");
   assert.equal(navView("payments"), "payments");
+});
+
+test("trang lớp mở đầu bằng thẻ Học sinh cho cả hai vai trò", () => {
+  for (const role of ["ADMIN", "TEACHER"]) assert.deepEqual(classTabs(role)[0], ["", "Học sinh"]);
 });

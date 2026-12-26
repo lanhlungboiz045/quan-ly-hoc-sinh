@@ -1545,55 +1545,114 @@ strong.skeleton-cell {
 }
 
 /* ---------- Chi tiết lớp ---------- */
+.class-detail-heading {
+  align-items: flex-start;
+  display: flex;
+  gap: 12px 24px;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
 .class-detail-title {
   align-items: center;
   display: flex;
+  flex: 1;
   flex-wrap: wrap;
   gap: 4px 16px;
+  min-width: 0;
 }
 
 .class-detail-title h2 {
   font-size: 24px;
   font-weight: 700;
   letter-spacing: -0.02em;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.class-detail-title p {
+  overflow-wrap: anywhere;
+}
+
+.class-detail-note {
+  display: flex;
+  flex: 0 0 100%;
+  flex-wrap: wrap;
+  gap: 4px 24px;
 }
 
 .class-detail-actions {
   display: flex;
-  flex-wrap: wrap;
+  flex: none;
   gap: 8px;
-  margin: 14px 0 16px;
 }
 
-.class-detail-grid {
-  display: grid;
-  gap: 0 24px;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  margin: 0 0 12px;
+.class-menu {
+  position: relative;
 }
 
-.class-detail-grid > div {
-  border-top: 1px solid var(--rule);
-  padding: 8px 0;
+.class-menu > .plain-button {
+  min-height: 44px;
 }
 
-.class-detail-grid .class-detail-description {
-  grid-column: 1 / -1;
+.class-menu-list {
+  background: var(--surface);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--float-shadow);
+  min-width: 180px;
+  padding: 4px;
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 10;
 }
 
-.class-detail-grid dt {
-  color: var(--ink-soft);
+.class-menu-item {
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  display: block;
   font-size: 14px;
+  min-height: 44px;
+  padding: 8px 12px;
+  text-align: left;
+  width: 100%;
 }
 
-.class-detail-grid dd {
+.class-menu-item:hover:not(:disabled) {
+  background: var(--primary-wash);
+}
+
+.class-tabs {
+  border-bottom: 1px solid var(--rule);
+  display: flex;
+  gap: 4px;
+  margin-bottom: 16px;
+  overflow-x: auto;
+}
+
+.class-tabs a {
+  align-items: center;
+  border-bottom: 3px solid transparent;
+  color: var(--ink-soft);
+  display: inline-flex;
+  flex: none;
+  font-weight: 500;
+  min-height: 44px;
+  outline-offset: -3px;
+  padding: 8px 14px;
+  text-decoration: none;
+}
+
+.class-tabs a:hover {
+  color: var(--ink);
+}
+
+.class-tabs a[aria-current="page"] {
+  border-bottom-color: var(--primary);
+  color: var(--link);
   font-weight: 600;
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.class-detail-grid .class-detail-description dd {
-  font-weight: 400;
 }
 
 .class-roster-title {
@@ -2427,10 +2486,6 @@ button.roster-cell {
     margin-left: 0;
   }
 
-  .class-detail-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .text-action {
     min-height: 44px;
   }
@@ -2479,6 +2534,16 @@ button.roster-cell {
 }
 
 @media (max-width: 640px) {
+  /* Đầu trang lớp: nút xuống dòng riêng, menu mở về bên phải để không tràn khỏi mép trái. */
+  .class-detail-heading {
+    flex-direction: column;
+  }
+
+  .class-menu-list {
+    left: 0;
+    right: auto;
+  }
+
   /* Buổi học: thông tin xếp dọc bên trái, nút bên phải. */
   .session-list li {
     grid-template-columns: minmax(0, 1fr) auto;

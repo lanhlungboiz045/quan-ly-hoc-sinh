@@ -2,9 +2,8 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { listRoster } from "../../api.js";
 import { TableSkeleton } from "../../components/LoadingSkeleton.jsx";
-import { formatMoney, getToday, schoolYear } from "../../lib/clock.js";
+import { getToday, schoolYear } from "../../lib/clock.js";
 import { saveExcel } from "../../lib/excelFile.js";
-import { show } from "../../lib/format.js";
 import { printDocument } from "../../lib/print.js";
 import { keys } from "../../lib/queries.js";
 import ClassRosterTable from "./ClassRosterTable.jsx";
@@ -13,7 +12,7 @@ import { hasLeft } from "./rosterColumns.js";
 import { createRosterFile } from "./rosterExcel.js";
 import useRosterEdits from "./useRosterEdits.js";
 
-export default function ClassDetailsPanel({ target, notify }) {
+export default function ClassDetailsPanel({ target, notify, readOnly = false }) {
   const rosterQuery = useQuery({ queryKey: keys.roster(target.id), queryFn: () => listRoster(target.id) });
   const edits = useRosterEdits(target.id, notify);
   const [showLeft, setShowLeft] = useState(true);
@@ -34,38 +33,6 @@ export default function ClassDetailsPanel({ target, notify }) {
 
   return (
     <div className="class-detail-content">
-      <dl className="class-detail-grid">
-        <div>
-          <dt>Mã lớp</dt>
-          <dd>{target.id}</dd>
-        </div>
-        <div>
-          <dt>Khối</dt>
-          <dd>{show(target, "grade_level")}</dd>
-        </div>
-        <div>
-          <dt>Tình trạng</dt>
-          <dd>{target.is_active ? "Đang hoạt động" : "Đã khóa"}</dd>
-        </div>
-        <div>
-          <dt>Học phí tháng</dt>
-          <dd>{formatMoney(target.monthly_fee_vnd)}</dd>
-        </div>
-        <div>
-          <dt>Giáo viên phụ trách</dt>
-          <dd>{show(target, "teachers")}</dd>
-        </div>
-        <div>
-          <dt>Sĩ số đang học</dt>
-          <dd>{activeCount} học sinh</dd>
-        </div>
-        {target.description && (
-          <div className="class-detail-description">
-            <dt>Mô tả</dt>
-            <dd>{target.description}</dd>
-          </div>
-        )}
-      </dl>
       <div className="roster-toolbar">
         <div>
           <h3 className="class-roster-title">Danh sách học sinh năm học {schoolYear()}</h3>
@@ -82,7 +49,7 @@ export default function ClassDetailsPanel({ target, notify }) {
                 Hiện học sinh đã nghỉ
               </label>
             )}
-            {(all.length > 0 || Boolean(target.is_active)) && (
+            {!readOnly && (all.length > 0 || Boolean(target.is_active)) && (
               <button
                 type="button"
                 className={editing ? undefined : "plain-button"}
@@ -128,11 +95,13 @@ export default function ClassDetailsPanel({ target, notify }) {
           ) : (
             <div className="empty-state">
               <strong>Lớp chưa có học sinh đang học.</strong>
-              <p>
-                {target.is_active
-                  ? "Bấm “Sửa danh sách” để thêm học sinh mới, hoặc dùng “Xếp học sinh” để chọn hồ sơ đã có."
-                  : "Mở lớp trước khi thêm học sinh."}
-              </p>
+              {!readOnly && (
+                <p>
+                  {target.is_active
+                    ? "Bấm “Sửa danh sách” để thêm học sinh mới, hoặc mở “Thêm” rồi chọn “Xếp học sinh” để lấy hồ sơ đã có."
+                    : "Mở lớp trước khi thêm học sinh."}
+                </p>
+              )}
             </div>
           )}
           {editing && Boolean(target.is_active) && <RosterAddForm classId={target.id} notify={notify} />}

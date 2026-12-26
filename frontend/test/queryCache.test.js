@@ -87,6 +87,18 @@ test("mọi thay đổi ảnh hưởng tới buổi học, sĩ số, chuyên c�
   }
 });
 
+test("mọi thay đổi của lớp đều làm mới từng phần của trang lớp", async () => {
+  assert.deepEqual(keys.classPart(8, "payments", "2026-12"), ["class", "8", "payments", "2026-12"]);
+  const client = createQueryClient();
+  const detail = keys.classPart(8, "detail");
+  for (const resource of ["students", "enrollments", "classes", "assignment", "users", "schedules", "attendance", "grades", "payments"]) {
+    client.setQueryData(detail, { id: 8 });
+    await invalidateRelated(client, resource);
+    assert.equal(client.getQueryState(detail).isInvalidated, true, resource);
+  }
+  client.clear();
+});
+
 test("cache lựa chọn mới còn fresh nên fetchQuery không gửi lần hai", async () => {
   const client = createQueryClient();
   let requests = 0;

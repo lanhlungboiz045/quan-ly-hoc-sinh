@@ -18,6 +18,8 @@ const AttendanceScreen = lazy(() => import("./screens/attendance/AttendanceScree
 const PaymentsScreen = lazy(() => import("./screens/payments/PaymentsScreen.jsx"));
 const StudentsScreen = lazy(() => import("./screens/students/StudentsScreen.jsx"));
 const ClassesScreen = lazy(() => import("./screens/classes/ClassesScreen.jsx"));
+const ClassScreen = lazy(() => import("./screens/classes/ClassScreen.jsx"));
+const ClassStudentsTab = lazy(() => import("./features/classes/ClassStudentsTab.jsx"));
 const SchedulesScreen = lazy(() => import("./screens/schedules/SchedulesScreen.jsx"));
 const GradesScreen = lazy(() => import("./screens/grades/GradesScreen.jsx"));
 const TeachersScreen = lazy(() => import("./screens/teachers/TeachersScreen.jsx"));
@@ -136,7 +138,15 @@ export const router = createHashRouter([
       { path: "overview", element: <Route element={<OverviewScreen />} /> },
       { path: "students", element: <Route element={<StudentsScreen />} /> },
       { path: "classes", element: <Route element={<ClassesScreen />} /> },
-      { path: "classes/:classId", element: <Route element={<ClassesScreen />} /> },
+      {
+        path: "classes/:classId",
+        element: <Route element={<ClassScreen />} />,
+        // Mỗi thẻ một route; tên thẻ khai báo ở classTabs trong lib/nav.js.
+        children: [
+          { index: true, element: <Route element={<ClassStudentsTab />} /> },
+          { path: "*", element: <Navigate to=".." replace /> },
+        ],
+      },
       { path: "schedules", element: <Route element={<SchedulesScreen />} /> },
       { path: "attendance", element: <Route element={<AttendanceScreen />} /> },
       { path: "grades", element: <Route element={<GradesScreen />} /> },

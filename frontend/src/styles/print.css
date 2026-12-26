@@ -82,20 +82,14 @@
   body[data-print-target="class-roster"] .class-detail-title p{
     color:#000
   }
-  body[data-print-target="class-roster"] .class-back-action{
+  /* Đầu trang chỉ in tên lớp, khối, sĩ số và giáo viên; không in nút, mô tả, buổi tới hay học phí còn nợ. */
+  body[data-print-target="class-roster"] .class-detail-heading :is(.class-back-action,.class-detail-actions,.class-detail-note){
     display:none!important
-  }
-  body[data-print-target="class-roster"] .class-detail-grid{
-    background:#fff;
-    border-color:#bbb
-  }
-  body[data-print-target="class-roster"] .class-detail-grid>div{
-    border-color:#bbb
   }
   body[data-print-target="class-roster"] .class-detail-content .print-action{
     display:none!important
   }
-  body[data-print-target="class-roster"] .class-detail-content :is(.class-detail-grid,.roster-toolbar,.roster-add,.roster-mark,.session-hint){
+  body[data-print-target="class-roster"] .class-detail-content :is(.roster-toolbar,.roster-add,.roster-mark,.session-hint){
     display:none!important
   }
   body[data-print-target="class-roster"] .app-frame{

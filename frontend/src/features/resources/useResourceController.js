@@ -19,7 +19,8 @@ import {
 import { relation, schemas } from "../../lib/schema.js";
 import { createFormValues, toResourcePayload } from "./formValues.js";
 
-export default function useResourceController(resource, user, notify) {
+// loadRows = false: chỉ dùng biểu mẫu và các thao tác, không tải danh sách (trang của một lớp).
+export default function useResourceController(resource, user, notify, { loadRows = true } = {}) {
   const schema = schemas[resource];
   const teacher = user.role === "TEACHER";
   const client = useQueryClient();
@@ -29,6 +30,7 @@ export default function useResourceController(resource, user, notify) {
   const rowsQuery = useQuery({
     queryKey: resource === "students" ? keys.students(query) : keys.resource(resource),
     queryFn: () => (resource === "students" ? listStudents(query) : listResource(resource)),
+    enabled: loadRows,
   });
   const optionNames = useMemo(
     () => [
@@ -47,7 +49,7 @@ export default function useResourceController(resource, user, notify) {
     })),
   });
   const options = Object.fromEntries(optionNames.map((name, index) => [name, optionQueries[index].data || []]));
-  const loadError = rowsQuery.error || optionQueries.find((item) => item.error)?.error;
+  const loadError = (loadRows && rowsQuery.error) || optionQueries.find((item) => item.error)?.error;
   useEffect(() => {
     if (loadError) notify(loadError.message, "error");
   }, [loadError, notify]);
@@ -74,7 +76,8 @@ export default function useResourceController(resource, user, notify) {
     mutationFn: (row) => {
       const next = toggledRow(resource, row);
       if (resource === "users") return setTeacherActive(row.id, Boolean(next.is_active));
-      return updateResource(resource, row.id, next);
+      // Máy chủ chỉ nhận true/false cho tình trạng lớp, không nhận 0/1.
+      return updateResource(resource, row.id, resource === "classes" ? { ...next, is_active: Boolean(next.is_active) } : next);
     },
     onMutate: (row) => optimisticToggle(client, resource, row),
     onSuccess: () => notify("Đã cập nhật tình trạng."),

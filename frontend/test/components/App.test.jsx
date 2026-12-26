@@ -7,7 +7,9 @@ import { router } from "../../src/App.jsx";
 const api = vi.hoisted(() => ({
   currentUser: vi.fn(),
   getAttendanceSession: vi.fn(),
+  getClass: vi.fn(),
   listResource: vi.fn(),
+  listRoster: vi.fn(),
   logout: vi.fn(),
   setUnauthorizedHandler: vi.fn(),
 }));
@@ -43,5 +45,20 @@ describe("App with an unsaved attendance sheet", () => {
     expect(await screen.findByRole("button", { name: "Đăng nhập" })).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     await vi.waitFor(() => expect(router.state.location.pathname).not.toBe("/attendance"));
+  });
+});
+
+describe("App class pages", () => {
+  it.each(["/classes/8", "/classes/8/khong-co", "/classes/8/khong-co/sau"])("opens the student tab for a teacher at %s", async (path) => {
+    api.currentUser.mockResolvedValue({ user: { id: 2, role: "TEACHER", username: "lan" } });
+    api.getClass.mockResolvedValue({ id: 8, name: "Toán 8", grade_level: 8, is_active: true, student_count: 0, teachers: [], next_session: null, attendance_session_id: null });
+    api.listRoster.mockResolvedValue([]);
+    await act(() => router.navigate(path));
+    render(<RouterProvider router={router} />);
+
+    expect(await screen.findByText("Lớp chưa có học sinh đang học.")).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/classes/8");
+    expect(screen.getByRole("link", { name: "Học sinh" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("button", { name: "Lớp học" })).toHaveAttribute("aria-current", "page");
   });
 });

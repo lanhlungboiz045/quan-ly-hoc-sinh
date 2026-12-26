@@ -14,10 +14,7 @@ export default function ResourceTable({
   user,
   busy,
   onEdit,
-  onAssign,
-  onEnroll,
   onViewClass,
-  onLeave,
   onToggle,
   onRemove,
 }) {
@@ -38,22 +35,6 @@ export default function ResourceTable({
         <button type="button" disabled={busy} className="text-action" onClick={() => onEdit(row)}>
           Sửa
         </button>
-        {resource === "classes" && (
-          <>
-            <button type="button" disabled={busy} className="text-action" onClick={() => onAssign(row)}>
-              Gán giáo viên
-            </button>
-            <button type="button" disabled={busy} className="text-action" onClick={() => onEnroll(row)}>
-              Xếp học sinh
-            </button>
-            <button type="button" disabled={busy} className="text-action" onClick={() => onLeave(row)}>
-              Rút học sinh
-            </button>
-            <button type="button" disabled={busy} className="text-action" onClick={() => onToggle(row)}>
-              {row.is_active ? "Khóa lớp" : "Mở lớp"}
-            </button>
-          </>
-        )}
         {resource === "users" && (
           <button type="button" disabled={busy} className="text-action" onClick={() => onToggle(row)}>
             {row.is_active ? "Khóa tài khoản" : "Mở khóa"}

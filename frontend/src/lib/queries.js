@@ -22,6 +22,8 @@ export const keys = {
   students: (query, classId) => ["students", query || "", ...(classId ? [String(classId)] : [])],
   // Nằm dưới ["students"] để tự làm mới cùng mọi thay đổi học sinh và xếp lớp.
   roster: (classId) => ["students", "", String(classId), "roster"],
+  // Mọi phần của trang một lớp (đầu trang và từng thẻ) nằm dưới ["class"] để làm mới cùng lúc.
+  classPart: (classId, part, ...rest) => ["class", String(classId), part, ...rest],
   option: (name) => ["option", name],
   attendanceSession: (scheduleId) => ["attendance-session", String(scheduleId || "")],
 };
@@ -32,6 +34,7 @@ export function affectedKeys(resource) {
   const own = [keys.resource(resource), keys.option(resource)];
   const overview = ["overview"];
   const trends = ["reports", "trends"];
+  const classPages = ["class"];
   const enrollmentDependencies = [
     keys.resource("enrollments"),
     keys.option("enrollments"),
@@ -40,6 +43,7 @@ export function affectedKeys(resource) {
     ["students"],
     ["attendance-session"],
     ["payments"],
+    classPages,
     overview,
     keys.today,
   ];
@@ -57,21 +61,22 @@ export function affectedKeys(resource) {
         keys.option("enrollments"),
         ["attendance-session"],
         ["payments"],
+        classPages,
         overview,
         keys.today,
       ];
     case "assignment":
-      return [keys.resource("classes"), keys.option("classes"), keys.schedules, keys.option("schedules"), ["students"], keys.today];
+      return [keys.resource("classes"), keys.option("classes"), keys.schedules, keys.option("schedules"), ["students"], classPages, keys.today];
     case "users":
-      return [...own, keys.resource("classes"), keys.option("classes")];
+      return [...own, keys.resource("classes"), keys.option("classes"), classPages];
     case "schedules":
-      return [...own, ["attendance-session"], overview, trends, keys.today];
+      return [...own, ["attendance-session"], classPages, overview, trends, keys.today];
     case "attendance":
-      return [...own, ["attendance-session"], overview, trends, keys.today];
+      return [...own, ["attendance-session"], classPages, overview, trends, keys.today];
     case "grades":
-      return [...own, overview];
+      return [...own, classPages, overview];
     case "payments":
-      return [...own, ["payments"], overview, trends, keys.today];
+      return [...own, ["payments"], classPages, overview, trends, keys.today];
     default:
       return own;
   }
