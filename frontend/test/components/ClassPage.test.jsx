@@ -197,6 +197,16 @@ describe("ClassPage", () => {
     expect(screen.queryByText(/học phí/i)).not.toBeInTheDocument();
   });
 
+  it.each([{ students_owing: 3, has_invoices: true }, { students_owing: 0, has_invoices: false }])(
+    "does not show a teacher tuition the server sent by mistake: %o",
+    async (tuition) => {
+      classRow = { ...classRow, tuition: { month: "2026-12", ...tuition } };
+      renderPage("TEACHER");
+      expect(await screen.findByRole("heading", { name: "Toán 8", level: 2 })).toBeInTheDocument();
+      expect(screen.queryByText(/học phí/i)).not.toBeInTheDocument();
+    },
+  );
+
   it("does not tell a teacher to add students to an empty class", async () => {
     api.listRoster.mockResolvedValue([]);
     renderPage("TEACHER");

@@ -43,10 +43,10 @@ function groupGrades(rows, students) {
 export async function classGradebook(db, classId) {
   // Một dòng cho mỗi học sinh, dù em đã học lớp này nhiều đợt.
   const students = await many(db, `SELECT e.student_id,
-      MAX(e.id) FILTER (WHERE e.status = 'ACTIVE') AS enrollment_id, s.full_name,
+      MAX(e.id) FILTER (WHERE e.status = 'ACTIVE') AS enrollment_id, s.full_name, s.date_of_birth,
       CASE WHEN bool_or(e.status = 'ACTIVE') THEN NULL ELSE MAX(e.left_on) END AS left_on
     FROM enrollments e JOIN students s ON s.id = e.student_id
-    WHERE e.class_id = $1 GROUP BY e.student_id, s.full_name ORDER BY s.full_name, e.student_id`, [classId]);
+    WHERE e.class_id = $1 GROUP BY e.student_id, s.full_name, s.date_of_birth ORDER BY s.full_name, e.student_id`, [classId]);
   return groupGrades(await classGrades(db, classId), students);
 }
 

@@ -70,8 +70,8 @@ async function addClass(name) {
   return classRow;
 }
 
-async function addStudent(classRow, name) {
-  const student = await store.createStudent({ full_name: name });
+async function addStudent(classRow, name, dateOfBirth) {
+  const student = await store.createStudent({ full_name: name, date_of_birth: dateOfBirth });
   return store.createEnrollment({ classId: classRow.id, studentId: student.id, joinedOn: "2026-09-01" });
 }
 
@@ -100,7 +100,7 @@ const EMPTY = "Nhập điểm cho ít nhất một em. Muốn bỏ cả bài, d�
 
 test("groups old grades into assessments and shows a duplicate score in a second column", async () => {
   const math = await addClass("Toán 9A");
-  const an = await addStudent(math, "An");
+  const an = await addStudent(math, "An", "2012-10-05");
   const binh = await addStudent(math, "Bình");
   const first = await addGrade(an, identity(), 7, "cũ");
   const second = await addGrade(an, identity(), 8);
@@ -110,8 +110,8 @@ test("groups old grades into assessments and shows a duplicate score in a second
   assert.deepEqual(body.assessments.map((a) => [a.title, a.copy]), [["Giữa kỳ", 1], ["15 phút", 1], ["15 phút", 2]]);
   assert.deepEqual(body.assessments[1], { ...identity(), copy: 1 });
   assert.deepEqual(body.students, [
-    { student_id: an.student_id, enrollment_id: an.id, full_name: "An", left_on: null, cells: [null, { grade_id: first, score: 7, note: "cũ" }, { grade_id: second, score: 8, note: "" }] },
-    { student_id: binh.student_id, enrollment_id: binh.id, full_name: "Bình", left_on: null, cells: [{ grade_id: midterm, score: 9, note: "" }, null, null] },
+    { student_id: an.student_id, enrollment_id: an.id, full_name: "An", date_of_birth: "2012-10-05", left_on: null, cells: [null, { grade_id: first, score: 7, note: "cũ" }, { grade_id: second, score: 8, note: "" }] },
+    { student_id: binh.student_id, enrollment_id: binh.id, full_name: "Bình", date_of_birth: "", left_on: null, cells: [{ grade_id: midterm, score: 9, note: "" }, null, null] },
   ]);
 });
 

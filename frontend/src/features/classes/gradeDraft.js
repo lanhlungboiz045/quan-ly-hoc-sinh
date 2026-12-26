@@ -1,5 +1,6 @@
 // Hàm thuần cho màn nhập điểm: tạo nháp, đọc ô điểm, kiểm tra và tạo dữ liệu gửi.
 import { checkField, checkRecord, rules } from "../../../../shared/validation.js";
+import { formatDay } from "../../lib/format.js";
 
 const IDENTITY_FIELDS = ["title", "assessed_at", "max_score"];
 const NOT_A_NUMBER = "Điểm phải là số, ví dụ 8 hoặc 8,5.";
@@ -20,11 +21,30 @@ export function parseScore(text) {
 
 export const canReceiveScore = (student) => student.enrollment_id !== null;
 
-function draftRow(student, cell, copy) {
+/**
+ * Chữ phân biệt các em trùng tên trong lớp: { student_id: chữ }, chỉ có em bị trùng.
+ * Dùng ngày sinh; thiếu ngày sinh thì dùng mã, trùng cả ngày sinh thì kèm thêm mã.
+ */
+export function sameNameDetails(students) {
+  // Khoảng trắng thừa và cách mã hóa dấu khác nhau vẫn hiện ra giống hệt nhau.
+  const nameOf = ({ full_name: name }) => name.normalize("NFC").trim().replace(/\s+/g, " ");
+  const details = {};
+  for (const student of students) {
+    const { student_id: id, date_of_birth: birthday } = student;
+    const others = students.filter((other) => other.student_id !== id && nameOf(other) === nameOf(student));
+    if (!others.length) continue;
+    const isUnique = birthday && others.every((other) => other.date_of_birth !== birthday);
+    details[id] = [birthday && formatDay(birthday), !isUnique && `Mã ${id}`].filter(Boolean).join(", ");
+  }
+  return details;
+}
+
+function draftRow(student, cell, copy, detail) {
   return {
     key: `${student.student_id}:${cell?.grade_id ?? "new"}`,
     student_id: student.student_id,
     full_name: student.full_name,
+    detail,
     has_left: !canReceiveScore(student),
     copy,
     grade_id: cell?.grade_id ?? null,
@@ -40,14 +60,16 @@ export function createDraft({ assessments, students }, original, today) {
   const columns = original
     ? assessments.flatMap((assessment, index) => (isSameAssessment(assessment, original) ? [{ index, copy: assessment.copy }] : []))
     : [];
+  const details = sameNameDetails(students);
   return {
     title: original?.title ?? "",
     assessed_at: original?.assessed_at ?? today,
     max_score: scoreText(original?.max_score ?? 10),
     rows: students.flatMap((student) => {
+      const detail = details[student.student_id];
       const graded = columns.filter(({ index }) => student.cells[index]);
-      if (graded.length) return graded.map(({ index, copy }) => draftRow(student, student.cells[index], copy));
-      return canReceiveScore(student) ? [draftRow(student, null, 1)] : [];
+      if (graded.length) return graded.map(({ index, copy }) => draftRow(student, student.cells[index], copy, detail));
+      return canReceiveScore(student) ? [draftRow(student, null, 1, detail)] : [];
     }),
   };
 }

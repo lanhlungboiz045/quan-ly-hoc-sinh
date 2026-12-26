@@ -152,6 +152,47 @@ describe("gradebook", () => {
   });
 });
 
+describe("students with the same name", () => {
+  const row = (id, full_name, date_of_birth, extra) =>
+    ({ student_id: id, enrollment_id: id + 100, full_name, date_of_birth, left_on: null, cells: [cell(id + 10, id)], ...extra });
+
+  it("tells them apart by birthday, or by code without one, in the table and the editor", async () => {
+    api.getClassGrades.mockResolvedValue({
+      assessments: [{ ...quiz, copy: 1 }],
+      students: [
+        row(1, "Nguyễn An", "2012-10-05"),
+        row(2, "Nguyễn  An", ""),
+        row(3, "Trần Bình", "2012-01-02"),
+        row(4, "Nguyễn An", "2011-03-04", { enrollment_id: null, left_on: "2026-12-10" }),
+      ],
+    });
+    const { user } = renderTab();
+    const table = await screen.findByRole("table", { name: "Điểm của lớp" });
+    const names = (element) => within(element).getAllByRole("rowheader").map((header) => header.textContent.replace(/\s+/g, " "));
+    const expected = ["Nguyễn An05/10/2012", "Nguyễn AnMã 2", "Trần Bình", "Nguyễn An04/03/2011Đã nghỉ"];
+    expect(names(table)).toEqual(expected);
+
+    await user.click(button("Sửa bài Bài 1 ngày 05/12/2026"));
+    expect(names(screen.getByRole("table", { name: "Nhập điểm cả lớp" }))).toEqual(expected);
+    expect(score("Nguyễn An, 05/10/2012")).toHaveValue("1");
+    expect(score("Nguyễn An, Mã 2")).toHaveValue("2");
+    expect(note("Nguyễn An, 04/03/2011")).toBeInTheDocument();
+    expect(score("Trần Bình")).toHaveValue("3");
+  });
+
+  it("adds the code when the birthdays are the same too", async () => {
+    api.getClassGrades.mockResolvedValue({
+      assessments: [{ ...quiz, copy: 1 }],
+      students: [row(1, "Nguyễn An", "2012-10-05"), row(2, "Nguyễn An", "2012-10-05"), row(3, "Nguyễn An", "2012-10-06")],
+    });
+    const { user } = renderTab();
+    await user.click(await screen.findByRole("button", { name: "Thêm bài" }));
+    expect(score("Nguyễn An, 05/10/2012, Mã 1")).toBeInTheDocument();
+    expect(score("Nguyễn An, 05/10/2012, Mã 2")).toBeInTheDocument();
+    expect(score("Nguyễn An, 06/10/2012")).toBeInTheDocument();
+  });
+});
+
 describe("entering scores", () => {
   it("a teacher adds an assessment for the whole class using Enter to move down", async () => {
     const { user, notify } = await openNew();

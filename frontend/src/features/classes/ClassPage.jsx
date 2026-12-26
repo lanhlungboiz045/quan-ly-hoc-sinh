@@ -74,7 +74,8 @@ export default function ClassPage() {
     );
   }
 
-  const { tuition } = classRow;
+  // Tiền học chỉ dành cho quản lý, kể cả khi máy chủ lỡ gửi về.
+  const tuition = user.role === "ADMIN" ? classRow.tuition : null;
   return (
     // Khi in, print.css chỉ giữ .class-detail-heading và .class-detail-content là con trực tiếp của <section>.
     <section>

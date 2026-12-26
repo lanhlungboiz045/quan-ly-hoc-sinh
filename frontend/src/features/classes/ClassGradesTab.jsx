@@ -9,7 +9,7 @@ import { formatDay } from "../../lib/format.js";
 import { keys } from "../../lib/queries.js";
 import { useSession } from "../../lib/session.js";
 import AssessmentEditor from "./AssessmentEditor.jsx";
-import { canReceiveScore, identityOf, isSameAssessment, scoreText } from "./gradeDraft.js";
+import { canReceiveScore, identityOf, isSameAssessment, sameNameDetails, scoreText } from "./gradeDraft.js";
 
 // Đánh dấu nút mở màn nhập để đưa tiêu điểm về; null là nút Thêm bài.
 const buttonKey = (assessment) => JSON.stringify(assessment && identityOf(assessment));
@@ -41,6 +41,7 @@ function Score({ cell }) {
 }
 
 function GradeGrid({ assessments, students, onEdit }) {
+  const details = sameNameDetails(students);
   return (
     <div className="table-scroll month-attendance-scroll" role="region" aria-label="Bảng điểm" tabIndex={0}>
       <table className="month-attendance grade-table" aria-label="Điểm của lớp">
@@ -73,6 +74,7 @@ function GradeGrid({ assessments, students, onEdit }) {
             <tr key={student.student_id}>
               <th scope="row">
                 {student.full_name}
+                {details[student.student_id] && <small>{details[student.student_id]}</small>}
                 {!canReceiveScore(student) && <small>Đã nghỉ</small>}
               </th>
               {student.cells.map((cell, index) => (

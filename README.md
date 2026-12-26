@@ -11,11 +11,11 @@ Sau khi đăng nhập, cả hai vai trò vào trang Hôm nay:
 - **Vắng cần báo phụ huynh** (chỉ quản lý): mọi lượt "Vắng" chưa báo, không giới hạn ngày, cũ nhất trước, kèm tên phụ huynh và số điện thoại liên hệ. "Nghỉ có phép" và "Đi trễ" không vào danh sách. Gọi hoặc nhắn xong thì bấm "Đã báo"; bấm "Hoàn tác" trên thông báo nếu bấm nhầm. Ứng dụng không tự gửi tin. Đổi trạng thái điểm danh của một lượt sẽ xóa dấu "Đã báo" của lượt đó.
 - **Học phí tháng này** (chỉ quản lý): số em còn nợ và số lớp chưa tạo học phí.
 
-Màn điểm danh không có mục riêng trên thanh bên: mở từ một buổi học ở trang Hôm nay, hoặc bấm "Điểm danh" ở dòng của buổi bất kỳ trong Lịch học. Rời màn này khi còn thay đổi chưa lưu thì ứng dụng hỏi lại trước.
+Màn điểm danh không có mục riêng trên thanh bên: mở từ một buổi học ở trang Hôm nay, bấm "Điểm danh" ở dòng của buổi bất kỳ trong Lịch học, hoặc mở từ trang lớp (nút "Điểm danh" ở đầu trang, ngày trong thẻ Chuyên cần, buổi trong thẻ Lịch học). Rời màn này khi còn thay đổi chưa lưu thì ứng dụng hỏi lại trước.
 
 ## Trang lớp
 
-Mở một lớp từ mục Lớp học. Đầu trang ghi khối, sĩ số, giáo viên, buổi tới và có nút "Điểm danh". Quản lý có thêm nút "Thêm" (sửa lớp, gán giáo viên, xếp học sinh, rút học sinh, khóa lớp) và số em còn nợ học phí. Bên dưới là năm thẻ:
+Mở một lớp từ mục Lớp học. Đầu trang ghi khối, sĩ số, giáo viên, buổi tới; khi có buổi để mở thì có thêm nút "Điểm danh". Quản lý có thêm nút "Thêm" (sửa lớp, gán giáo viên, xếp học sinh, rút học sinh, khóa lớp) và số em còn nợ học phí. Bên dưới là năm thẻ:
 
 - **Học sinh**: danh sách lớp, kèm em đã nghỉ; xuất Excel và in. Quản lý sửa thẳng trên bảng bằng nút "Sửa danh sách"; giáo viên chỉ xem.
 - **Chuyên cần**: bảng điểm danh theo tháng, mỗi buổi một cột, kèm tổng số lần vắng và có phép. Bấm vào ngày để mở sổ điểm danh của buổi đó.

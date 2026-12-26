@@ -265,7 +265,9 @@ test("teacher enters scores for the whole class and one wrong cell saves nothing
   const second = await createStudentFixture(page, "Bình Mẫu E2E");
   for (const student of [first, second]) await enrollFixture(page, classroom.id, student.id);
   await createScheduleFixture(page, classroom.id);
-  await api(page, "POST", "/api/payments/generate", { class_id: classroom.id, billing_month: new Date().toISOString().slice(0, 7) });
+  const today = new Date();
+  const month = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`;
+  await api(page, "POST", "/api/payments/generate", { class_id: classroom.id, billing_month: month });
   const teacher = await createTeacherFixture(page, "e2e-teacher-diem", "Giáo viên nhập điểm E2E", [classroom.id]);
 
   // Đọc mọi phản hồi trước khi trình duyệt nhận, kể cả phản hồi đăng nhập.

@@ -58,7 +58,7 @@ function Cell({ as: Control, row, field, label, error, onChange, ...props }) {
       <Control
         {...props}
         data-cell={`${row.key}:${field}`}
-        aria-label={`${label} của ${row.full_name}${row.copy > 1 ? ` (lần ${row.copy})` : ""}`}
+        aria-label={`${label} của ${row.full_name}${row.detail ? `, ${row.detail}` : ""}${row.copy > 1 ? ` (lần ${row.copy})` : ""}`}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? errorId : undefined}
         value={row[field]}
@@ -255,6 +255,7 @@ export default function AssessmentEditor({ classId, gradebook, original, onDone,
                   <th scope="row">
                     {row.full_name}
                     {row.copy > 1 && ` (lần ${row.copy})`}
+                    {row.detail && <small>{row.detail}</small>}
                     {row.has_left && <small>Đã nghỉ</small>}
                   </th>
                   <Cell as="input" label="Điểm" inputMode="decimal" autoComplete="off" {...cellProps(row, "score")} />
