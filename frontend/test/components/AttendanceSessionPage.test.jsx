@@ -228,6 +228,70 @@ describe("AttendanceSessionPage", () => {
     expect(logged).not.toHaveBeenCalled();
   });
 
+  describe("with a cancelled session", () => {
+    const message = "Buổi học này đã báo nghỉ nên không điểm danh.";
+    const cancelledSession = (status) => ({
+      schedule: { id: 1, class_id: 3, class_name: "Toán 8", starts_at: "2026-12-10T19:00:00", cancelled: true },
+      roster: [{ enrollment_id: 11, student_id: 9, full_name: "Nguyễn An", contact_phone: "", status }],
+    });
+    const off = "2026-12-09T08:00:00.000Z";
+    const day = (id, date, cancelled_at = null) => ({ ...twoSessions[0], id, starts_at: `${date}T19:00:00`, cancelled_at });
+
+    it("locks the sheet of a cancelled session and skips cancelled ones in the picker", async () => {
+      const user = userEvent.setup();
+      api.listResource.mockResolvedValue([
+        day(5, "2026-12-08"), day(6, "2026-12-09", off), day(1, "2026-12-10", off), day(7, "2026-12-11", off), day(2, "2026-12-12"),
+      ]);
+      api.getAttendanceSession.mockResolvedValueOnce(cancelledSession());
+      const { router } = renderPage(vi.fn());
+
+      expect(await screen.findByText(message)).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Xem trong lịch" })).toHaveAttribute("href", "/schedules?week=2026-12-07&session=1");
+      for (const name of ["Có mặt", "Vắng", "Tất cả có mặt", "Xuất Excel", "Đã lưu"]) {
+        expect(screen.getByRole("button", { name })).toBeDisabled();
+      }
+      expect(screen.getByRole("textbox", { name: "Ghi chú cho Nguyễn An" })).toBeDisabled();
+      const picker = screen.getByRole("combobox", { name: "Buổi học" });
+      expect([...picker.options].map((option) => option.value)).toEqual(["5", "1", "2"]);
+      expect(picker).toHaveValue("1");
+
+      await user.click(screen.getByRole("button", { name: "Buổi sau" }));
+      await waitFor(() => expect(router.state.location.search).toBe("?session=2"));
+      await waitFor(() => expect(screen.queryByText(message)).not.toBeInTheDocument());
+      expect([...picker.options].map((option) => option.value)).toEqual(["5", "2"]);
+      await user.click(screen.getByRole("button", { name: "Buổi trước" }));
+      await waitFor(() => expect(router.state.location.search).toBe("?session=5"));
+    });
+
+    it("keeps the draft and still asks when the session is cancelled while marking", async () => {
+      const user = userEvent.setup();
+      const notify = vi.fn();
+      const refusal = "Buổi học đã báo nghỉ nên không điểm danh được.";
+      api.saveAttendanceSession.mockImplementationOnce(async () => {
+        api.getAttendanceSession.mockResolvedValue(cancelledSession());
+        throw Object.assign(new Error(refusal), { status: 409 });
+      });
+      renderPage(notify);
+      await markPresent(user);
+      await user.type(screen.getByRole("textbox", { name: "Ghi chú cho Nguyễn An" }), "đến sớm");
+      await user.click(screen.getByRole("button", { name: "Lưu buổi học" }));
+
+      expect(await screen.findByText(message)).toBeInTheDocument();
+      expect(notify).toHaveBeenCalledWith(refusal, "error");
+      expect(presentButton()).toHaveAttribute("aria-pressed", "true");
+      expect(presentButton()).toBeDisabled();
+      expect(screen.getByRole("textbox", { name: "Ghi chú cho Nguyễn An" })).toHaveValue("đến sớm");
+      expect(screen.getByText("Có thay đổi chưa lưu")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Lưu buổi học" })).toBeDisabled();
+
+      expect(closeTab().defaultPrevented).toBe(true);
+      await user.click(screen.getByRole("link", { name: "Xem trong lịch" }));
+      expect(discardDialog()).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Bỏ thay đổi" }));
+      expect(await screen.findByText("Trang Lịch học")).toBeInTheDocument();
+    });
+  });
+
   it("returns to Today when no session is given", async () => {
     renderPage(vi.fn(), "/attendance");
 

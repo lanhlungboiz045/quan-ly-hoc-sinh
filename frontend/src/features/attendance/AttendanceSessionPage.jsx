@@ -1,6 +1,6 @@
 import { rules } from "../../../../shared/validation.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Navigate, useLocation, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useLocation, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getAttendanceSession, listResource, saveAttendanceSession } from "../../api.js";
 import { formatDateTime } from "../../lib/clock.js";
@@ -12,6 +12,7 @@ import { useSession } from "../../lib/session.js";
 import useUnsavedGuard from "../../lib/useUnsavedGuard.js";
 import ConfirmDialog from "../../components/ConfirmDialog.jsx";
 import { TableSkeleton } from "../../components/LoadingSkeleton.jsx";
+import { weekPath } from "../schedules/weekState.js";
 import {
   ATTENDANCE_STATUSES,
   buildRecords,
@@ -21,6 +22,7 @@ import {
   markAll,
   mergeAttendanceRecords,
   schedulesOfClass,
+  selectableSchedules,
   setNote,
   setStatus,
 } from "./sessionState.js";
@@ -58,8 +60,8 @@ export default function AttendanceSessionPage() {
   const listed = schedulesQuery.data;
   const missingFromList = Boolean(session && listed && !listed.some((item) => String(item.id) === scheduleId));
   const schedules = useMemo(
-    () => (missingFromList ? [...listed, session.schedule] : listed || []),
-    [listed, missingFromList, session],
+    () => selectableSchedules(missingFromList ? [...listed, session.schedule] : listed, scheduleId),
+    [listed, missingFromList, session, scheduleId],
   );
 
   const dirty = edited?.scheduleId === scheduleId;
@@ -86,6 +88,9 @@ export default function AttendanceSessionPage() {
     onSettled: () => invalidateRelated(queryClient, "attendance"),
   });
   const busy = saveMutation.isPending;
+  // Buổi có thể bị báo nghỉ trong lúc đang điểm danh: khóa sổ nhưng giữ nháp, rời trang vẫn hỏi.
+  const cancelled = Boolean(session?.schedule.cancelled);
+  const locked = busy || cancelled;
 
   useEffect(() => {
     if (schedulesQuery.error) notify(schedulesQuery.error.message, "error");
@@ -118,7 +123,7 @@ export default function AttendanceSessionPage() {
   const unmarked = Math.max(0, roster.length - marked);
 
   function editDraft(transform) {
-    if (busy || !session) return;
+    if (locked || !session) return;
     setEdited((current) => ({
       scheduleId,
       entries: transform(current?.scheduleId === scheduleId ? current.entries : draftFromRoster(roster)),
@@ -137,7 +142,7 @@ export default function AttendanceSessionPage() {
   }
 
   function save() {
-    if (session && !busy) saveMutation.mutate({ id: session.schedule.id, records: buildRecords(draft) });
+    if (session && !locked) saveMutation.mutate({ id: session.schedule.id, records: buildRecords(draft) });
   }
 
   function exportExcel() {
@@ -211,10 +216,10 @@ export default function AttendanceSessionPage() {
           <span><strong>{unmarked}</strong> chưa điểm danh</span>
         </div>
         <div className="attendance-actions">
-          <button type="button" className="plain-button" disabled={!roster.length} onClick={exportExcel}>Xuất Excel</button>
-          <button type="button" className="plain-button" disabled={!roster.length || busy}
+          <button type="button" className="plain-button" disabled={!roster.length || cancelled} onClick={exportExcel}>Xuất Excel</button>
+          <button type="button" className="plain-button" disabled={!roster.length || locked}
             onClick={() => editDraft((current) => markAll(roster, current, "PRESENT"))}>Tất cả có mặt</button>
-          <button type="button" disabled={!dirty || busy} onClick={save}>
+          <button type="button" disabled={!dirty || locked} onClick={save}>
             {busy ? "Đang lưu…" : dirty ? "Lưu buổi học" : "Đã lưu"}
           </button>
         </div>
@@ -226,6 +231,12 @@ export default function AttendanceSessionPage() {
           <button type="button" className="plain-button" onClick={() => sessionQuery.refetch()}>
             Thử lại
           </button>
+        </div>
+      )}
+      {cancelled && (
+        <div className="notice is-cancelled" role="status">
+          <span>Buổi học này đã báo nghỉ nên không điểm danh.</span>
+          <Link to={weekPath(session.schedule)}>Xem trong lịch</Link>
         </div>
       )}
       {sessionQuery.isPending ? (
@@ -259,7 +270,7 @@ export default function AttendanceSessionPage() {
                         <button
                           key={status}
                           type="button"
-                          disabled={busy}
+                          disabled={locked}
                           aria-pressed={draft[row.enrollment_id]?.status === status}
                           className={`status-choice is-${status.toLowerCase()}`}
                           title={`${statusNames[status]} (phím ${index + 1})`}
@@ -274,7 +285,7 @@ export default function AttendanceSessionPage() {
                     <input
                       className="note-input"
                       maxLength={rules.attendance.note.max}
-                      disabled={busy}
+                      disabled={locked}
                       value={draft[row.enrollment_id]?.note || ""}
                       placeholder="—"
                       aria-label={`Ghi chú cho ${row.full_name}`}
@@ -288,7 +299,7 @@ export default function AttendanceSessionPage() {
         </div>
       )}
 
-      {roster.length > 0 && (
+      {roster.length > 0 && !cancelled && (
         <p className="session-hint">
           Mẹo: chọn trạng thái bằng phím 1–4 sau khi bấm vào một nút trạng thái. Nghỉ có phép không bị tính vào mẫu số chuyên cần.
         </p>

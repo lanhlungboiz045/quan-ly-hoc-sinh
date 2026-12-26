@@ -106,10 +106,11 @@ export default function SessionDialog({ session, today, busy, makeupPath, onClos
   const admin = useSession().user.role === "ADMIN";
   // Câu đang hỏi lại: "remove", "cancel", "restore" hoặc "clear".
   const [asking, setAsking] = useState(null);
-  // Xong việc, kể cả khi bị từ chối: bỏ câu hỏi để hiện trạng thái mới của buổi học.
+  // Xong việc, kể cả khi máy chủ từ chối: bỏ câu hỏi để hiện trạng thái mới của buổi học.
+  // Mất mạng (lỗi không có status) thì giữ câu hỏi và ô đã đánh dấu để thử lại.
   async function answer(running) {
-    await running;
-    setAsking(null);
+    const error = await running;
+    if (!error || error.status) setAsking(null);
   }
 
   const time = formatTime(session.starts_at);

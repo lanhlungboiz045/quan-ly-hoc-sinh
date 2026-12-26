@@ -7,10 +7,12 @@ export default function SessionFormDialog({ form, classes, busy, onClose, onSubm
   const [values, setValues] = useState(form);
   const [endEdited, setEndEdited] = useState(false);
   const { duration } = form;
+  // Buổi bù đang sửa cũng có makeup_for, nhưng sửa như buổi thường.
+  const makeup = !form.id && form.makeup_for;
 
   function change(key, value) {
     if (key === "ends_at") setEndEdited(true);
-    const followStart = duration && key === "starts_at" && !endEdited;
+    const followStart = makeup && key === "starts_at" && !endEdited;
     setValues((current) => ({ ...current, [key]: value, ...(followStart && { ends_at: endAfter(value, duration) }) }));
   }
 
@@ -20,7 +22,7 @@ export default function SessionFormDialog({ form, classes, busy, onClose, onSubm
       title={form.title}
       form={values}
       // Buổi bù phải cùng lớp với buổi nghỉ.
-      options={{ classes: duration ? [{ id: form.class_id, name: form.class_name }] : classes }}
+      options={{ classes: makeup ? [{ id: form.class_id, name: form.class_name }] : classes }}
       busy={busy}
       onChange={change}
       onClose={onClose}

@@ -15,7 +15,7 @@ import SessionFormDialog from "./SessionFormDialog.jsx";
 import useSessionActions from "./useSessionActions.js";
 import WeeklyScheduleDialog from "./WeeklyScheduleDialog.jsx";
 import WeekGrid from "./WeekGrid.jsx";
-import { makeupForm, shiftWeek, weekDays, weekStart } from "./weekState.js";
+import { makeupForm, shiftWeek, weekDays, weekOf, weekStart } from "./weekState.js";
 
 const optionQuery = (name) => ({
   queryKey: keys.option(name),
@@ -31,8 +31,6 @@ function weekRange(monday) {
   const days = weekDays(monday);
   return `${formatShortDay(days[0])} – ${formatShortDay(days[6])}`;
 }
-
-const weekOf = (session) => weekStart(session.starts_at.slice(0, 10));
 
 // Biểu mẫu sửa hay xếp bù thuộc về buổi đang mở: buổi đóng lại (cả bằng nút Quay lại), hoặc người khác
 // vừa làm cho việc đó không còn làm được, thì bỏ.

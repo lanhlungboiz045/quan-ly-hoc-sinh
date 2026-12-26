@@ -19,7 +19,7 @@ import { toResourcePayload } from "../resources/formValues.js";
 
 // onDone(id, saved): đã lưu, xóa hay tạo xong và lịch đã tải lại; id là buổi vừa sửa hay xóa, không có khi vừa tạo buổi mới.
 // Báo nghỉ, hoàn tác, chọn không cần bù và xóa điểm danh không gọi onDone: hộp thoại còn mở để làm tiếp.
-// Các việc có câu hỏi lại trả về promise xong khi lịch đã tải lại, kể cả khi bị từ chối.
+// Các việc có câu hỏi lại trả về promise xong khi lịch đã tải lại: null nếu được, lỗi nếu không.
 export default function useSessionActions({ onDone }) {
   const { notify } = useSession();
   const client = useQueryClient();
@@ -35,28 +35,25 @@ export default function useSessionActions({ onDone }) {
     mutationFn: ({ request }) => request(),
     // Mất mạng thì báo lỗi ngay, không treo chờ có mạng rồi mới gửi.
     networkMode: "always",
-    onSuccess: (result, { message, action }) => notify(message(result), ...(action ? ["success", action] : [])),
+    onSuccess: (result, { message, action }) => message && notify(message(result), ...(action ? ["success", action] : [])),
     onError: (error) => notify(error.message, "error"),
     onSettled: (_result, _error, { resources = ["schedules"] }) => invalidateRelated(client, ...resources),
   });
   function run(variables, onSuccess) {
     running.current ??= mutation
       .mutateAsync(variables, { onSuccess })
-      .catch(() => {}) // onError đã báo lỗi.
+      .then(() => null, (error) => error) // onError đã báo lỗi.
       .finally(() => {
         running.current = null;
       });
     return running.current;
   }
 
-  // Chạy từ thông báo, có thể sau khi đã rời trang: chỉ dùng client và notify.
+  // Chạy từ thông báo, có thể sau khi đã rời trang. Thông báo đóng ngay khi bấm nên không bấm lại được:
+  // việc khác đang chạy thì chờ xong rồi làm, không bỏ qua.
   async function undoNotified(session) {
-    try {
-      await undoCancelNotified(session.id);
-    } catch (error) {
-      notify(error.message, "error");
-    }
-    await invalidateRelated(client, "schedules");
+    while (running.current) await running.current;
+    await run({ request: () => undoCancelNotified(session.id) });
   }
 
   return {

@@ -1,3 +1,4 @@
+import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getTodayOverview, markAbsenceNotified, undoAbsenceNotified } from "../../api.js";
@@ -7,7 +8,11 @@ import { formatLongDay } from "../../lib/format.js";
 import { toPath } from "../../lib/hashRoute.js";
 import { keys } from "../../lib/queries.js";
 import { useSession } from "../../lib/session.js";
+import SessionFormDialog from "../schedules/SessionFormDialog.jsx";
+import useSessionActions from "../schedules/useSessionActions.js";
+import { makeupForm } from "../schedules/weekState.js";
 import AbsenceList from "./AbsenceList.jsx";
+import CancellationList from "./CancellationList.jsx";
 import SessionList from "./SessionList.jsx";
 
 const notifiedKey = ["absence-notified"];
@@ -56,6 +61,11 @@ export default function TodayPage() {
     select: (mutation) => mutation.state.variables.id,
   });
 
+  const absenceHeadingRef = useRef(null);
+  // Biểu mẫu xếp bù đang mở; null là đang đóng.
+  const [form, setForm] = useState(null);
+  const actions = useSessionActions({ onDone: () => setForm(null) });
+
   if (!data) {
     return isError ? (
       <div className="notice error" role="alert">
@@ -70,7 +80,10 @@ export default function TodayPage() {
     );
   }
 
-  const { date, sessions, next_session: nextSession, unfinished, absences, tuition } = data;
+  const { date, sessions, next_session: nextSession, unfinished, absences, cancellations, tuition } = data;
+  // Người khác vừa xếp bù hoặc xử lý xong buổi đó: biểu mẫu không còn việc để làm.
+  if (form && !cancellations?.some((row) => row.id === form.makeup_for && !row.makeup)) setForm(null);
+
   return (
     <div className="today-page">
       <section className="today-section">
@@ -79,7 +92,16 @@ export default function TodayPage() {
           <time className="muted" dateTime={date}>{formatLongDay(date)}</time>
         </div>
         {sessions.length > 0 ? (
-          <SessionList sessions={sessions} label="Buổi học" />
+          <>
+            <SessionList sessions={sessions} label="Buổi học" />
+            {/* Máy chủ chỉ gửi buổi kế tiếp khi hôm nay không còn buổi nào có dạy. */}
+            {nextSession && (
+              <>
+                <h3 className="today-next">Buổi kế tiếp</h3>
+                <NextSession session={nextSession} />
+              </>
+            )}
+          </>
         ) : (
           <EmptyDay nextSession={nextSession} hasUnfinished={unfinished.length > 0} isAdmin={user?.role === "ADMIN"} />
         )}
@@ -91,11 +113,30 @@ export default function TodayPage() {
         </section>
       )}
       {absences && (
-        <AbsenceList rows={absences.filter((row) => !sending.includes(row.id))} onNotified={notifiedMutation.mutate} />
+        <AbsenceList
+          rows={absences.filter((row) => !sending.includes(row.id))}
+          headingRef={absenceHeadingRef}
+          onNotified={notifiedMutation.mutate}
+        />
+      )}
+      {cancellations && (
+        <CancellationList
+          rows={cancellations}
+          busy={actions.busy}
+          fallbackRef={absenceHeadingRef}
+          onNotified={actions.markNotified}
+          onMakeup={(row) => setForm(makeupForm(row))}
+          onSkipMakeup={(row) => actions.skipMakeup(row, true)}
+        />
       )}
       {tuition && <TuitionSummary tuition={tuition} />}
+      {form && <SessionFormDialog form={form} busy={actions.busy} onClose={() => setForm(null)} onSubmit={actions.save} />}
     </div>
   );
+}
+
+function NextSession({ session }) {
+  return <SessionList sessions={[session]} showDate upcoming label="Buổi kế tiếp" />;
 }
 
 function EmptyDay({ nextSession, hasUnfinished, isAdmin }) {
@@ -103,7 +144,7 @@ function EmptyDay({ nextSession, hasUnfinished, isAdmin }) {
     return (
       <>
         <p className="today-empty">Hôm nay không có buổi học.</p>
-        {nextSession && <SessionList sessions={[nextSession]} showDate upcoming label="Buổi kế tiếp" />}
+        {nextSession && <NextSession session={nextSession} />}
       </>
     );
   }

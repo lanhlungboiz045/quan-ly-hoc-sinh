@@ -720,6 +720,11 @@ td.num {
   color: var(--bad-text);
 }
 
+.notice.is-cancelled {
+  background: var(--warn-bg);
+  color: var(--warn-text);
+}
+
 .toast-stack {
   bottom: 20px;
   display: grid;
@@ -1294,6 +1299,12 @@ strong.skeleton-cell {
   margin-top: 12px;
 }
 
+.today-next {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 16px 0 8px;
+}
+
 .today-tuition {
   display: flex;
   flex-wrap: wrap;
@@ -1319,7 +1330,7 @@ strong.skeleton-cell {
   align-items: center;
   display: grid;
   gap: 4px 20px;
-  grid-template-columns: 130px minmax(0, 1fr) 130px 112px;
+  grid-template-columns: 130px minmax(0, 1fr) 142px 128px;
   padding: 10px 16px;
 }
 
@@ -1354,6 +1365,12 @@ strong.skeleton-cell {
 
 .session-status.is-done {
   color: var(--good-text);
+}
+
+.session-status.is-warning,
+.class-unsettled {
+  color: var(--warn-text);
+  font-weight: 600;
 }
 
 .session-action {
@@ -1400,8 +1417,20 @@ strong.skeleton-cell {
   overflow-wrap: anywhere;
 }
 
-.absence-list .plain-button {
+.absence-list .plain-button,
+.cancellation-actions .plain-button {
   min-height: 44px;
+}
+
+.session-list.cancellation-list li {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.cancellation-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
 }
 
 /* ---------- Lịch tuần ---------- */
@@ -2147,6 +2176,10 @@ strong.skeleton-cell {
   }
 }
 
+.class-unsettled {
+  margin-bottom: 16px;
+}
+
 .class-session-group + .class-session-group {
   margin-top: 24px;
 }
@@ -2154,7 +2187,7 @@ strong.skeleton-cell {
 @media (min-width: 641px) {
   /* Đủ rộng cho thứ và ngày đầy đủ trên một dòng; màn hẹp xếp dọc nên không cần. */
   .class-session-group .session-list li {
-    grid-template-columns: 160px minmax(0, 1fr) 130px 112px;
+    grid-template-columns: 160px minmax(0, 1fr) 142px 128px;
   }
 
   /* Không có cột Lớp nên hẹp hơn bảng ở trang Học phí; nút Thu tiền vẫn thấy ở 768px. */
@@ -3078,6 +3111,11 @@ button.roster-cell {
 
   .session-list.absence-list li {
     grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .session-list.cancellation-list li {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 8px;
   }
 
   .absence-list .absence-contact {

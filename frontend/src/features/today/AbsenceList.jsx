@@ -1,12 +1,9 @@
-import { useRef } from "react";
 import { formatTime } from "../../lib/clock.js";
 import { formatShortDay } from "../../lib/format.js";
 
 const title = "Vắng cần báo phụ huynh";
 
-export default function AbsenceList({ rows, onNotified }) {
-  const headingRef = useRef(null);
-
+export default function AbsenceList({ rows, headingRef, onNotified }) {
   function report(event, row) {
     // Dòng sau trượt vào chỗ dòng vừa bấm: bỏ qua cú thứ hai của bấm đúp để không báo nhầm em khác.
     if (event.detail > 1) return;

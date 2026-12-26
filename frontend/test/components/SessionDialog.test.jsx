@@ -5,7 +5,7 @@ import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import SchedulesPage from "../../src/features/schedules/SchedulesPage.jsx";
 import useSessionActions from "../../src/features/schedules/useSessionActions.js";
-import { createQueryClient } from "../../src/lib/queries.js";
+import { createQueryClient, keys } from "../../src/lib/queries.js";
 import { SessionContext } from "../../src/lib/session.js";
 
 const api = vi.hoisted(() => ({
@@ -59,15 +59,16 @@ function renderPage(entries = [`${week}&session=1`], { role = "ADMIN", page = <S
     [{ path: "/schedules", element: page }, { path: "/today", element: <p>Trang Hôm nay</p> }],
     { initialEntries: entries },
   );
+  const client = createQueryClient();
   const user = { id: 1, role, ...(role === "TEACHER" && { classes }) };
   render(
-    <QueryClientProvider client={createQueryClient()}>
+    <QueryClientProvider client={client}>
       <SessionContext.Provider value={{ user, notify }}>
         <RouterProvider router={router} />
       </SessionContext.Provider>
     </QueryClientProvider>,
   );
-  return { user: userEvent.setup(), notify, router };
+  return { user: userEvent.setup(), notify, router, client };
 }
 
 const path = (router) => router.state.location.pathname + router.state.location.search;
@@ -158,7 +159,61 @@ describe("SessionDialog", () => {
     await waitFor(() => expect(question).not.toBeInTheDocument());
     expect(api.clearAttendance).toHaveBeenCalledWith(1, 2);
     await press(user, "Báo nghỉ");
-    expect(await dialog("Báo nghỉ buổi học?")).toBeInTheDocument();
+    await press(user, "Báo nghỉ buổi này", await dialog("Báo nghỉ buổi học?"));
+    await waitFor(() => expect(api.cancelSession).toHaveBeenLastCalledWith(1, false));
+    expect(await within(await dialog()).findByText("Chưa xếp bù")).toBeInTheDocument();
+  });
+
+  it("refreshes attendance data as well as the schedule after clearing attendance", async () => {
+    sessions = [{ ...math, record_count: 2 }];
+    const { user, client } = renderPage();
+    const cached = [keys.attendanceSession(1), keys.resource("attendance"), keys.schedules];
+    for (const key of cached) client.setQueryData(key, []);
+    await press(user, "Xóa điểm danh buổi này");
+    await press(user, "Xóa điểm danh", await dialog("Xóa điểm danh buổi này?"));
+    expect(await within(await dialog()).findByRole("button", { name: "Báo nghỉ" })).toBeInTheDocument();
+    for (const key of cached) expect(client.getQueryState(key).isInvalidated).toBe(true);
+  });
+
+  it("asks again with the new count when attendance changed before clearing", async () => {
+    sessions = [{ ...math, record_count: 2 }];
+    const message = "Điểm danh của buổi này vừa thay đổi. Hãy tải lại rồi thử lại.";
+    api.clearAttendance.mockImplementationOnce(refuse(message, { record_count: 3 }));
+    const { user, notify } = renderPage();
+    await press(user, "Xóa điểm danh buổi này");
+    const question = await dialog("Xóa điểm danh buổi này?");
+    await press(user, "Xóa điểm danh", question);
+    await waitFor(() => expect(question).not.toBeInTheDocument());
+    expect(notify).toHaveBeenLastCalledWith(message, "error");
+    await press(user, "Xóa điểm danh buổi này");
+    expect(await dialog("Xóa điểm danh buổi này?")).toHaveTextContent("3 lượt điểm danh");
+    await press(user, "Xóa điểm danh", await dialog("Xóa điểm danh buổi này?"));
+    await waitFor(() => expect(api.clearAttendance).toHaveBeenLastCalledWith(1, 3));
+  });
+
+  it("lets a teacher cancel an unmarked session", async () => {
+    const { user } = renderPage(undefined, { role: "TEACHER" });
+    await press(user, "Báo nghỉ");
+    await press(user, "Báo nghỉ buổi này", await dialog("Báo nghỉ buổi học?"));
+    expect(await within(await dialog()).findByText("Nghỉ · Cô Lan báo")).toBeInTheDocument();
+    expect(api.cancelSession).toHaveBeenLastCalledWith(1, false);
+  });
+
+  it("keeps the question and its tick when the network fails", async () => {
+    api.cancelSession.mockRejectedValueOnce(new Error("Không thể kết nối máy chủ."));
+    const { user, notify } = renderPage();
+    await press(user, "Báo nghỉ");
+    const question = await dialog("Báo nghỉ buổi học?");
+    await user.click(within(question).getByRole("checkbox"));
+    await press(user, "Báo nghỉ buổi này", question);
+    await waitFor(() => expect(notify).toHaveBeenLastCalledWith("Không thể kết nối máy chủ.", "error"));
+    await waitFor(() => expect(within(question).getByRole("button", { name: "Báo nghỉ buổi này" })).toBeEnabled());
+    expect(question).toBeInTheDocument();
+    expect(within(question).getByRole("checkbox")).toBeChecked();
+
+    await press(user, "Báo nghỉ buổi này", question);
+    await waitFor(() => expect(question).not.toBeInTheDocument());
+    expect(api.cancelSession).toHaveBeenLastCalledWith(1, true);
   });
 
   it("tells a teacher why a marked session cannot be cancelled", async () => {
@@ -344,6 +399,30 @@ describe("useSessionActions", () => {
     await act(async () => action.onClick());
     expect(api.undoCancelNotified).toHaveBeenCalledWith(1);
     expect(notify).toHaveBeenLastCalledWith("Mất kết nối", "error");
+  });
+
+  it("waits for the running action before undoing, and blocks others meanwhile", async () => {
+    api.markCancelNotified.mockResolvedValueOnce({});
+    const { notify } = renderPage([week], { page: <Probe /> });
+    await act(async () => button("Báo").click());
+    await waitFor(() => expect(notify).toHaveBeenCalled());
+    const undo = notify.mock.lastCall[2].onClick;
+    const undone = api.undoCancelNotified.mock.calls.length;
+    const saves = api.createResource.mock.calls.length;
+
+    const save = deferred();
+    const undoing = deferred();
+    api.createResource.mockReturnValueOnce(save.promise);
+    api.undoCancelNotified.mockReturnValueOnce(undoing.promise);
+    await act(async () => button("Lưu").click());
+    await act(async () => undo());
+    expect(api.undoCancelNotified).toHaveBeenCalledTimes(undone);
+
+    await act(async () => save.resolve({}));
+    await waitFor(() => expect(api.undoCancelNotified).toHaveBeenCalledTimes(undone + 1));
+    await act(async () => button("Lưu").click());
+    expect(api.createResource).toHaveBeenCalledTimes(saves + 1);
+    await act(async () => undoing.resolve());
   });
 
   it("does not hold a request back until the network returns", async () => {

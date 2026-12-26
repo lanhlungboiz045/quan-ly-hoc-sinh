@@ -5,6 +5,7 @@ import { getClassSessions } from "../../api.js";
 import { TableSkeleton } from "../../components/LoadingSkeleton.jsx";
 import { toPath } from "../../lib/hashRoute.js";
 import { keys } from "../../lib/queries.js";
+import { needsMakeup } from "../schedules/weekState.js";
 import SessionList from "../today/SessionList.jsx";
 
 const PAST_LIMIT = 10;
@@ -33,9 +34,11 @@ function SessionGroups({ date, sessions }) {
   const today = sessions.filter((session) => dayOf(session) === date).reverse();
   const upcoming = sessions.filter((session) => dayOf(session) > date).reverse();
   const past = sessions.filter((session) => dayOf(session) < date);
+  const unsettled = sessions.filter(needsMakeup).length;
 
   return (
     <>
+      {unsettled > 0 && <p className="class-unsettled">{unsettled} buổi nghỉ chưa xếp bù</p>}
       <Group title="Hôm nay" sessions={today} />
       <Group title="Sắp tới" sessions={upcoming} showDate="full" upcoming />
       <Group ref={pastRef} title="Đã qua" sessions={showAll ? past : past.slice(0, PAST_LIMIT)} showDate="full">

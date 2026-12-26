@@ -9,9 +9,13 @@ import { createQueryClient, keys } from "../../src/lib/queries.js";
 import { SessionContext } from "../../src/lib/session.js";
 
 const api = vi.hoisted(() => ({
+  createResource: vi.fn(),
   getTodayOverview: vi.fn(),
   markAbsenceNotified: vi.fn(),
+  markCancelNotified: vi.fn(),
+  setMakeupSkipped: vi.fn(),
   undoAbsenceNotified: vi.fn(),
+  undoCancelNotified: vi.fn(),
 }));
 
 vi.mock("../../src/api.js", () => api);
@@ -43,6 +47,12 @@ const adminDay = {
   absences: [absence, secondAbsence],
   tuition: { month: "2026-12", students_owing: 0, classes_without_invoices: 0 },
 };
+
+const cancelled = {
+  ...session, id: 7, starts_at: "2026-12-24T17:30:00", ends_at: "2026-12-24T19:00:00", record_count: 0,
+  cancelled: true, cancelled_by_name: "Cô Lan", cancel_notified: false, makeup_skipped: false, makeup: null, makeup_for: null,
+};
+const secondCancelled = { ...cancelled, id: 8, class_name: "Văn 9", cancelled_by_name: null };
 
 function deferred() {
   const result = {};
@@ -376,6 +386,193 @@ describe("TodayPage", () => {
     });
   });
 
+  it("shows the next session under a day of cancelled sessions", async () => {
+    api.getTodayOverview.mockResolvedValue({
+      ...emptyDay,
+      sessions: [{ ...cancelled, starts_at: session.starts_at, ends_at: session.ends_at }],
+      next_session: { ...session, id: 2, starts_at: "2026-12-28T17:30:00", ends_at: "2026-12-28T19:00:00" },
+    });
+    renderPage();
+
+    expect(await screen.findByRole("list", { name: "Buổi học" })).toHaveTextContent("Nghỉ · chưa xếp bù");
+    expect(screen.getByRole("heading", { name: "Buổi kế tiếp" })).toBeInTheDocument();
+    expect(within(screen.getByRole("list", { name: "Buổi kế tiếp" })).getByRole("link")).toHaveAccessibleName(
+      "Xem buổi Toán 9A lúc 17:30 ngày 28/12",
+    );
+    expect(screen.queryByText("Hôm nay không có buổi học.")).not.toBeInTheDocument();
+  });
+
+  describe("cancellations", () => {
+    const title = "Buổi nghỉ cần xử lý";
+    let rows;
+    const list = () => screen.findByRole("list", { name: title });
+    const row = async (index = 0) => within(await list()).getAllByRole("listitem")[index];
+    const inRow = async (name, index) => within(await row(index)).getByRole("button", { name });
+    // Máy chủ giả: sửa một buổi, và chỉ trả những buổi còn việc phải làm. Trả lời ở lượt sau như mạng thật.
+    const change = async (id, changes) => {
+      await new Promise((resolve) => setTimeout(resolve));
+      rows = rows.map((item) => (item.id === id ? { ...item, ...changes } : item));
+    };
+
+    beforeEach(() => {
+      rows = [cancelled, secondCancelled];
+      api.getTodayOverview.mockImplementation(async () => ({
+        ...adminDay,
+        cancellations: rows.filter((item) => !item.cancel_notified || !(item.makeup || item.makeup_skipped)),
+      }));
+      api.markCancelNotified.mockReset().mockImplementation((id) => change(id, { cancel_notified: true }));
+      api.undoCancelNotified.mockReset().mockImplementation((id) => change(id, { cancel_notified: false }));
+      api.setMakeupSkipped.mockReset().mockImplementation((id, makeup_skipped) => change(id, { makeup_skipped }));
+      api.createResource.mockReset().mockImplementation(async (_resource, body) => {
+        await change(body.makeup_for, { makeup: { id: 20, starts_at: body.starts_at } });
+        return { id: 20, ...body };
+      });
+    });
+
+    it("keeps a cancellation listed until it is reported and settled", async () => {
+      const user = userEvent.setup();
+      renderPage();
+      const first = await row();
+      expect(first).toHaveTextContent("Toán 9A");
+      expect(first).toHaveTextContent("Thứ Năm 24/12 17:30");
+      expect(first).toHaveTextContent("Cô Lan báo nghỉ");
+      expect(await row(1)).not.toHaveTextContent("báo nghỉ");
+      const headings = screen.getAllByRole("heading").map((heading) => heading.textContent);
+      expect(headings.indexOf(title)).toBe(headings.indexOf("Vắng cần báo phụ huynh") + 1);
+      expect(await inRow("Đã báo phụ huynh")).toHaveAccessibleDescription(/Toán 9A.*24\/12 17:30/);
+
+      await user.click(await inRow("Đã báo phụ huynh"));
+      expect(await within(first).findByText("✓ Đã báo phụ huynh")).toBeInTheDocument();
+      expect(within(first).queryByRole("button", { name: "Đã báo phụ huynh" })).not.toBeInTheDocument();
+
+      await user.click(await inRow("Không cần bù"));
+      await waitFor(() => expect(first).not.toBeInTheDocument());
+      expect(api.setMakeupSkipped).toHaveBeenCalledWith(7, true);
+
+      // Chọn không cần bù trước: buổi vẫn còn vì chưa báo phụ huynh.
+      await user.click(await inRow("Không cần bù"));
+      expect(await within(await row()).findByText("✓ Không cần bù")).toBeInTheDocument();
+      expect(within(await row()).queryByRole("button", { name: "Xếp buổi bù" })).not.toBeInTheDocument();
+      await user.click(await inRow("Đã báo phụ huynh"));
+      await waitFor(() => expect(screen.queryByRole("heading", { name: title })).not.toBeInTheDocument());
+      // Cả mục biến mất: tiêu điểm về tiêu đề ngay phía trên.
+      await waitFor(() => expect(screen.getByRole("heading", { name: "Vắng cần báo phụ huynh" })).toHaveFocus());
+    });
+
+    it("undoes a reported cancellation from the toast", async () => {
+      const user = userEvent.setup();
+      const { notify } = renderPage();
+      await user.click(await inRow("Đã báo phụ huynh"));
+      await within(await row()).findByText("✓ Đã báo phụ huynh");
+      expect(notify).toHaveBeenCalledExactlyOnceWith(
+        "Đã báo phụ huynh lớp Toán 9A nghỉ ngày 24/12.", "success", { label: "Hoàn tác", onClick: expect.any(Function) },
+      );
+
+      act(() => notify.mock.calls[0][2].onClick());
+      await waitFor(async () => expect(await inRow("Đã báo phụ huynh")).toBeEnabled());
+      expect(api.undoCancelNotified).toHaveBeenCalledWith(7);
+      expect(notify).toHaveBeenCalledTimes(1);
+    });
+
+    it("schedules a makeup from the today page", async () => {
+      const user = userEvent.setup();
+      rows = [cancelled, { ...secondCancelled, cancel_notified: true }];
+      const { notify } = renderPage();
+      const schedule = async (index) => {
+        const button = await inRow("Xếp buổi bù", index);
+        await waitFor(() => expect(button).toBeEnabled());
+        await user.click(button);
+        const form = await screen.findByRole("dialog", { name: "Xếp buổi bù cho 24/12" });
+        fireEvent.change(within(form).getByLabelText("Bắt đầu"), { target: { value: "2027-01-02T17:30" } });
+        expect(within(form).getByLabelText("Kết thúc")).toHaveValue("2027-01-02T19:00");
+        await user.click(within(form).getByRole("button", { name: "Lưu thay đổi" }));
+        await waitFor(() => expect(form).not.toBeInTheDocument());
+      };
+
+      await schedule(0);
+      expect(api.createResource).toHaveBeenCalledWith("schedules", {
+        class_id: 3, starts_at: "2027-01-02T17:30:00", ends_at: "2027-01-02T19:00:00", location: "Phòng 2", notes: "", makeup_for: 7,
+      });
+      expect(notify).toHaveBeenLastCalledWith("Đã xếp buổi bù.");
+      expect(await within(await row()).findByText("✓ Bù 02/01")).toBeInTheDocument();
+      expect(within(await row()).queryByRole("button", { name: "Không cần bù" })).not.toBeInTheDocument();
+      await waitFor(async () => expect(await inRow("Đã báo phụ huynh")).toHaveFocus());
+
+      // Buổi thứ hai đã báo phụ huynh: xếp bù xong thì rời danh sách.
+      await schedule(1);
+      await waitFor(async () => expect(within(await list()).getAllByRole("listitem")).toHaveLength(1));
+      await waitFor(async () => expect(await inRow("Đã báo phụ huynh")).toHaveFocus());
+    });
+
+    it("closes the makeup form when someone else scheduled it first", async () => {
+      const user = userEvent.setup();
+      api.createResource.mockImplementation(async (_resource, body) => {
+        await change(body.makeup_for, { makeup: { id: 20, starts_at: "2027-01-03T08:00:00" } });
+        throw Object.assign(new Error("Buổi nghỉ này đã có buổi bù."), { status: 409 });
+      });
+      const { notify } = renderPage();
+      await user.click(await inRow("Xếp buổi bù"));
+      const form = await screen.findByRole("dialog", { name: "Xếp buổi bù cho 24/12" });
+      fireEvent.change(within(form).getByLabelText("Bắt đầu"), { target: { value: "2027-01-02T17:30" } });
+      await user.click(within(form).getByRole("button", { name: "Lưu thay đổi" }));
+
+      await waitFor(() => expect(form).not.toBeInTheDocument());
+      expect(notify).toHaveBeenLastCalledWith("Buổi nghỉ này đã có buổi bù.", "error");
+      expect(await row()).toHaveTextContent("✓ Bù 03/01");
+    });
+
+    it("moves focus to the next class after reporting, and back to the button when reporting fails", async () => {
+      const user = userEvent.setup();
+      renderPage();
+      (await inRow("Đã báo phụ huynh")).focus();
+      await user.keyboard("{Enter}");
+      await within(await row()).findByText("✓ Đã báo phụ huynh");
+      await waitFor(async () => expect(await inRow("Đã báo phụ huynh", 1)).toHaveFocus());
+
+      api.markCancelNotified.mockRejectedValueOnce(new Error("Mất kết nối"));
+      await user.keyboard("{Enter}");
+      await waitFor(async () => expect(await inRow("Đã báo phụ huynh", 1)).toBeEnabled());
+      expect(await inRow("Đã báo phụ huynh", 1)).toHaveFocus();
+
+      await user.click(await inRow("Không cần bù", 1));
+      await within(await row(1)).findByText("✓ Không cần bù");
+      await waitFor(async () => expect(await inRow("Đã báo phụ huynh", 1)).toHaveFocus());
+    });
+
+    it("ignores double clicks and a held Enter key, and locks every row while one is saved", async () => {
+      const user = userEvent.setup();
+      const request = deferred();
+      api.markCancelNotified.mockReturnValue(request.promise);
+      renderPage();
+      for (const name of ["Đã báo phụ huynh", "Xếp buổi bù", "Không cần bù"]) {
+        const button = await inRow(name);
+        fireEvent.click(button, { detail: 2 });
+        expect(fireEvent.keyDown(button, { key: "Enter", repeat: true })).toBe(false);
+      }
+      expect(api.markCancelNotified).not.toHaveBeenCalled();
+      expect(api.setMakeupSkipped).not.toHaveBeenCalled();
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+      await user.click(await inRow("Đã báo phụ huynh"));
+      for (const button of within(await list()).getAllByRole("button")) await waitFor(() => expect(button).toBeDisabled());
+      await act(async () => request.resolve());
+    });
+
+    it("hides the cancellation section from teachers and when it is empty", async () => {
+      rows = [];
+      const { unmount } = renderPage();
+      await screen.findByRole("list", { name: "Buổi học" });
+      expect(screen.queryByRole("heading", { name: title })).not.toBeInTheDocument();
+      unmount();
+
+      // Máy chủ không gửi cancellations cho giáo viên.
+      api.getTodayOverview.mockResolvedValue({ ...emptyDay, sessions: [cancelled] });
+      renderPage({ role: "TEACHER" });
+      await screen.findByRole("list", { name: "Buổi học" });
+      expect(screen.queryByRole("heading", { name: title })).not.toBeInTheDocument();
+    });
+  });
+
   it("summarises tuition", async () => {
     api.getTodayOverview.mockResolvedValue({
       ...adminDay,
@@ -452,6 +649,30 @@ describe("SessionList", () => {
     expect(item).toHaveTextContent("17:30 – 19:00");
     expect(item).toHaveTextContent("Phòng 2");
     expect(item).not.toHaveTextContent("26/12");
+  });
+
+  it("labels a cancelled session and links it to the week view instead of attendance", () => {
+    const makeup = { id: 20, starts_at: "2027-01-02T17:30:00" };
+    renderList({
+      upcoming: true,
+      sessions: [
+        cancelled,
+        { ...cancelled, id: 9, makeup },
+        { ...cancelled, id: 10, makeup_skipped: true },
+        { ...session, id: 20, makeup_for: { id: 9, starts_at: cancelled.starts_at } },
+      ],
+    });
+
+    const items = screen.getAllByRole("listitem");
+    expect(within(items[0]).getByText("Nghỉ · chưa xếp bù")).toBeInTheDocument();
+    expect(within(items[1]).getByText("Nghỉ · bù 02/01")).toBeInTheDocument();
+    expect(within(items[2]).getByText("Nghỉ · không cần bù")).toBeInTheDocument();
+    const link = within(items[0]).getByRole("link", { name: "Xem trong lịch Toán 9A lúc 17:30" });
+    expect(link).toHaveTextContent(/^Xem trong lịch$/);
+    expect(link).toHaveAttribute("href", "/schedules?week=2026-12-21&session=7");
+    expect(within(items[0]).queryByRole("link", { name: /Điểm danh/ })).not.toBeInTheDocument();
+    expect(within(items[3]).getByText("Bù cho 24/12")).toBeInTheDocument();
+    expect(items[0]).not.toHaveTextContent("Bù cho");
   });
 
   it("shows the weekday and date, also in the link name, when asked", () => {

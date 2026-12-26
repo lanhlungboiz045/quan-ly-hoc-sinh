@@ -1,4 +1,5 @@
 import { formatShortDay } from "../../lib/format.js";
+import { toPath } from "../../lib/hashRoute.js";
 
 const DAY_MS = 86_400_000;
 const MINUTE_MS = 60_000;
@@ -8,6 +9,9 @@ const addDays = (day, count) => new Date(Date.parse(`${day}T00:00:00Z`) + count 
 
 /** Thứ Hai của tuần có ngày đó. */
 export const weekStart = (day) => addDays(day, 1 - (new Date(`${day}T00:00:00Z`).getUTCDay() || 7));
+export const weekOf = (session) => weekStart(session.starts_at.slice(0, 10));
+/** Đường dẫn mở buổi đó trong lịch tuần. */
+export const weekPath = (session) => toPath("schedules", { week: weekOf(session), session: session.id });
 export const shiftWeek = (monday, count) => addDays(monday, count * 7);
 export const weekDays = (monday) => Array.from({ length: 7 }, (_, index) => addDays(monday, index));
 

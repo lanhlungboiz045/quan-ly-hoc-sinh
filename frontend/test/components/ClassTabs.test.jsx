@@ -172,6 +172,20 @@ describe("class schedule tab", () => {
     expect(links("Sắp tới")).toEqual(["Xem buổi Toán 8 lúc 17:30 ngày 22/03/2031", "Xem buổi Toán 8 lúc 17:30 ngày 29/03/2031"]);
     expect(links("Đã qua")).toEqual(["Xem lại Toán 8 lúc 17:30 ngày 08/03/2031", "Điểm danh Toán 8 lúc 17:30 ngày 01/03/2031"]);
     expect(screen.getByText("Thứ Bảy 08/03/2031")).toBeInTheDocument();
+    expect(screen.queryByText(/chưa xếp bù/)).not.toBeInTheDocument();
+  });
+
+  it("counts cancelled sessions without a makeup in the schedule tab", async () => {
+    const makeup = { id: 1, starts_at: "2031-03-22T17:30:00" };
+    openSchedule([
+      session(5, "2031-03-29T17:30:00", { cancelled: true }),
+      session(4, "2031-03-14T17:30:00", { cancelled: true }),
+      session(3, "2031-03-13T17:30:00", { cancelled: true, makeup }),
+      session(2, "2031-03-12T17:30:00", { cancelled: true, makeup_skipped: true }),
+      session(1, "2031-03-11T17:30:00"),
+    ]);
+
+    expect(await screen.findByText("2 buổi nghỉ chưa xếp bù")).toBeInTheDocument();
   });
 
   it("shows ten past sessions until asked for all", async () => {

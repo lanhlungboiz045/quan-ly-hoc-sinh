@@ -8,6 +8,11 @@ export function schedulesOfClass(schedules, classId) {
     .sort((a, b) => String(a.starts_at).localeCompare(String(b.starts_at)));
 }
 
+// Buổi nghỉ không điểm danh nên không cho chọn, trừ buổi đang mở.
+export function selectableSchedules(schedules, openId) {
+  return (schedules || []).filter((schedule) => !schedule.cancelled_at || String(schedule.id) === String(openId));
+}
+
 // Gộp buổi học theo lớp để hộp chọn hiện nhóm rõ ràng: người dùng vẫn chuyển
 // được sang lớp khác, nhưng "Buổi trước/Sau" chỉ đi trong lớp đang chọn.
 export function groupSchedulesByClass(schedules) {
