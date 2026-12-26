@@ -104,10 +104,12 @@ export default function ClassAttendanceTab() {
       )}
       {query.isPending && <TableSkeleton columns={5} rows={4} />}
       {data &&
-        (data.sessions.length ? (
-          <AttendanceGrid {...data} />
-        ) : (
+        (!data.sessions.length ? (
           <p className="muted">Tháng {formatMonth(data.month)} lớp không có buổi học.</p>
+        ) : !data.students.length ? (
+          <p className="muted">Chưa có học sinh nào trong các buổi của tháng này.</p>
+        ) : (
+          <AttendanceGrid {...data} />
         ))}
     </div>
   );

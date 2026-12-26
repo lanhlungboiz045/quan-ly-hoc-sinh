@@ -22,9 +22,11 @@ export default function ClassActions({ classRow }) {
   const [leaveTarget, setLeaveTarget] = useState(null);
   const [leaveEnrollmentId, setLeaveEnrollmentId] = useState("");
   const [actionBusy, setActionBusy] = useState(false);
+  // Đang tải dữ liệu cho hộp thoại: khóa các mục để không mở chồng hai hộp thoại.
+  const [opening, setOpening] = useState(false);
   const menuRef = useRef(null);
   const triggerRef = useRef(null);
-  const busy = controller.busy || actionBusy;
+  const busy = controller.busy || actionBusy || opening;
 
   useEffect(() => {
     if (!open) return undefined;
@@ -51,6 +53,17 @@ export default function ClassActions({ classRow }) {
     action(classRow);
   }
 
+  async function load(prepare) {
+    setOpening(true);
+    try {
+      await prepare();
+    } catch (error) {
+      notify(error.message, "error");
+    } finally {
+      setOpening(false);
+    }
+  }
+
   // Lưu xong thì đóng hộp thoại, báo và làm mới dữ liệu; lỗi thì giữ hộp thoại để thử lại.
   async function save(request, { close, message, resource }) {
     setActionBusy(true);
@@ -66,8 +79,8 @@ export default function ClassActions({ classRow }) {
     }
   }
 
-  async function openEnrollment(row) {
-    try {
+  function openEnrollment(row) {
+    return load(async () => {
       const students = await client.fetchQuery({
         queryKey: keys.students(""),
         queryFn: () => listStudents(""),
@@ -85,9 +98,7 @@ export default function ClassActions({ classRow }) {
             !student.classes?.some((item) => Number(item.id) === Number(row.id)),
         ),
       });
-    } catch (error) {
-      notify(error.message, "error");
-    }
+    });
   }
 
   function saveEnrollment(event) {
@@ -103,8 +114,8 @@ export default function ClassActions({ classRow }) {
     );
   }
 
-  async function openAssignment(row) {
-    try {
+  function openAssignment(row) {
+    return load(async () => {
       const teachers = await client.fetchQuery({
         queryKey: keys.option("users"),
         queryFn: () => listResource("users"),
@@ -112,9 +123,7 @@ export default function ClassActions({ classRow }) {
       });
       setAssignedTeacherIds((row.teachers || []).map(({ id }) => id));
       setAssignTarget({ ...row, teachers });
-    } catch (error) {
-      notify(error.message, "error");
-    }
+    });
   }
 
   function saveAssignment(event) {
@@ -126,8 +135,8 @@ export default function ClassActions({ classRow }) {
     });
   }
 
-  async function openLeave(row) {
-    try {
+  function openLeave(row) {
+    return load(async () => {
       const filter = `classId=${encodeURIComponent(row.id)}`;
       const enrollments = (
         await client.fetchQuery({
@@ -138,9 +147,7 @@ export default function ClassActions({ classRow }) {
       if (!enrollments.length) return notify("Lớp chưa có học sinh đang theo học.", "error");
       setLeaveEnrollmentId("");
       setLeaveTarget({ ...row, enrollments });
-    } catch (error) {
-      notify(error.message, "error");
-    }
+    });
   }
 
   function saveLeave(event) {
@@ -163,7 +170,14 @@ export default function ClassActions({ classRow }) {
 
   return (
     <>
-      <div className="class-menu" ref={menuRef}>
+      <div
+        className="class-menu"
+        ref={menuRef}
+        // Tab ra ngoài menu thì đóng. Không có relatedTarget (bấm chuột) đã có closeOutside lo.
+        onBlur={(event) => {
+          if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+        }}
+      >
         <button
           type="button"
           ref={triggerRef}
@@ -172,8 +186,9 @@ export default function ClassActions({ classRow }) {
           aria-expanded={open}
           onClick={() => setOpen((current) => !current)}
         >
-          Thêm <span aria-hidden="true">▾</span>
+          {opening ? "Đang mở…" : "Thêm"} <span aria-hidden="true">▾</span>
         </button>
+        <span className="sr-only" role="status">{opening ? "Đang mở…" : ""}</span>
         {open && (
           <div className="class-menu-list" role="group" aria-label="Thao tác lớp học">
             {items.map(([label, action]) => (

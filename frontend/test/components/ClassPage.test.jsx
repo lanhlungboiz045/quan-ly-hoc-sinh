@@ -251,6 +251,65 @@ describe("ClassPage", () => {
     expect(screen.queryByRole("group", { name: "Thao tác lớp học" })).not.toBeInTheDocument();
   });
 
+  it("closes the action menu when keyboard focus moves outside it", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const trigger = await findMenuButton();
+    await user.click(trigger);
+    const menu = screen.getByRole("group", { name: "Thao tác lớp học" });
+    for (const item of within(menu).getAllByRole("button")) {
+      await user.tab();
+      expect(item).toHaveFocus();
+    }
+    // Đi ngược về nút mở vẫn ở trong menu.
+    await user.tab({ shift: true });
+    expect(menu).toBeInTheDocument();
+    await user.tab();
+    await user.tab();
+    expect(menu).not.toBeInTheDocument();
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(trigger).not.toHaveFocus();
+  });
+
+  it.each([
+    ["Gán giáo viên", "listResource", "Gán cho Toán 8"],
+    ["Xếp học sinh", "listStudents", "Xếp vào Toán 8"],
+    ["Rút học sinh", "listResource", "Rút khỏi Toán 8"],
+  ])("shows that %s is loading and blocks a second choice", async (name, call, title) => {
+    let resolve;
+    api[call].mockImplementation(() => new Promise((done) => (resolve = done)));
+    const user = userEvent.setup();
+    renderPage();
+    await chooseAction(user, name);
+
+    expect(screen.getByText("Đang mở…", { selector: "[role=status]" })).toBeInTheDocument();
+    const trigger = await findMenuButton();
+    expect(trigger).toHaveFocus();
+    await user.click(trigger);
+    for (const item of within(screen.getByRole("group", { name: "Thao tác lớp học" })).getAllByRole("button")) {
+      expect(item).toBeDisabled();
+    }
+    await user.keyboard("{Escape}");
+
+    await act(async () => resolve([{ id: 101, full_name: "Nguyễn An", status: "ACTIVE" }]));
+    expect(await screen.findByRole("dialog", { name: title })).toBeInTheDocument();
+    expect(screen.queryByText("Đang mở…")).not.toBeInTheDocument();
+  });
+
+  it("keeps the class on screen and offers retry when a background refresh fails", async () => {
+    const user = userEvent.setup();
+    const { client } = renderPage();
+    await screen.findByRole("table");
+    api.getClass.mockRejectedValueOnce(new Error("Không thể kết nối máy chủ."));
+    await act(() => client.invalidateQueries({ queryKey: keys.classPart(8, "detail") }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Không cập nhật được thông tin lớp.");
+    expect(screen.getByRole("heading", { name: "Toán 8" })).toBeInTheDocument();
+    expect(screen.getByRole("table")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Thử lại" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+  });
+
   it("locks and unlocks the class with a boolean", async () => {
     const user = userEvent.setup();
     renderPage();
@@ -337,6 +396,9 @@ describe("ClassPage", () => {
       { id: 4, full_name: "Phạm Đức", contact_phone: "0900000004", status: "ACTIVE", grade_level: 8, classes: [] },
       { id: 5, full_name: "Võ Gia Hân", contact_phone: "0900000005", status: "ACTIVE", grade_level: 7, classes: [] },
     ]);
+    api.createResource.mockImplementation(async () => {
+      classRow = { ...classRow, student_count: 4 };
+    });
     const user = userEvent.setup();
     renderPage();
     await chooseAction(user, "Xếp học sinh");
@@ -356,6 +418,7 @@ describe("ClassPage", () => {
       "enrollments",
       expect.objectContaining({ class_id: 8, student_ids: [2, 4] }),
     );
+    expect(await screen.findByText("Khối 8 · 4 em · GV: Cô Lan")).toBeInTheDocument();
   });
 
   it("keeps the roster read-only until editing is turned on, and locks it again", async () => {

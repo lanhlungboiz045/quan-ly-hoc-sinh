@@ -69,6 +69,14 @@ export default function ClassPage() {
   return (
     // Khi in, print.css chỉ giữ .class-detail-heading và .class-detail-content là con trực tiếp của <section>.
     <section>
+      {query.isError && (
+        <div className="notice error" role="alert">
+          Không cập nhật được thông tin lớp.{" "}
+          <button type="button" className="plain-button" disabled={query.isFetching} onClick={() => query.refetch()}>
+            Thử lại
+          </button>
+        </div>
+      )}
       <div className="class-detail-heading">
         <div className="class-detail-title">
           <button type="button" className="plain-button class-back-action" onClick={() => navigate("/classes")}>

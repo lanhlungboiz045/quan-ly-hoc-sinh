@@ -116,6 +116,14 @@ describe("class attendance tab", () => {
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
 
+  it("says when the month has sessions but no students", async () => {
+    api.getClassAttendance.mockResolvedValue({ month: "2026-12", sessions: december.sessions, students: [] });
+    renderTab("/classes/8/attendance?month=2026-12");
+
+    expect(await screen.findByText("Chưa có học sinh nào trong các buổi của tháng này.")).toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  });
+
   it("keeps the chosen month in the URL and falls back on an invalid one", async () => {
     const user = userEvent.setup();
     const { router } = await openAttendance();
@@ -141,28 +149,29 @@ describe("class attendance tab", () => {
 });
 
 describe("class schedule tab", () => {
+  // Ngày của máy chủ cố ý khác xa đồng hồ thật: chia theo ngày của trình duyệt thì test phải hỏng.
   const openSchedule = (sessions) => {
-    api.getClassSessions.mockResolvedValue({ date: "2026-12-26", sessions });
+    api.getClassSessions.mockResolvedValue({ date: "2031-03-15", sessions });
     return renderTab("/classes/8/schedule");
   };
   const links = (name) => within(screen.getByRole("list", { name })).getAllByRole("link").map((link) => link.getAttribute("aria-label"));
 
   it("splits sessions into today, upcoming and past by the server's date", async () => {
     openSchedule([
-      session(5, "2027-01-09T17:30:00"),
-      session(4, "2027-01-02T17:30:00"),
-      session(3, "2026-12-26T17:30:00"),
-      session(2, "2026-12-19T17:30:00", { marked_count: 2 }),
-      session(1, "2026-12-12T17:30:00"),
+      session(5, "2031-03-29T17:30:00"),
+      session(4, "2031-03-22T17:30:00"),
+      session(3, "2031-03-15T17:30:00"),
+      session(2, "2031-03-08T17:30:00", { marked_count: 2 }),
+      session(1, "2031-03-01T17:30:00"),
     ]);
 
     await screen.findByRole("list", { name: "Hôm nay" });
 
     expect(screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent)).toEqual(["Hôm nay", "Sắp tới", "Đã qua"]);
     expect(links("Hôm nay")).toEqual(["Điểm danh Toán 8 lúc 17:30"]);
-    expect(links("Sắp tới")).toEqual(["Xem buổi Toán 8 lúc 17:30 ngày 02/01/2027", "Xem buổi Toán 8 lúc 17:30 ngày 09/01/2027"]);
-    expect(links("Đã qua")).toEqual(["Xem lại Toán 8 lúc 17:30 ngày 19/12/2026", "Điểm danh Toán 8 lúc 17:30 ngày 12/12/2026"]);
-    expect(screen.getByText("Thứ Bảy 19/12/2026")).toBeInTheDocument();
+    expect(links("Sắp tới")).toEqual(["Xem buổi Toán 8 lúc 17:30 ngày 22/03/2031", "Xem buổi Toán 8 lúc 17:30 ngày 29/03/2031"]);
+    expect(links("Đã qua")).toEqual(["Xem lại Toán 8 lúc 17:30 ngày 08/03/2031", "Điểm danh Toán 8 lúc 17:30 ngày 01/03/2031"]);
+    expect(screen.getByText("Thứ Bảy 08/03/2031")).toBeInTheDocument();
   });
 
   it("shows ten past sessions until asked for all", async () => {
