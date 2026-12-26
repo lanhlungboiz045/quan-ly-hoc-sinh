@@ -61,7 +61,8 @@ async function reply(response, status = 200) {
 
 const read = async (classRow) => reply(await call(classRow));
 const save = async (classRow, body, status) => reply(await call(classRow, { method: "PUT", body }), status);
-const remove = async (classRow, identity, status) => reply(await call(classRow, { method: "DELETE", query: `?${new URLSearchParams(identity)}` }), status);
+// count: số điểm người dùng đã thấy khi được hỏi.
+const remove = async (classRow, identity, count, status) => reply(await call(classRow, { method: "DELETE", query: `?${new URLSearchParams({ ...identity, count })}` }), status);
 
 async function addClass(name) {
   const classRow = await store.createClass({ name, gradeLevel: 9 });
@@ -363,12 +364,30 @@ test("deleting an assessment removes it from this class only", async () => {
   await addGrade(an, identity("Giữa kỳ"), 9);
   await addGrade(await addStudent(other, "Bình"), title, 6);
 
-  assert.deepEqual(await remove(math, title), { deleted: 2 });
+  assert.deepEqual(await remove(math, title, 2), { deleted: 2 });
   assert.deepEqual(await scores(), [9, 6]);
-  assert.equal((await remove(math, title, 409)).error, GONE);
+  assert.equal((await remove(math, title, 2, 409)).error, GONE);
   for (const query of [{ title: "x" }, { title: "x", assessed_at: "2026-10-05", max_score: "" }, { title: "x", assessed_at: "2026-10-05", max_score: "a" }]) {
-    await remove(math, query, 400);
+    await remove(math, query, 1, 400);
   }
+});
+
+test("deleting is refused when the number of scores is not the one the user saw", async () => {
+  const math = await addClass("Toán 9A");
+  const an = await addStudent(math, "An");
+  const binh = await addStudent(math, "Bình");
+  await addGrade(an, identity(), 7);
+  await addGrade(binh, identity(), 8);
+  await addGrade(binh, identity("Giữa kỳ"), 9);
+  const stored = await table();
+
+  for (const count of [1, 3, 0]) assert.equal((await remove(math, identity(), count, 409)).error, CONFLICT, String(count));
+  for (const query of ["", "&count=", "&count=a", "&count=-2", "&count=2.0", "&count=2&count=2"]) {
+    const response = await call(math, { method: "DELETE", query: `?${new URLSearchParams(identity())}${query}` });
+    assert.ok((await reply(response, 400)).error, query);
+  }
+  assert.deepEqual(await table(), stored);
+  assert.deepEqual(await remove(math, identity(), 2), { deleted: 2 });
 });
 
 test("teachers of other classes get 403 on every grade endpoint, anonymous users 401", async () => {
@@ -378,7 +397,7 @@ test("teachers of other classes get 403 on every grade endpoint, anonymous users
   const requests = [
     {},
     { method: "PUT", body: { original: null, assessment: identity("Miệng"), entries: [entry(an, 5)] } },
-    { method: "DELETE", query: `?${new URLSearchParams(identity())}` },
+    { method: "DELETE", query: `?${new URLSearchParams({ ...identity(), count: 1 })}` },
   ];
   for (const request of requests) {
     assert.equal((await call(math, { ...request, cookie: otherTeacherCookie })).status, 403, request.method);

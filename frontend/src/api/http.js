@@ -5,6 +5,8 @@ export function setUnauthorizedHandler(handler) {
 }
 
 export async function request(path, options = {}) {
+  // Mỗi lần đăng nhập có một handler riêng: 401 về muộn của phiên trước không được đóng phiên mới.
+  const sessionHandler = unauthorizedHandler;
   const response = await fetch(path, {
     credentials: "same-origin",
     ...options,
@@ -16,7 +18,7 @@ export async function request(path, options = {}) {
   });
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
-    if (response.status === 401 && unauthorizedHandler) unauthorizedHandler();
+    if (response.status === 401 && sessionHandler && sessionHandler === unauthorizedHandler) sessionHandler();
     throw Object.assign(new Error(body.error || "Không thể kết nối máy chủ."), {
       status: response.status,
       // Danh sách ô sai khi lưu cả bảng một lượt.

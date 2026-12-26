@@ -7,9 +7,9 @@ export const getClassAttendance = (classId, month) => request(`/api/classes/${en
 export const getClassSessions = (classId) => request(`/api/classes/${encodeURIComponent(classId)}/sessions`);
 export const getClassGrades = (classId) => request(`/api/classes/${encodeURIComponent(classId)}/grades`);
 export const saveClassAssessment = (classId, payload) => jsonRequest(`/api/classes/${encodeURIComponent(classId)}/grades`, "PUT", payload);
-// identity: tên, ngày và điểm tối đa đúng như đã tải.
-export const deleteClassAssessment = (classId, identity) =>
-  request(`/api/classes/${encodeURIComponent(classId)}/grades?${new URLSearchParams(identity)}`, { method: "DELETE" });
+// identity: tên, ngày và điểm tối đa đúng như đã tải; count: số điểm người dùng đã thấy.
+export const deleteClassAssessment = (classId, identity, count) =>
+  request(`/api/classes/${encodeURIComponent(classId)}/grades?${new URLSearchParams({ ...identity, count })}`, { method: "DELETE" });
 export const listRoster = (classId) => request(`/api/classes/${classId}/roster`);
 export const addRosterStudent = (classId, payload) => jsonRequest(`/api/classes/${classId}/roster`, "POST", payload);
 export const leaveEnrollment = (enrollmentId, leftOn) => jsonRequest(`/api/enrollments/${enrollmentId}/leave`, "POST", { left_on: leftOn });

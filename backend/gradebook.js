@@ -192,15 +192,18 @@ export async function saveAssessment(db, classId, body) {
   });
 }
 
-export async function deleteAssessment(db, classId, { title, assessed_at: assessedAt, max_score: maxScore }) {
+// count: số điểm người dùng đã thấy khi đồng ý xóa cả bài.
+export async function deleteAssessment(db, classId, { title, assessed_at: assessedAt, max_score: maxScore, count }) {
   // Tham số trên đường dẫn là chuỗi.
   const identity = parseIdentity({
     title, assessed_at: assessedAt, max_score: typeof maxScore === "string" && maxScore.trim() ? Number(maxScore) : NaN,
   });
+  if (typeof count !== "string" || !/^\d+$/.test(count)) throw badRequest("Số điểm cần xóa không hợp lệ.");
   return withTransaction(db, async (client) => {
     await lockClass(client, classId);
     const found = (await classGrades(client, classId)).filter((grade) => keyOf(grade) === keyOf(identity));
     if (!found.length) throw new HttpError(CHANGED, 409);
+    if (found.length !== Number(count)) throw new HttpError(CONFLICT, 409);
     for (const { id } of found) await client.query("DELETE FROM grades WHERE id = $1", [id]);
     return { deleted: found.length };
   });

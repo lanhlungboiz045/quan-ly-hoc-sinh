@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { RouterProvider } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -29,22 +29,31 @@ describe("App with an unsaved attendance sheet", () => {
     api.logout.mockResolvedValue(undefined);
   });
 
-  it.each([
-    ["logging out", (user) => user.click(screen.getByRole("button", { name: "Đăng xuất" }))],
-    ["an expired login", () => act(() => api.setUnauthorizedHandler.mock.calls.findLast(([handler]) => handler)[0]())],
-  ])("returns to the login screen after %s", async (_case, leave) => {
+  async function openUnsavedSheet() {
     const user = userEvent.setup();
-    // Đăng xuất đổi thẳng window.location.hash nên React Router nhắc rằng cú này không chặn được: đúng ý muốn.
-    vi.spyOn(console, "warn").mockImplementation(() => {});
     await act(() => router.navigate("/attendance?session=1"));
     render(<RouterProvider router={router} />);
     await user.click(await screen.findByRole("button", { name: "Có mặt" }));
+    return user;
+  }
 
-    await leave(user);
+  it("returns to the login screen after logging out once the question is accepted", async () => {
+    const user = await openUnsavedSheet();
+    await user.click(screen.getByRole("button", { name: "Đăng xuất" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Bỏ thay đổi" }));
 
     expect(await screen.findByRole("button", { name: "Đăng nhập" })).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     await vi.waitFor(() => expect(router.state.location.pathname).not.toBe("/attendance"));
+  });
+
+  it("returns to the login screen after an expired login without leaving the sheet", async () => {
+    await openUnsavedSheet();
+    act(() => api.setUnauthorizedHandler.mock.calls.findLast(([handler]) => handler)[0]());
+
+    expect(await screen.findByRole("button", { name: "Đăng nhập" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/attendance");
   });
 });
 

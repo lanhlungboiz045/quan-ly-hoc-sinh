@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import {
+  adminCredentials,
   api,
   createClassFixture,
   createE2eEnvironment,
@@ -383,6 +384,75 @@ test("a score edited after another teacher changed it reports the conflict and k
   await question.getByRole("button", { name: "Bỏ thay đổi" }).click();
   await expect(page).toHaveURL(/\/attendance$/);
   await expect(editor).toHaveCount(0);
+});
+
+test("an expired login keeps typed scores for the same teacher and drops them for another", async ({ page }) => {
+  await login(page, baseURL);
+  const classroom = await createClassFixture(page, "Lớp hết phiên E2E");
+  const student = await createStudentFixture(page, "Dung Mẫu E2E");
+  await enrollFixture(page, classroom.id, student.id);
+  await saveGradesFixture(page, classroom.id, "Bài hết phiên", [[student, 6]]);
+  const teacher = await createTeacherFixture(page, "e2e-teacher-phien", "Giáo viên hết phiên E2E", [classroom.id]);
+
+  await page.context().clearCookies();
+  await login(page, baseURL, teacher);
+  await page.goto(`${baseURL}/#/classes/${classroom.id}/grades`);
+  await page.getByRole("button", { name: /^Sửa bài Bài hết phiên/ }).click();
+  const score = page.getByLabel(`Điểm của ${student.full_name}`);
+  const save = page.getByRole("button", { name: "Lưu", exact: true });
+  const username = page.getByLabel("Tên đăng nhập", { exact: true });
+  const password = page.getByLabel("Mật khẩu", { exact: true });
+  const submit = page.getByRole("button", { name: "Đăng nhập", exact: true });
+  const question = page.getByRole("dialog", { name: "Bỏ thay đổi chưa lưu?" });
+  await score.fill("7,5");
+
+  await page.context().clearCookies();
+  await save.click();
+  await expect(page.getByRole("alert")).toContainText("Nội dung đang nhập vẫn còn, chưa được lưu.");
+  await expect(username).toBeFocused();
+  await expect(score).toBeHidden();
+  // Đi hết các ô bằng Tab cũng không lọt vào trang đang ẩn.
+  for (let step = 0; step < 12; step += 1) {
+    await page.keyboard.press("Tab");
+    expect(await page.evaluate(() => Boolean(globalThis.document.activeElement.closest(".app-frame")))).toBe(false);
+  }
+
+  await username.fill(teacher.username);
+  await password.fill("sai-mat-khau-2026");
+  await submit.click();
+  await expect(page.getByRole("alert")).toContainText("Tên đăng nhập hoặc mật khẩu không đúng.");
+  await expect(page.getByRole("alert")).toContainText("Nội dung đang nhập vẫn còn, chưa được lưu.");
+  await password.fill(teacher.password);
+  await submit.click();
+  await expect(score).toHaveValue("7,5");
+  await expect(page).toHaveURL(new RegExp(`#/classes/${classroom.id}/grades$`));
+  await expect(save).toBeFocused();
+  await save.click();
+  await expect(page.getByRole("table", { name: "Điểm của lớp" }).getByRole("cell")).toHaveText(["7,5"]);
+
+  // Người khác đăng nhập trên cùng máy: không còn nháp, không bị hỏi.
+  await page.getByRole("button", { name: /^Sửa bài Bài hết phiên/ }).click();
+  await score.fill("9");
+  await page.context().clearCookies();
+  await save.click();
+  await username.fill(adminCredentials.username);
+  await password.fill(adminCredentials.password);
+  await submit.click();
+  await expect(page).toHaveURL(/#\/today$/);
+  await expect(page.getByText("Quản trị viên E2E", { exact: true })).toBeVisible();
+  await expect(question).toHaveCount(0);
+
+  await page.goto(`${baseURL}/#/classes/${classroom.id}/grades`);
+  await page.getByRole("button", { name: /^Sửa bài Bài hết phiên/ }).click();
+  await expect(score).toHaveValue("7,5");
+  await score.fill("8");
+  await page.getByRole("button", { name: "Đăng xuất" }).click();
+  await question.getByRole("button", { name: "Hủy" }).click();
+  await expect(score).toHaveValue("8");
+  await page.getByRole("button", { name: "Đăng xuất" }).click();
+  await question.getByRole("button", { name: "Bỏ thay đổi" }).click();
+  await expect(submit).toBeVisible();
+  await expect(question).toHaveCount(0);
 });
 
 test("the old scores address opens the class list for both roles and Back leaves it", async ({ page }) => {

@@ -471,8 +471,25 @@ describe("deleting an assessment", () => {
     api.getClassGrades.mockResolvedValue({ assessments: [], students: [] });
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Xóa bài" }));
     expect(await screen.findByText("Lớp chưa có bài kiểm tra nào.")).toBeInTheDocument();
-    expect(api.deleteClassAssessment).toHaveBeenCalledExactlyOnceWith(8, quiz);
+    expect(api.deleteClassAssessment).toHaveBeenCalledExactlyOnceWith(8, quiz, 4);
     expect(notify).toHaveBeenCalledWith("Đã xóa bài Bài 1.");
+  });
+
+  it("offers the new version when someone added a score the teacher has not seen", async () => {
+    api.deleteClassAssessment.mockRejectedValueOnce(conflict());
+    const { user } = await openQuiz();
+    await user.click(button("Xóa bài"));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Xóa bài" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Có người vừa sửa điểm bài này.");
+
+    const students = book.students.map((item) => (item.student_id === 2 ? { ...item, cells: [cell(20, 4), null] } : item));
+    api.getClassGrades.mockResolvedValue({ ...book, students });
+    await user.click(button("Tải bản mới"));
+    await waitFor(() => expect(score("Trần Bình")).toHaveValue("4"));
+    await user.click(button("Xóa bài"));
+    expect(screen.getByRole("dialog")).toHaveTextContent("và 5 điểm của lớp?");
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Xóa bài" }));
+    await waitFor(() => expect(api.deleteClassAssessment).toHaveBeenLastCalledWith(8, quiz, 5));
   });
 
   it("does not offer deletion for a new assessment", async () => {

@@ -5,11 +5,35 @@ import { useEffect, useRef, useState } from "react";
 import { schoolYear } from "../lib/clock.js";
 import { applyTheme, getPreferredTheme, getStoredTheme, setTheme } from "../lib/theme.js";
 
-export default function AppShell({ view, nav, onView, children }) {
+function ThemeToggle() {
+  const [theme, setThemeState] = useState(() => getStoredTheme() || getPreferredTheme());
+
+  useEffect(() => applyTheme(theme), [theme]);
+
+  function toggleTheme() {
+    const nextTheme = theme === "dark" ? "light" : "dark";
+    setTheme(nextTheme);
+    setThemeState(nextTheme);
+  }
+
+  return (
+    <button
+      type="button"
+      className="theme-toggle"
+      aria-label={theme === "dark" ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"}
+      aria-pressed={theme === "dark"}
+      onClick={toggleTheme}
+    >
+      <ThemeIcon dark={theme === "dark"} />
+    </button>
+  );
+}
+
+// hidden: khung đang nằm ẩn sau màn đăng nhập.
+export default function AppShell({ view, nav, onView, hidden = false, children }) {
   const { user, onLogout } = useSession();
   const { toasts, dismiss } = useToasts();
   const isOverview = view === "overview";
-  const [theme, setThemeState] = useState(() => getStoredTheme() || getPreferredTheme());
   const roleName = user.role === "ADMIN" ? "Quản trị viên" : "Giáo viên";
   const displayName = user.display_name?.trim();
   const accountName = displayName && displayName.toLocaleLowerCase("vi") !== roleName.toLocaleLowerCase("vi")
@@ -19,18 +43,10 @@ export default function AppShell({ view, nav, onView, children }) {
   const navRef = useRef(null);
   const mainRef = useRef(null);
 
-  useEffect(() => applyTheme(theme), [theme]);
-
   // Trên màn hẹp thanh mục cuộn ngang: đưa mục đang mở vào tầm nhìn.
   useEffect(() => {
     navRef.current?.querySelector(".active")?.scrollIntoView?.({ block: "nearest", inline: "center" });
   }, [view]);
-
-  function toggleTheme() {
-    const nextTheme = theme === "dark" ? "light" : "dark";
-    setTheme(nextTheme);
-    setThemeState(nextTheme);
-  }
 
   // Router dùng hash nên "#main-content" sẽ bị hiểu là đổi trang: chỉ chuyển tiêu điểm.
   function skipToContent(event) {
@@ -80,15 +96,8 @@ export default function AppShell({ view, nav, onView, children }) {
                 {new Date().toLocaleDateString("vi-VN", { weekday: "long", day: "2-digit", month: "2-digit", year: "numeric" })}
               </time>
             )}
-            <button
-              type="button"
-              className="theme-toggle"
-              aria-label={theme === "dark" ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"}
-              aria-pressed={theme === "dark"}
-              onClick={toggleTheme}
-            >
-              <ThemeIcon dark={theme === "dark"} />
-            </button>
+            {/* Gắn lại khi khung hiện ra để theo giao diện vừa chọn ở màn đăng nhập. */}
+            {!hidden && <ThemeToggle />}
           </div>
         </header>
         <main ref={mainRef} id="main-content" tabIndex={-1} className="content-sheet">{children}</main>

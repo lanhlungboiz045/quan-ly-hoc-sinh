@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { getPreferredTheme, getStoredTheme, setTheme } from "../../lib/theme.js";
 
-export default function LoginPage({ onLogin, error }) {
+// takeFocus: màn này vừa che một trang đang dùng dở nên phải nhận tiêu điểm.
+export default function LoginPage({ onLogin, error, takeFocus = false }) {
   const [username, setUsername] = useState(() => localStorage.getItem("login-username") || "");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -59,6 +60,7 @@ export default function LoginPage({ onLogin, error }) {
             <input
               required
               autoComplete="username"
+              autoFocus={takeFocus && !username}
               value={username}
               onChange={(event) => setUsername(event.target.value)}
             />
@@ -72,6 +74,7 @@ export default function LoginPage({ onLogin, error }) {
                 type={showPassword ? "text" : "password"}
                 aria-label="Mật khẩu"
                 autoComplete="current-password"
+                autoFocus={takeFocus && Boolean(username)}
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
               />

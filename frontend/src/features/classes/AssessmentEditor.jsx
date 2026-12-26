@@ -141,6 +141,8 @@ export default function AssessmentEditor({ classId, gradebook, original, onDone,
   }
 
   function showFailure(kind, error) {
+    // Hết phiên đăng nhập: màn đăng nhập đã báo, quay lại thì chỉ cần bấm Lưu lần nữa.
+    if (error.status === 401) return;
     const cells = error.cells || [];
     const offScreen = cells.some((cell) => !draft.rows.some((row) => isCellOf(row, cell.field)(cell)));
     setErrors({ fields: {}, cells });
@@ -200,7 +202,7 @@ export default function AssessmentEditor({ classId, gradebook, original, onDone,
     setConfirming(null);
     setProblem(null);
     void run("delete", async () => {
-      await deleteClassAssessment(classId, original);
+      await deleteClassAssessment(classId, original, gradeCount);
       await finish(`Đã xóa bài ${original.title}.`, null);
     });
   }

@@ -170,12 +170,12 @@ test("class grade calls send the assessment exactly as it was loaded", async () 
   const identity = { title: " Bài  1 & 2+ ", assessed_at: "2026-12-05", max_score: 7.5 };
   await getClassGrades(8);
   await saveClassAssessment(8, { original: identity, assessment: identity, entries: [] });
-  await deleteClassAssessment(8, identity);
+  await deleteClassAssessment(8, identity, 3);
 
   assert.deepEqual(requests[0], ["/api/classes/8/grades", undefined, undefined]);
   assert.deepEqual(requests[1], ["/api/classes/8/grades", "PUT", JSON.stringify({ original: identity, assessment: identity, entries: [] })]);
   const url = new URL(requests[2][0], "http://localhost");
   assert.equal(requests[2][1], "DELETE");
-  assert.deepEqual([url.pathname, Object.fromEntries(url.searchParams)], ["/api/classes/8/grades", { title: " Bài  1 & 2+ ", assessed_at: "2026-12-05", max_score: "7.5" }]);
+  assert.deepEqual([url.pathname, Object.fromEntries(url.searchParams)], ["/api/classes/8/grades", { title: " Bài  1 & 2+ ", assessed_at: "2026-12-05", max_score: "7.5", count: "3" }]);
   global.fetch = originalFetch;
 });
