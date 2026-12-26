@@ -87,6 +87,20 @@ export default function AppShell({ view, nav, onView, children }) {
         {toasts.map((toast) => (
           <div key={toast.id} className={`notice ${toast.kind}`} role={toast.kind === "error" ? "alert" : "status"}>
             <span>{toast.text}</span>
+            {toast.action && (
+              <button
+                type="button"
+                className="plain-button toast-action"
+                onClick={(event) => {
+                  // Bỏ qua cú thứ hai của bấm đúp, kể cả khi toast khác vừa trượt vào đúng chỗ.
+                  if (event.detail > 1) return;
+                  dismiss(toast.id);
+                  toast.action.onClick();
+                }}
+              >
+                {toast.action.label}
+              </button>
+            )}
             <button type="button" className="dismiss" aria-label="Đóng thông báo" onClick={() => dismiss(toast.id)}>×</button>
           </div>
         ))}

@@ -727,6 +727,16 @@ td.num {
   margin: 0;
 }
 
+/* Đẩy nút hành động và nút đóng về bên phải, chữ giữ bên trái. */
+.toast-stack .notice > span {
+  margin-right: auto;
+}
+
+.toast-stack .toast-action {
+  min-height: 32px;
+  padding: 4px 12px;
+}
+
 @keyframes toast-in {
   from {
     opacity: 0;

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 let nextId = 1;
 
-// Hàng đợi thông báo: giữ tối đa 3 cái, tự ẩn sau 4s (lỗi 8s) để không che giao diện.
+// Hàng đợi thông báo: giữ tối đa 3 cái, tự ẩn sau 4s (lỗi hoặc có nút hành động: 8s) để không che giao diện.
 export default function useToastQueue() {
   const [toasts, setToasts] = useState([]);
   const timers = useRef(new Map());
@@ -16,10 +16,10 @@ export default function useToastQueue() {
     }
   }, []);
 
-  const notify = useCallback((text, kind = "success") => {
+  const notify = useCallback((text, kind = "success", action) => {
     const id = nextId++;
-    setToasts((current) => [...current.slice(-2), { id, text, kind }]);
-    const timer = setTimeout(() => dismiss(id), kind === "error" ? 8000 : 4000);
+    setToasts((current) => [...current.slice(-2), { id, text, kind, action }]);
+    const timer = setTimeout(() => dismiss(id), kind === "error" || action ? 8000 : 4000);
     timers.current.set(id, timer);
   }, [dismiss]);
 

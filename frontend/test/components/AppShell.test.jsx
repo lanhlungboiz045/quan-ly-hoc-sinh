@@ -1,8 +1,10 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, renderHook, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import AppShell from "../../src/components/AppShell.jsx";
 import { SessionContext } from "../../src/lib/session.js";
 import { ToastContext } from "../../src/lib/toastContext.js";
+import useToastQueue from "../../src/lib/useToasts.js";
 
 describe("AppShell", () => {
   it("keeps the skip link and marks the active destination", () => {
@@ -83,5 +85,54 @@ describe("AppShell", () => {
     toggle.click();
     expect(document.documentElement.dataset.theme).toMatch(/light|dark/);
     expect(localStorage.getItem("educore-theme")).toMatch(/light|dark/);
+  });
+
+  it("runs a toast action once and closes the toast", async () => {
+    const onClick = vi.fn();
+    const dismiss = vi.fn();
+    const toasts = [
+      { id: 7, text: "Đã báo phụ huynh.", kind: "success", action: { label: "Hoàn tác", onClick } },
+      { id: 8, text: "Đã lưu.", kind: "success" },
+    ];
+    render(
+      <ToastContext.Provider value={{ toasts, dismiss }}>
+        <SessionContext.Provider value={{ user: { display_name: "Quản lý", role: "ADMIN" }, onLogout: vi.fn() }}>
+          <AppShell view="today" nav={[["today", "Hôm nay"]]} onView={vi.fn()}>
+            <p>Buổi học</p>
+          </AppShell>
+        </SessionContext.Provider>
+      </ToastContext.Provider>,
+    );
+
+    const [withAction, plain] = screen.getAllByRole("status");
+    expect(within(plain).getAllByRole("button")).toEqual([within(plain).getByRole("button", { name: "Đóng thông báo" })]);
+
+    // dismiss là giả nên toast còn nguyên: cú bấm đúp không được chạy hành động lần hai.
+    await userEvent.dblClick(within(withAction).getByRole("button", { name: "Hoàn tác" }));
+    expect(onClick).toHaveBeenCalledTimes(1);
+    expect(dismiss).toHaveBeenCalledWith(7);
+  });
+
+  it("keeps a toast with an action for 8 seconds and an ordinary one for 4", () => {
+    vi.useFakeTimers();
+    try {
+      const { result } = renderHook(() => useToastQueue());
+      const texts = () => result.current.toasts.map((toast) => toast.text);
+
+      act(() => {
+        result.current.notify("Thường");
+        result.current.notify("Có nút", "success", { label: "Hoàn tác", onClick: vi.fn() });
+      });
+      act(() => vi.advanceTimersByTime(3999));
+      expect(texts()).toEqual(["Thường", "Có nút"]);
+      act(() => vi.advanceTimersByTime(1));
+      expect(texts()).toEqual(["Có nút"]);
+      act(() => vi.advanceTimersByTime(3999));
+      expect(texts()).toEqual(["Có nút"]);
+      act(() => vi.advanceTimersByTime(1));
+      expect(texts()).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
