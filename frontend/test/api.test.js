@@ -48,6 +48,28 @@ test("listStudents exposes API errors", async () => {
   global.fetch = originalFetch;
 });
 
+test("request says in Vietnamese that the server cannot be reached", async () => {
+  const originalFetch = global.fetch;
+  const cause = new TypeError("Failed to fetch");
+  global.fetch = async () => {
+    throw cause;
+  };
+
+  await assert.rejects(() => request("/api/test"), { message: "Không thể kết nối máy chủ.", cause });
+  global.fetch = originalFetch;
+});
+
+test("request passes a cancelled fetch through unchanged", async () => {
+  const originalFetch = global.fetch;
+  const aborted = new DOMException("The operation was aborted.", "AbortError");
+  global.fetch = async () => {
+    throw aborted;
+  };
+
+  await assert.rejects(() => request("/api/test"), (error) => error === aborted);
+  global.fetch = originalFetch;
+});
+
 test("report trends encodes the selected month", async () => {
   const originalFetch = global.fetch;
   let requestedUrl;

@@ -9,6 +9,10 @@ export async function request(path, options = {}) {
     credentials: "same-origin",
     ...options,
     headers: { "content-type": "application/json", ...options.headers },
+  }).catch((cause) => {
+    // Lượt tải bị hủy không phải lỗi mạng: giữ nguyên để nơi gọi nhận ra.
+    if (cause?.name === "AbortError") throw cause;
+    throw new Error("Không thể kết nối máy chủ.", { cause });
   });
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));

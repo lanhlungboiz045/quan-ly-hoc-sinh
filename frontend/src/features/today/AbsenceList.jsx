@@ -20,7 +20,7 @@ export default function AbsenceList({ rows, onNotified }) {
     <section className="today-section">
       <div className="today-heading">
         <h2 ref={headingRef} tabIndex={-1}>{title}</h2>
-        {rows.length > 0 && <span className="muted">{rows.length} em</span>}
+        {rows.length > 0 && <span className="muted">{rows.length} lượt vắng</span>}
       </div>
       {rows.length === 0 ? (
         <p className="muted">Không có em nào cần báo.</p>
@@ -30,7 +30,7 @@ export default function AbsenceList({ rows, onNotified }) {
             <li key={row.id}>
               <span className="session-class">
                 <strong>{row.full_name}</strong>
-                <small>{`${row.class_name} · ${formatDay(row.starts_at).slice(0, 5)} ${formatTime(row.starts_at)}`}</small>
+                <small id={`absence-${row.id}`}>{`${row.class_name} · ${formatDay(row.starts_at).slice(0, 5)} ${formatTime(row.starts_at)}`}</small>
               </span>
               <span className="absence-contact">
                 {row.parent_name && <span>{`PH: ${row.parent_name}`}</span>}
@@ -40,6 +40,7 @@ export default function AbsenceList({ rows, onNotified }) {
                 type="button"
                 className="plain-button"
                 aria-label={`Đã báo phụ huynh của ${row.full_name}`}
+                aria-describedby={`absence-${row.id}`}
                 // Tiêu điểm nhảy sang em kế tiếp: giữ phím Enter không được báo luôn cả danh sách.
                 onKeyDown={(event) => {
                   if (event.repeat && event.key === "Enter") event.preventDefault();

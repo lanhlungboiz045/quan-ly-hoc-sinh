@@ -75,7 +75,7 @@ export default function TodayPage() {
         {sessions.length > 0 ? (
           <SessionList sessions={sessions} label="Buổi học" />
         ) : (
-          <EmptyDay nextSession={nextSession} isAdmin={user?.role === "ADMIN"} />
+          <EmptyDay nextSession={nextSession} hasUnfinished={unfinished.length > 0} isAdmin={user?.role === "ADMIN"} />
         )}
       </section>
       {unfinished.length > 0 && (
@@ -92,12 +92,12 @@ export default function TodayPage() {
   );
 }
 
-function EmptyDay({ nextSession, isAdmin }) {
-  if (nextSession) {
+function EmptyDay({ nextSession, hasUnfinished, isAdmin }) {
+  if (nextSession || hasUnfinished) {
     return (
       <>
         <p className="today-empty">Hôm nay không có buổi học.</p>
-        <SessionList sessions={[nextSession]} showDate label="Buổi kế tiếp" />
+        {nextSession && <SessionList sessions={[nextSession]} showDate label="Buổi kế tiếp" />}
       </>
     );
   }

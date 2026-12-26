@@ -235,6 +235,30 @@ describe("TodayPage", () => {
     expect(screen.getByRole("heading", { name: "Vắng cần báo phụ huynh" })).toHaveFocus();
   });
 
+  it("moves focus to the previous student after the last one is marked", async () => {
+    const user = userEvent.setup();
+    api.getTodayOverview.mockResolvedValue(adminDay);
+    api.markAbsenceNotified.mockReturnValue(new Promise(() => {}));
+    renderPage();
+
+    await user.click(await findReportButton("Trần Bình"));
+    await waitFor(() => expect(reportButton("Trần Bình")).not.toBeInTheDocument());
+    expect(reportButton("Nguyễn An")).toHaveFocus();
+  });
+
+  it("counts absences and tells two of the same student apart", async () => {
+    api.getTodayOverview.mockResolvedValue({
+      ...adminDay,
+      absences: [absence, { ...absence, id: 43, class_name: "Lý 9", starts_at: "2026-12-25T19:30:00" }],
+    });
+    renderPage();
+
+    expect(await screen.findByText("2 lượt vắng")).toBeInTheDocument();
+    const [first, second] = screen.getAllByRole("button", { name: "Đã báo phụ huynh của Nguyễn An" });
+    expect(first).toHaveAccessibleDescription("Toán 9A · 26/12 17:30");
+    expect(second).toHaveAccessibleDescription("Lý 9 · 25/12 19:30");
+  });
+
   it("ignores the second click of a double click and a held Enter key", async () => {
     api.getTodayOverview.mockResolvedValue(adminDay);
     renderPage();
@@ -306,6 +330,15 @@ describe("TodayPage", () => {
       expect(await screen.findByText("Hôm nay không có buổi học.")).toBeInTheDocument();
       expect(screen.getByRole("link", { name: "Điểm danh Toán 9A lúc 17:30 ngày 28/12" })).toBeInTheDocument();
       expect(screen.queryByRole("heading", { name: /Hôm nay/ })).not.toBeInTheDocument();
+    });
+
+    it.each(["ADMIN", "TEACHER"])("to %s with only unfinished sessions", async (role) => {
+      api.getTodayOverview.mockResolvedValue({ ...emptyDay, unfinished: [{ ...session, starts_at: "2026-12-24T17:30:00" }] });
+      renderPage({ role });
+
+      expect(await screen.findByText("Hôm nay không có buổi học.")).toBeInTheDocument();
+      expect(screen.queryByText(/chưa có buổi học nào/i)).not.toBeInTheDocument();
+      expect(screen.queryByRole("list", { name: "Buổi kế tiếp" })).not.toBeInTheDocument();
     });
 
     it("to a teacher without any session", async () => {
