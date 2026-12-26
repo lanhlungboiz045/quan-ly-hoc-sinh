@@ -228,6 +228,23 @@ describe("AttendanceSessionPage", () => {
     expect(logged).not.toHaveBeenCalled();
   });
 
+  it("locks the sheet before the class day and says when it opens", async () => {
+    const user = userEvent.setup();
+    api.getAttendanceSession.mockResolvedValue({
+      schedule: { ...twoSessions[0], upcoming: true },
+      roster: [{ enrollment_id: 11, student_id: 9, full_name: "Nguyễn An", contact_phone: "" }],
+    });
+    renderPage(vi.fn());
+
+    expect(await screen.findByText("Chưa đến ngày học, từ ngày 10/12/2026 mới điểm danh được.")).toBeInTheDocument();
+    expect(screen.getByText("Nguyễn An")).toBeInTheDocument();
+    for (const name of ["Có mặt", "Vắng", "Tất cả có mặt"]) expect(screen.getByRole("button", { name })).toBeDisabled();
+    expect(screen.getByRole("textbox", { name: "Ghi chú cho Nguyễn An" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: /lưu/i })).not.toBeInTheDocument();
+    await user.keyboard("1");
+    expect(presentButton()).toHaveAttribute("aria-pressed", "false");
+  });
+
   describe("with a cancelled session", () => {
     const message = "Buổi học này đã báo nghỉ nên không điểm danh.";
     const cancelledSession = (status) => ({

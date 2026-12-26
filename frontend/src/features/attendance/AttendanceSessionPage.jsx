@@ -6,7 +6,7 @@ import { getAttendanceSession, listResource, saveAttendanceSession } from "../..
 import { formatDateTime } from "../../lib/clock.js";
 import { exportTable } from "../../lib/excelFile.js";
 import { attendanceExport } from "../../lib/exportConfig.js";
-import { statusNames } from "../../lib/format.js";
+import { formatDay, statusNames } from "../../lib/format.js";
 import { keys, invalidateRelated } from "../../lib/queries.js";
 import { useSession } from "../../lib/session.js";
 import useUnsavedGuard from "../../lib/useUnsavedGuard.js";
@@ -95,7 +95,10 @@ export default function AttendanceSessionPage() {
   const busy = saveMutation.isPending;
   // Buổi có thể bị báo nghỉ trong lúc đang điểm danh: khóa sổ nhưng giữ nháp, rời trang vẫn hỏi.
   const cancelled = Boolean(session?.schedule.cancelled);
-  const locked = busy || cancelled;
+  // Máy chủ cho biết buổi học chưa tới ngày.
+  const upcoming = !cancelled && Boolean(session?.schedule.upcoming);
+  const closed = cancelled || upcoming;
+  const locked = busy || closed;
 
   useEffect(() => {
     if (schedulesQuery.error) notify(schedulesQuery.error.message, "error");
@@ -234,7 +237,7 @@ export default function AttendanceSessionPage() {
           <button type="button" className="plain-button" disabled={!roster.length || cancelled} onClick={exportExcel}>Xuất Excel</button>
           <button type="button" className="plain-button" disabled={!roster.length || locked}
             onClick={() => editDraft((current) => markAll(roster, current, "PRESENT"))}>Tất cả có mặt</button>
-          {(dirty || !cancelled) && (
+          {(dirty || !closed) && (
             <button type="button" disabled={!dirty || locked} onClick={save}>
               {busy ? "Đang lưu…" : dirty ? "Lưu buổi học" : "Đã lưu"}
             </button>
@@ -260,6 +263,11 @@ export default function AttendanceSessionPage() {
               {sessionQuery.isFetching ? "Đang tải…" : "Tải lại"}
             </button>
           </span>
+        </div>
+      )}
+      {upcoming && (
+        <div className="notice" role="status">
+          Chưa đến ngày học, từ ngày {formatDay(session.schedule.starts_at)} mới điểm danh được.
         </div>
       )}
       {sessionQuery.isPending ? (
@@ -322,7 +330,7 @@ export default function AttendanceSessionPage() {
         </div>
       )}
 
-      {roster.length > 0 && !cancelled && (
+      {roster.length > 0 && !closed && (
         <p className="session-hint">
           Mẹo: chọn trạng thái bằng phím 1–4 sau khi bấm vào một nút trạng thái. Nghỉ có phép không bị tính vào mẫu số chuyên cần.
         </p>

@@ -56,8 +56,10 @@ function CancelledActions({ session, busy, actions, onAsk }) {
   );
 }
 
-function PlannedActions({ session, admin, busy, actions, onAsk }) {
+function PlannedActions({ session, today, admin, busy, actions, onAsk }) {
   const marked = session.record_count > 0;
+  // Chưa đến ngày học thì chỉ xem được danh sách, chưa điểm danh được.
+  const upcoming = session.starts_at.slice(0, 10) > today;
   return (
     <>
       {!marked && (
@@ -73,8 +75,8 @@ function PlannedActions({ session, admin, busy, actions, onAsk }) {
       <button type="button" className="plain-button" disabled={busy} onClick={() => actions.edit(session)}>
         Sửa
       </button>
-      <Link className="session-action is-primary" to={toPath("attendance", { session: session.id })}>
-        Điểm danh
+      <Link className={upcoming ? "session-action" : "session-action is-primary"} to={toPath("attendance", { session: session.id })}>
+        {upcoming ? "Xem buổi" : "Điểm danh"}
       </Link>
     </>
   );
@@ -148,7 +150,7 @@ export default function SessionDialog({ session, today, busy, makeupPath, onClos
             <button type="button" className="text-action danger-text" disabled={busy} onClick={() => setAsking("remove")}>
               Xóa
             </button>
-            <Actions session={session} admin={admin} busy={busy} actions={actions} onAsk={setAsking} />
+            <Actions session={session} today={today} admin={admin} busy={busy} actions={actions} onAsk={setAsking} />
           </div>
         )}
       </Dialog>

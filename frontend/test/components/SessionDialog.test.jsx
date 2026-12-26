@@ -113,7 +113,7 @@ describe("SessionDialog", () => {
     expect(opened).toHaveTextContent("Nghỉ · Cô Lan báo");
     expect(opened).toHaveTextContent("Chưa xếp bù");
     expect(opened).toHaveTextContent("Chưa báo phụ huynh");
-    expect(within(opened).queryByRole("link", { name: "Điểm danh" })).not.toBeInTheDocument();
+    expect(within(opened).queryByRole("link", { name: "Xem buổi" })).not.toBeInTheDocument();
     expect(within(opened).queryByRole("button", { name: "Sửa" })).not.toBeInTheDocument();
     // Nút vừa bấm đã mất: tiêu điểm phải ở lại trong hộp thoại để Esc còn tác dụng.
     await waitFor(() => expect(opened).toHaveFocus());
@@ -305,7 +305,7 @@ describe("SessionDialog", () => {
     await press(user, "Hoàn tác báo nghỉ");
     expect(await dialog("Hoàn tác báo nghỉ?")).not.toHaveTextContent(warning);
     await press(user, "Hoàn tác báo nghỉ", await dialog("Hoàn tác báo nghỉ?"));
-    expect(await within(await dialog()).findByRole("link", { name: "Điểm danh" })).toBeInTheDocument();
+    expect(await within(await dialog()).findByRole("link", { name: "Xem buổi" })).toBeInTheDocument();
     expect(api.restoreSession).toHaveBeenCalledWith(1);
   });
 

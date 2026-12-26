@@ -5,6 +5,8 @@ import { hashPassword } from "../auth.js";
 import { createStore } from "../store.js";
 import { createTestDatabase } from "../pg-test-helper.js";
 
+const TODAY = "2026-12-20";
+
 let db;
 let server;
 let baseUrl;
@@ -43,7 +45,7 @@ before(async () => {
   firstSession = await store.createSchedule({ class_id: classRow.id, starts_at: "2026-12-05T19:00:00", ends_at: "2026-12-05T20:30:00", location: "", notes: "" }, 1);
   laterSession = await store.createSchedule({ class_id: classRow.id, starts_at: "2026-12-15T19:00:00", ends_at: "2026-12-15T20:30:00", location: "", notes: "" }, 1);
 
-  server = createApp(db).listen(0);
+  server = createApp(db, { today: () => TODAY }).listen(0);
   await new Promise((resolve) => server.once("listening", resolve));
   baseUrl = `http://127.0.0.1:${server.address().port}`;
   cookie = await signIn("admin", "password-test-admin-1");
@@ -105,6 +107,33 @@ test("một bản ghi sai làm hỏng cả lượt lưu", async () => {
   assert.equal(response.status, 400);
   assert.match((await response.json()).error, /không thuộc lớp/);
   assert.equal((await db.query("SELECT COUNT(*) AS count FROM attendance_records WHERE schedule_id = $1", [laterSession.id])).rows[0].count, before);
+});
+
+test("chưa đến ngày học thì không điểm danh được, đúng ngày thì được từ đầu ngày", async () => {
+  const add = (date) => store.createSchedule({ class_id: classRow.id, starts_at: `${date}T19:00:00`, ends_at: `${date}T20:30:00`, location: "", notes: "" }, 1);
+  const tomorrow = await add("2026-12-21");
+  const today = await add(TODAY);
+  const record = { enrollment_id: staying.id, status: "PRESENT", note: "" };
+  const send = (method, path, body, as = cookie) => request(path, { method, body: JSON.stringify(body), headers: { cookie: as } });
+  const upcoming = async (session) => (await (await request(`/api/attendance/session/${session.id}`)).json()).schedule.upcoming;
+  assert.equal(await upcoming(tomorrow), true);
+  assert.equal(await upcoming(today), false);
+
+  const saved = await send("POST", "/api/attendance", { ...record, schedule_id: today.id });
+  assert.equal(saved.status, 201);
+  const { id } = await saved.json();
+  const error = "Chưa đến ngày học, từ ngày 21/12/2026 mới điểm danh được.";
+  for (const response of [
+    await send("PUT", `/api/attendance/session/${tomorrow.id}`, { records: [record] }),
+    await send("PUT", `/api/attendance/session/${tomorrow.id}`, { records: [record] }, teacherCookie),
+    await send("POST", "/api/attendance", { ...record, schedule_id: tomorrow.id }),
+    await send("PATCH", `/api/attendance/${id}`, { ...record, schedule_id: tomorrow.id }),
+  ]) {
+    assert.equal(response.status, 409);
+    assert.deepEqual(await response.json(), { error });
+  }
+  const rows = await db.query("SELECT schedule_id FROM attendance_records WHERE schedule_id = ANY($1)", [[tomorrow.id, today.id]]);
+  assert.deepEqual(rows.rows, [{ schedule_id: today.id }]);
 });
 
 test("từ chối trạng thái lạ và buổi học không tồn tại", async () => {

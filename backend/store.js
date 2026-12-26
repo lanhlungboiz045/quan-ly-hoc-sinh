@@ -623,7 +623,7 @@ export function createStore(db, { today = localDateString, now = localNow } = {}
     },
     async saveAttendance({ scheduleId, enrollmentId, status, note = "" }) {
       return withTransaction(db, async (client) => {
-        await lockSessionForAttendance(client, scheduleId);
+        await lockSessionForAttendance(client, scheduleId, today());
         await assertAttendanceEligible(scheduleId, enrollmentId, client);
         return one(client, `INSERT INTO attendance_records(schedule_id, enrollment_id, status, note)
           VALUES ($1, $2, $3, $4)
@@ -634,7 +634,7 @@ export function createStore(db, { today = localDateString, now = localNow } = {}
     },
     async updateAttendance(id, { scheduleId, enrollmentId, status, note = "" }) {
       return withTransaction(db, async (client) => {
-        await lockSessionForAttendance(client, scheduleId);
+        await lockSessionForAttendance(client, scheduleId, today());
         if (!await one(client, "SELECT id FROM attendance_records WHERE id = $1", [id])) return undefined;
         await assertAttendanceEligible(scheduleId, enrollmentId, client);
         // Vế phải của SET đọc giá trị cũ, nên so được buổi, học sinh và trạng thái trước khi sửa.
@@ -670,11 +670,11 @@ export function createStore(db, { today = localDateString, now = localNow } = {}
         LEFT JOIN attendance_records a ON a.schedule_id = $1 AND a.enrollment_id = e.id
         WHERE e.class_id = $2 AND e.joined_on <= $3 AND (e.left_on IS NULL OR e.left_on >= $3)
         ORDER BY s.full_name, s.id`, [scheduleId, schedule.class_id, schedule.session_date]);
-      return { schedule, roster };
+      return { schedule: { ...schedule, upcoming: schedule.session_date > today() }, roster };
     },
     async saveAttendanceSession(scheduleId, records) {
       return withTransaction(db, async (client) => {
-        await lockSessionForAttendance(client, scheduleId);
+        await lockSessionForAttendance(client, scheduleId, today());
         for (const record of records) {
           await assertAttendanceEligible(scheduleId, record.enrollmentId, client);
           await client.query(`INSERT INTO attendance_records(schedule_id, enrollment_id, status, note)

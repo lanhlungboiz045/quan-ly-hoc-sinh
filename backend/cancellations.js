@@ -6,7 +6,7 @@ import { one } from "./query.js";
 
 const conflict = (message) => new HttpError(message, 409);
 
-const selectForUpdate = (client, id) => one(client, `SELECT id, class_id, cancelled_at, makeup_for
+const selectForUpdate = (client, id) => one(client, `SELECT id, class_id, starts_at, cancelled_at, makeup_for
   FROM schedules WHERE id = $1 FOR UPDATE`, [id]);
 
 export async function lockSession(client, id) {
@@ -15,9 +15,12 @@ export async function lockSession(client, id) {
   return session;
 }
 
-export async function lockSessionForAttendance(client, id) {
+// Điểm danh được từ đầu ngày học, không đợi tới giờ học.
+export async function lockSessionForAttendance(client, id, today) {
   const session = await lockSession(client, id);
   if (session.cancelled_at) throw conflict("Buổi học đã báo nghỉ nên không điểm danh được.");
+  const day = session.starts_at.slice(0, 10);
+  if (day > today) throw conflict(`Chưa đến ngày học, từ ngày ${day.split("-").reverse().join("/")} mới điểm danh được.`);
   return session;
 }
 

@@ -12,7 +12,7 @@ Sau khi đăng nhập, cả hai vai trò vào trang Hôm nay:
 - **Buổi nghỉ cần xử lý** (chỉ quản lý): buổi nghỉ chưa báo phụ huynh hoặc chưa xếp bù, không giới hạn ngày. Bấm "Đã báo phụ huynh" sau khi đã gọi hoặc nhắn, rồi chọn "Xếp buổi bù" hoặc "Không cần bù"; xong cả hai việc thì buổi đó rời danh sách. Bấm nhầm "Đã báo phụ huynh" hay "Không cần bù" thì bấm "Hoàn tác" trên thông báo.
 - **Học phí tháng này** (chỉ quản lý): số em còn nợ và số lớp chưa tạo học phí.
 
-Màn điểm danh không có mục riêng trên thanh bên: mở từ một buổi học ở trang Hôm nay, bấm vào buổi đó trong Lịch học rồi chọn "Điểm danh", hoặc mở từ trang lớp (nút "Điểm danh" ở đầu trang, ngày trong thẻ Chuyên cần, buổi trong thẻ Lịch học). Rời màn này khi còn thay đổi chưa lưu thì ứng dụng hỏi lại trước.
+Màn điểm danh không có mục riêng trên thanh bên: mở từ một buổi học ở trang Hôm nay, bấm vào buổi đó trong Lịch học rồi chọn "Điểm danh", hoặc mở từ trang lớp (nút "Điểm danh" ở đầu trang, ngày trong thẻ Chuyên cần, buổi trong thẻ Lịch học). Điểm danh được từ đầu ngày học; trước ngày đó chỉ xem được danh sách lớp. Buổi đã qua vẫn điểm danh bù được. Rời màn này khi còn thay đổi chưa lưu thì ứng dụng hỏi lại trước.
 
 ## Lịch học
 

@@ -161,7 +161,15 @@ describe("SchedulesPage", () => {
     expect(await screen.findByText("Trang Hôm nay")).toBeInTheDocument();
   });
 
-  it("links to attendance and lets the user edit and delete a session", async () => {
+  it("invites marking attendance only from the class day on", async () => {
+    vi.setSystemTime(new Date(2026, 11, 28, 6));
+    api.getWeek.mockResolvedValue({ from: "2026-12-28", date: "2026-12-28", sessions: [math] });
+    const { user } = renderPage();
+    await user.click(await sessionButton());
+    expect(within(await dialog("Toán 9A")).getByRole("link", { name: "Điểm danh" })).toHaveAttribute("href", "/attendance?session=1");
+  });
+
+  it("links to the session sheet and lets the user edit and delete a session", async () => {
     api.updateResource.mockImplementation(async () => {
       weeks["2026-12-28"] = [{ ...math, location: "Phòng 5" }, cancelled];
     });
@@ -170,7 +178,7 @@ describe("SchedulesPage", () => {
     });
     const { user, notify, router } = renderPage();
     await user.click(await sessionButton());
-    expect(within(await dialog("Toán 9A")).getByRole("link", { name: "Điểm danh" })).toHaveAttribute("href", "/attendance?session=1");
+    expect(within(await dialog("Toán 9A")).getByRole("link", { name: "Xem buổi" })).toHaveAttribute("href", "/attendance?session=1");
     await user.click(screen.getByRole("button", { name: "Sửa" }));
     const form = await dialog("Sửa buổi học");
     await user.clear(within(form).getByLabelText("Địa điểm"));
