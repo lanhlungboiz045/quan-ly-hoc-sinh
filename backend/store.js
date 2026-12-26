@@ -707,7 +707,7 @@ export function createStore(db, { today = localDateString, now = localNow } = {}
           paid_amount_vnd = $4, status = $5, paid_at = $6, note = $7, updated_at = CURRENT_TIMESTAMP
           WHERE id = $8 AND paid_amount_vnd = $9 RETURNING *`, [...values, id, previousPaid]);
         if (!updated && await one(db, "SELECT id FROM payments WHERE id = $1", [id])) {
-          throw new HttpError("Số tiền đã thu của hóa đơn này vừa thay đổi nên lần thu này chưa được ghi. Hãy xem lại số còn nợ rồi thu lại nếu cần.", 409);
+          throw new HttpError("Số đã thu vừa thay đổi: có người vừa thu, hoặc lần bấm trước của bạn đã được ghi. Lần này chưa ghi thêm. Hãy xem cột Đã thu trước khi thu tiếp.", 409);
         }
         return updated;
       }

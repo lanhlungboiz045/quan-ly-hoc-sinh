@@ -121,7 +121,7 @@ test("thu tiền từ bảng cũ bị từ chối và không làm mất khoản 
 
   const stale = await collect({ paid_amount_vnd: 200000, previous_paid_amount_vnd: 0, note: "Lần 2" });
   assert.equal(stale.status, 409);
-  assert.match((await stale.json()).error, /chưa được ghi/);
+  assert.match((await stale.json()).error, /lần bấm trước của bạn đã được ghi.*chưa ghi thêm/);
   const saved = await read();
   assert.equal(saved.paid_amount_vnd, 300000);
   assert.equal(saved.note, "Lần 1");

@@ -37,11 +37,16 @@ export default function usePaymentActions({ onGenerated }) {
       await invalidateRelated(queryClient, "payments");
     },
     onError: async (error) => {
-      notify(error.message, "error");
-      if (error.status !== 409) return;
-      // Hộp thoại đang giữ số cũ: đóng lại và tải số mới, nút vẫn khóa tới khi tải xong.
+      // Mất phản hồi thì máy chủ có thể đã ghi: nói rõ để không thu trùng, và tải lại để thấy số thật.
+      const unknown = !error.status || error.status >= 500;
+      notify(unknown ? `${error.message} Chưa rõ lần thu này đã được ghi hay chưa, hãy xem cột Đã thu trước khi thu lại.` : error.message, "error");
+      const conflict = error.status === 409;
+      if (!conflict && !unknown) return;
+      const refreshed = invalidateRelated(queryClient, "payments");
+      if (!conflict) return;
+      // Hộp thoại đang giữ số cũ: khóa tới khi số mới về rồi mới đóng.
+      await refreshed;
       setCollectTarget(null);
-      await invalidateRelated(queryClient, "payments");
     },
   });
   const busy = generateMutation.isPending || collectMutation.isPending;

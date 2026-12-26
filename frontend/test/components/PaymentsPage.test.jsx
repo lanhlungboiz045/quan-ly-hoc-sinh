@@ -154,7 +154,7 @@ describe("PaymentsPage", () => {
     await user.type(amount, "500000");
     await user.click(screen.getByRole("button", { name: /Thu 500\.000/ }));
 
-    await waitFor(() => expect(notify).toHaveBeenCalledWith("Mất kết nối", "error"));
+    await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringMatching(/^Mất kết nối Chưa rõ lần thu này đã được ghi hay chưa/), "error"));
     expect(screen.getByRole("dialog", { name: "Thu tiền · Nguyễn An" })).toBeInTheDocument();
     expect(notify).not.toHaveBeenCalledWith(expect.stringMatching(/^Đã thu/));
   });
@@ -178,6 +178,42 @@ describe("PaymentsPage", () => {
     await user.click(screen.getByRole("button", { name: "Thu tiền" }));
     expect(screen.getByRole("textbox", { name: "Số tiền thu lần này (VND)" })).toHaveValue("200.000");
     expect(notify).not.toHaveBeenCalledWith(expect.stringMatching(/^Đã thu/));
+  });
+
+  it("refreshes the paid amount after a lost response so a recorded collection is visible", async () => {
+    const user = userEvent.setup();
+    const notify = vi.fn();
+    api.updatePayment.mockImplementationOnce(async () => {
+      api.listPayments.mockResolvedValue([{ ...payment, paid_amount_vnd: 200000, status: "PARTIAL" }]);
+      throw new Error("Không thể kết nối máy chủ.");
+    });
+    renderPage(notify);
+    await screen.findByText("Nguyễn An");
+    await user.click(screen.getByRole("button", { name: "Thu tiền" }));
+    await user.click(screen.getByRole("button", { name: /^Thu 500\.000/ }));
+
+    await waitFor(() => expect(screen.getByRole("row", { name: /Nguyễn An/, hidden: true })).toHaveTextContent("200.000"));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("keeps the dialog locked until the new amounts arrive after a conflict", async () => {
+    const user = userEvent.setup();
+    const notify = vi.fn();
+    let finishRefresh;
+    api.updatePayment.mockImplementationOnce(async () => {
+      api.listPayments.mockImplementation(() => new Promise((resolve) => { finishRefresh = resolve; }));
+      throw Object.assign(new Error("Đã thay đổi"), { status: 409 });
+    });
+    renderPage(notify);
+    await screen.findByText("Nguyễn An");
+    await user.click(screen.getByRole("button", { name: "Thu tiền" }));
+    await user.click(screen.getByRole("button", { name: /^Thu 500\.000/ }));
+
+    await waitFor(() => expect(finishRefresh).toBeDefined());
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Đang lưu…" })).toBeDisabled();
+    finishRefresh([{ ...payment, paid_amount_vnd: 300000, status: "PARTIAL" }]);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
   it("pages through twenty invoices and returns to the first page when a filter changes", async () => {
