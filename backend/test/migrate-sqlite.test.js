@@ -29,7 +29,7 @@ function createLegacyDatabase(filename) {
   sqlite.prepare("INSERT INTO class_teachers VALUES (1, 1, ?)").run(timestamp);
   sqlite.prepare("INSERT INTO enrollments VALUES (1, 1, 1, 'ACTIVE', '2026-01-01', NULL, ?, ?)").run(timestamp, timestamp);
   sqlite.prepare("INSERT INTO schedules VALUES (1, 1, '2026-01-02T09:00:00', '2026-01-02T10:00:00', '', '', 1, ?, ?)").run(timestamp, timestamp);
-  sqlite.prepare("INSERT INTO attendance_records VALUES (1, 1, 1, 'PRESENT', '', ?)").run(timestamp);
+  sqlite.prepare("INSERT INTO attendance_records VALUES (1, 1, 1, 'ABSENT', '', ?)").run(timestamp);
   sqlite.prepare("INSERT INTO grades VALUES (1, 1, 'Kiểm tra', 8, 10, '2026-01-02', '', ?, ?)").run(timestamp, timestamp);
   sqlite.prepare("INSERT INTO payments VALUES (1, 1, '2026-01', 500000, 200000, 'PARTIAL', '2026-01-05', '', ?, ?)").run(timestamp, timestamp);
   sqlite.close();
@@ -63,6 +63,9 @@ test("imports all SQLite tables, preserves values, and advances PostgreSQL ident
       joined_on: "2026-01-01",
       paid_amount_vnd: 200000,
     });
+    // Buổi vắng từ hệ thống cũ không được hiện lại là "cần báo phụ huynh".
+    const attendance = await db.query("SELECT notified_at FROM attendance_records");
+    assert.ok(attendance.rows[0].notified_at);
     const nextClass = await db.query("INSERT INTO classes(name) VALUES ('Văn 7') RETURNING id");
     assert.equal(nextClass.rows[0].id, 2);
     await assert.rejects(migrateSqliteToPostgres(sqlitePath, db), /not empty/);

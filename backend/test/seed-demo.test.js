@@ -24,6 +24,24 @@ test("seeds demo data once and can reseed after a reset", async () => {
   }
 });
 
+test("only leaves absences from the last 7 days waiting for a parent notice", async (t) => {
+  // Buổi mẫu có em vắng rơi vào 02/12 và 12/12; 12/12 đúng 7 ngày trước "hôm nay" nên vẫn còn chờ báo.
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 11, 19, 12) });
+  const db = await createTestDatabase();
+  try {
+    await seedDemo(db);
+    const { rows } = await db.query(`SELECT substring(s.starts_at from 1 for 10) AS date, a.notified_at
+      FROM attendance_records a JOIN schedules s ON s.id = a.schedule_id WHERE a.status = 'ABSENT'`);
+    const old = rows.filter((row) => row.date < "2026-12-12");
+    const recent = rows.filter((row) => row.date >= "2026-12-12");
+    assert.ok(old.length > 0 && recent.some((row) => row.date === "2026-12-12"));
+    assert.ok(old.every((row) => row.notified_at));
+    assert.ok(recent.every((row) => row.notified_at === null));
+  } finally {
+    await db.close();
+  }
+});
+
 test("refuses to seed or reset demo data in production", () => {
   for (const args of [[], ["--reset"], ["--reset", `--confirm=${target}`]]) {
     assert.throws(() => assertDemoSeedAllowed({ args, env: { NODE_ENV: "production", DATABASE_URL: url } }), /production/);

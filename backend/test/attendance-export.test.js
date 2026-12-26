@@ -22,6 +22,8 @@ test("lists attendance with class and schedule fields for CSV export", async () 
     status: "PRESENT",
     note: "Có mặt",
     recorded_at: rows[0].recorded_at,
+    notified_at: null,
+    notified_by: null,
     student_id: student.id,
     full_name: "Nguyễn Minh An",
     class_name: "Toán 6A",

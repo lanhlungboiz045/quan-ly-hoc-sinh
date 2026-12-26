@@ -43,6 +43,8 @@ export async function migrateSqliteToPostgres(sqlitePath, postgresPool) {
         }
         counts[name] = rows.length;
       }
+      // Buổi vắng nhập từ hệ thống cũ coi như đã báo phụ huynh.
+      await client.query("UPDATE attendance_records SET notified_at = CURRENT_TIMESTAMP WHERE status = 'ABSENT'");
 
       for (const { name } of tables.filter((table) => table.columns.includes("id"))) {
         await client.query(`SELECT setval(pg_get_serial_sequence('${name}', 'id'),

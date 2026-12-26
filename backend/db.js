@@ -143,6 +143,14 @@ const performanceIndexes = [
 // Màu đánh dấu dòng trong danh sách lớp, thay cho việc tô màu trong file Excel.
 const enrollmentHighlight = `ALTER TABLE enrollments ADD COLUMN IF NOT EXISTS highlight TEXT NOT NULL DEFAULT ''
   CHECK (highlight IN ('', 'YELLOW', 'GREEN'))`;
+// Vắng mà notified_at còn NULL nghĩa là chưa báo phụ huynh; bản ghi vắng có từ trước coi như đã xử lý.
+const absenceNotification = [
+  `ALTER TABLE attendance_records
+    ADD COLUMN IF NOT EXISTS notified_at TIMESTAMPTZ,
+    ADD COLUMN IF NOT EXISTS notified_by INTEGER REFERENCES users(id) ON DELETE SET NULL`,
+  "UPDATE attendance_records SET notified_at = CURRENT_TIMESTAMP WHERE status = 'ABSENT'",
+  "CREATE INDEX IF NOT EXISTS idx_attendance_pending_absence ON attendance_records(schedule_id) WHERE status = 'ABSENT' AND notified_at IS NULL",
+];
 let nestedTransactionId = 0;
 
 function logConnectionError(error) {
@@ -234,6 +242,11 @@ export async function initializeDatabase(db) {
     if (!appliedV4.rowCount) {
       await client.query(enrollmentHighlight);
       await client.query("INSERT INTO schema_migrations(version) VALUES ($1)", [4]);
+    }
+    const appliedV5 = await client.query("SELECT version FROM schema_migrations WHERE version = $1", [5]);
+    if (!appliedV5.rowCount) {
+      for (const statement of absenceNotification) await client.query(statement);
+      await client.query("INSERT INTO schema_migrations(version) VALUES ($1)", [5]);
     }
   });
 }

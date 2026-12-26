@@ -67,7 +67,7 @@ test("initializes PostgreSQL schema idempotently and enforces foreign keys", asy
     }
 
     const versions = await db.query("SELECT version FROM schema_migrations ORDER BY version");
-    assert.deepEqual(versions.rows.map((row) => row.version), [1, 2, 3, 4]);
+    assert.deepEqual(versions.rows.map((row) => row.version), [1, 2, 3, 4, 5]);
     const studentColumns = await db.query(`SELECT column_name FROM information_schema.columns
       WHERE table_schema = current_schema() AND table_name = 'students'`);
     const columnNames = studentColumns.rows.map((row) => row.column_name);
@@ -84,6 +84,7 @@ test("initializes PostgreSQL schema idempotently and enforces foreign keys", asy
       "idx_schedules_class_starts_at",
       "idx_grades_enrollment_id",
       "idx_payments_billing_month",
+      "idx_attendance_pending_absence",
     ]) {
       assert.ok(indexNames.includes(name), `missing index ${name}`);
     }
@@ -110,9 +111,35 @@ test("database schema and case-insensitive indexes remain stable on reinitializa
     );
     await initializeDatabase(db);
     const version = await db.query("SELECT COUNT(*) AS count FROM schema_migrations");
-    assert.equal(version.rows[0].count, 4);
+    assert.equal(version.rows[0].count, 5);
     const users = await db.query("SELECT COUNT(*) AS count FROM users");
     assert.equal(users.rows[0].count, 1);
+  } finally {
+    await db.close();
+  }
+});
+
+test("upgrading to version 5 treats existing absences as already handled", async () => {
+  const db = await createTestDatabase();
+  try {
+    await db.query("ALTER TABLE attendance_records DROP COLUMN notified_at, DROP COLUMN notified_by");
+    await db.query("DELETE FROM schema_migrations WHERE version = 5");
+    await db.query("INSERT INTO users(username, display_name, password_hash, password_salt, role) VALUES ('admin', 'Quản lý', 'hash', 'salt', 'ADMIN')");
+    await db.query("INSERT INTO classes(name) VALUES ('Toán 7')");
+    await db.query("INSERT INTO students(full_name) VALUES ('Nguyễn An'), ('Trần Bình')");
+    await db.query("INSERT INTO enrollments(class_id, student_id, joined_on) VALUES (1, 1, '2026-01-01'), (1, 2, '2026-01-01')");
+    await db.query("INSERT INTO schedules(class_id, starts_at, ends_at, created_by) VALUES (1, '2026-01-02T09:00:00', '2026-01-02T10:00:00', 1)");
+    await db.query("INSERT INTO attendance_records(schedule_id, enrollment_id, status) VALUES (1, 1, 'ABSENT'), (1, 2, 'PRESENT')");
+
+    await initializeDatabase(db);
+
+    const { rows } = await db.query("SELECT status, notified_at, notified_by FROM attendance_records");
+    assert.equal(rows.length, 2);
+    const absent = rows.find((row) => row.status === "ABSENT");
+    const present = rows.find((row) => row.status === "PRESENT");
+    assert.ok(absent.notified_at);
+    assert.equal(absent.notified_by, null);
+    assert.equal(present.notified_at, null);
   } finally {
     await db.close();
   }

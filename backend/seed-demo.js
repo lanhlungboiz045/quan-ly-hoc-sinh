@@ -1,6 +1,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { hashPassword } from "./auth.js";
+import { localDateString } from "./dates.js";
 import { createDatabase, initializeDatabase, withTransaction } from "./db.js";
 import { createStore } from "./store.js";
 
@@ -135,6 +136,14 @@ export async function seedDemo(db) {
         }
       }
     }
+
+    // Chỉ để lại buổi vắng trong 7 ngày gần đây là "cần báo phụ huynh".
+    const noticeLimit = new Date();
+    noticeLimit.setDate(noticeLimit.getDate() - 7);
+    await client.query(`UPDATE attendance_records a SET notified_at = CURRENT_TIMESTAMP
+      FROM schedules s
+      WHERE s.id = a.schedule_id AND a.status = 'ABSENT' AND substring(s.starts_at from 1 for 10) < $1`,
+    [localDateString(noticeLimit)]);
 
     for (const enrollment of enrollments) {
       const classRow = classes.find((item) => item.id === enrollment.class_id);
