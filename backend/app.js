@@ -13,6 +13,7 @@ import { createAttendanceRouter } from "./modules/attendance.routes.js";
 import { createGradesRouter } from "./modules/grades.routes.js";
 import { createPaymentsRouter } from "./modules/payments.routes.js";
 import { createReportsRouter } from "./modules/reports.routes.js";
+import { createTodayRouter } from "./modules/today.routes.js";
 
 const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
@@ -36,7 +37,7 @@ function resolveTrustProxy(option) {
 
 export function createApp(db, options = {}) {
   const app = express();
-  const store = createStore(db);
+  const store = createStore(db, { today: options.today });
 
   app.disable("x-powered-by");
   if (resolveTrustProxy(options.trustProxy)) app.set("trust proxy", 1);
@@ -70,6 +71,7 @@ export function createApp(db, options = {}) {
   app.use("/api/grades", createGradesRouter(db, store));
   app.use("/api/payments", createPaymentsRouter(db, store));
   app.use("/api/reports", createReportsRouter(db, store));
+  app.use("/api/today", createTodayRouter(store));
 
   app.use("/api", (req, res) => res.status(404).json({ error: "Không tìm thấy API." }));
   app.use((error, req, res, _next) => failure(res, error));
