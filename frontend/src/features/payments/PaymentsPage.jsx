@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { generateInvoices, listPayments, listResource, updatePayment } from "../../api.js";
+import { useQuery } from "@tanstack/react-query";
+import { listPayments, listResource } from "../../api.js";
 import MonthPicker from "../../components/MonthPicker.jsx";
 import { formatMoney, formatMonth, getCurrentMonth, monthPattern } from "../../lib/clock.js";
 import { exportTable } from "../../lib/excelFile.js";
 import { paymentsExport } from "../../lib/exportConfig.js";
-import { statusNames } from "../../lib/format.js";
-import { keys, OPTION_STALE_MS, invalidateRelated } from "../../lib/queries.js";
+import { keys, OPTION_STALE_MS } from "../../lib/queries.js";
 import { useSession } from "../../lib/session.js";
 import { CollectDialog, GenerateDialog, ReceiptDialog } from "./PaymentDialogs.jsx";
-import { paymentPayload, remainingOf, summarize } from "./paymentState.js";
+import { remainingOf, summarize } from "./paymentState.js";
+import PaymentsTable from "./PaymentsTable.jsx";
+import usePaymentActions from "./usePaymentActions.js";
 import { MetricSkeleton, TableSkeleton } from "../../components/LoadingSkeleton.jsx";
 
 const EMPTY_PAYMENTS = [];
@@ -19,14 +20,12 @@ const STATUS_FILTERS = ["PAID", "OUTSTANDING", "PARTIAL", "UNPAID"];
 export default function PaymentsPage() {
   const { notify } = useSession();
   const [searchParams, setSearchParams] = useSearchParams();
-  const queryClient = useQueryClient();
   const monthParam = searchParams.get("month") || "";
   const period = monthPattern.test(monthParam) ? monthParam : getCurrentMonth();
   const classId = searchParams.get("class") || "";
   const statusParam = searchParams.get("status");
   // Giá trị lạ trên URL được coi là tất cả.
   const statusFilter = STATUS_FILTERS.includes(statusParam) ? statusParam : "";
-  const [page, setPage] = useState(1);
   // Đổi một bộ lọc thì giữ nguyên các bộ lọc khác trên URL.
   const setParams = useCallback(
     (patch) => {
@@ -43,7 +42,6 @@ export default function PaymentsPage() {
     [setSearchParams],
   );
   const [generateOpen, setGenerateOpen] = useState(false);
-  const [collectTarget, setCollectTarget] = useState(null);
   const [receipt, setReceipt] = useState(null);
 
   // Danh sách lớp dùng cho form và bộ lọc — staleTime dài, dùng lại với các màn khác.
@@ -67,56 +65,20 @@ export default function PaymentsPage() {
     }),
     [rows, statusFilter],
   );
-  const pageSize = 20;
-  const pageCount = Math.max(1, Math.ceil(filteredRows.length / pageSize));
-  const currentPage = Math.min(page, pageCount);
-  const pageRows = filteredRows.slice((currentPage - 1) * pageSize, currentPage * pageSize);
-
   useEffect(() => {
     if (rowsQuery.error) notify(rowsQuery.error.message, "error");
   }, [rowsQuery.error, notify]);
   useEffect(() => {
     if (classesQuery.error) notify(classesQuery.error.message, "error");
   }, [classesQuery.error, notify]);
-  useEffect(() => {
-    setPage(1);
-  }, [period, classId, statusFilter]);
-
   const totals = summarize(rows);
   const activeClasses = classes.filter((item) => item.is_active);
-
-  // Không optimistic với tiền: chỉ báo đã thu sau khi server xác nhận;
-  // không tự thử lại mutation để tránh gửi lặp khi mất kết nối.
-  const generateMutation = useMutation({
-    mutationFn: ({ classId, month }) => generateInvoices(Number(classId), month),
-    onSuccess: async (result, { classId, month }) => {
-      notify(
-        result.created
-          ? `Đã tạo ${result.created} hoá đơn, bỏ qua ${result.skipped} hoá đơn đã có.`
-          : `Không tạo mới: ${result.skipped} hoá đơn của tháng này đã tồn tại.`,
-      );
+  const { busy, generate, collectTarget, setCollectTarget, collect } = usePaymentActions({
+    onGenerated: ({ classId, month }) => {
       setGenerateOpen(false);
-      await invalidateRelated(queryClient, "payments");
       setParams({ class: String(classId), month });
     },
-    onError: (error) => notify(error.message, "error"),
   });
-  const collectMutation = useMutation({
-    mutationFn: ({ target, values }) => updatePayment(target.id, paymentPayload(target, values)),
-    onSuccess: async (_result, { target, values }) => {
-      notify(`Đã thu ${formatMoney(values.amount)} của ${target.full_name}.`);
-      setCollectTarget(null);
-      await invalidateRelated(queryClient, "payments");
-    },
-    onError: (error) => notify(error.message, "error"),
-  });
-  const busy = generateMutation.isPending || collectMutation.isPending;
-  function generate(values) {
-    if (!busy) generateMutation.mutate(values);
-  }
-  function collect(values) {
-    if (collectTarget && !busy) collectMutation.mutate({ target: collectTarget, values });
-  }
 
   return (
     <section className="payments-page">
@@ -192,65 +154,14 @@ export default function PaymentsPage() {
           </p>
         </div>
       ) : (
-        <div className="table-scroll payments-table-scroll">
-          <table className="payments-table">
-            <caption className="sr-only">Học phí tháng {period}, {filteredRows.length} hóa đơn</caption>
-            <thead>
-              <tr>
-                <th scope="col">Học sinh</th>
-                <th scope="col">Lớp</th>
-                <th scope="col">Tháng</th>
-                <th scope="col" className="num">Đến hạn</th>
-                <th scope="col" className="num">Đã thu</th>
-                <th scope="col">Tình trạng</th>
-                <th scope="col">Thao tác</th>
-              </tr>
-            </thead>
-            <tbody>
-              {pageRows.map((row) => (
-                <tr key={row.id}>
-                  <td data-label="Học sinh">{row.full_name}</td>
-                  <td data-label="Lớp">{row.class_name}</td>
-                  <td data-label="Tháng">{formatMonth(row.billing_month)}</td>
-                  <td data-label="Đến hạn" className="num">{formatMoney(row.due_amount_vnd)}</td>
-                  <td data-label="Đã thu" className="num">{formatMoney(row.paid_amount_vnd)}</td>
-                  <td data-label="Tình trạng">
-                    <span className={`status-pill is-${String(row.status).toLowerCase()}`}>
-                      {statusNames[row.status] || row.status}
-                    </span>
-                  </td>
-                  <td className="row-actions" data-label="Thao tác">
-                    <button
-                      type="button"
-                      className="text-action"
-                      disabled={!remainingOf(row)}
-                      onClick={() => setCollectTarget(row)}
-                    >
-                      Thu tiền
-                    </button>
-                    <button type="button" className="text-action" onClick={() => setReceipt(row)}>
-                      Biên lai
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <div className="payment-pagination">
-            <span>
-              Hiển thị {filteredRows.length ? (currentPage - 1) * pageSize + 1 : 0}–
-              {Math.min(currentPage * pageSize, filteredRows.length)} trên {filteredRows.length} hóa đơn
-            </span>
-            <div>
-              <button type="button" className="plain-button" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>
-                Trước
-              </button>
-              <button type="button" className="plain-button" disabled={currentPage >= pageCount} onClick={() => setPage(currentPage + 1)}>
-                Sau
-              </button>
-            </div>
-          </div>
-        </div>
+        <PaymentsTable
+          // Đổi bộ lọc thì bảng quay về trang đầu.
+          key={`${period}|${classId}|${statusFilter}`}
+          caption={`Học phí tháng ${period}, ${filteredRows.length} hóa đơn`}
+          rows={filteredRows}
+          onCollect={setCollectTarget}
+          onReceipt={setReceipt}
+        />
       )}
 
       {generateOpen && (

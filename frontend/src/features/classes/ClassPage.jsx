@@ -81,7 +81,13 @@ export default function ClassPage() {
           <p className="class-detail-note">
             <span>{nextSessionText(classRow.next_session)}</span>
             {tuition?.students_owing > 0 && (
-              <span>{`${tuition.students_owing} em còn nợ học phí tháng ${Number(tuition.month.slice(5))}`}</span>
+              // Mở đúng tháng đã đếm để danh sách khớp với con số.
+              <Link to={{ pathname: "payments", search: `?month=${tuition.month}` }}>
+                {`${tuition.students_owing} em còn nợ học phí tháng ${Number(tuition.month.slice(5))}`}
+              </Link>
+            )}
+            {tuition && !tuition.has_invoices && classRow.is_active && classRow.monthly_fee_vnd > 0 && (
+              <span>{`Chưa tạo học phí tháng ${Number(tuition.month.slice(5))}`}</span>
             )}
           </p>
         </div>

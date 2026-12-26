@@ -21,6 +21,7 @@ const ClassesScreen = lazy(() => import("./screens/classes/ClassesScreen.jsx"));
 const ClassScreen = lazy(() => import("./screens/classes/ClassScreen.jsx"));
 const ClassStudentsTab = lazy(() => import("./features/classes/ClassStudentsTab.jsx"));
 const ClassAttendanceTab = lazy(() => import("./features/classes/ClassAttendanceTab.jsx"));
+const ClassPaymentsTab = lazy(() => import("./features/classes/ClassPaymentsTab.jsx"));
 const ClassScheduleTab = lazy(() => import("./features/classes/ClassScheduleTab.jsx"));
 const SchedulesScreen = lazy(() => import("./screens/schedules/SchedulesScreen.jsx"));
 const GradesScreen = lazy(() => import("./screens/grades/GradesScreen.jsx"));
@@ -147,6 +148,7 @@ export const router = createHashRouter([
         children: [
           { index: true, element: <Route element={<ClassStudentsTab />} /> },
           { path: "attendance", element: <Route element={<ClassAttendanceTab />} /> },
+          { path: "payments", element: <Route element={<ClassPaymentsTab />} /> },
           { path: "schedule", element: <Route element={<ClassScheduleTab />} /> },
           { path: "*", element: <Navigate to=".." replace /> },
         ],

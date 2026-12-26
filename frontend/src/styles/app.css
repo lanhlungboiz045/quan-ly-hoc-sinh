@@ -1655,6 +1655,10 @@ strong.skeleton-cell {
   font-weight: 600;
 }
 
+.class-fee {
+  margin-bottom: 12px;
+}
+
 /* ---------- Thẻ Chuyên cần và Lịch học ---------- */
 .month-attendance-toolbar {
   margin-bottom: 12px;

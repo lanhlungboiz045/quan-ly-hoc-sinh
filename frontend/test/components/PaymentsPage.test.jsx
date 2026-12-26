@@ -158,4 +158,31 @@ describe("PaymentsPage", () => {
     expect(screen.getByRole("dialog", { name: "Thu tiền · Nguyễn An" })).toBeInTheDocument();
     expect(notify).not.toHaveBeenCalledWith(expect.stringMatching(/^Đã thu/));
   });
+
+  it("pages through twenty invoices and returns to the first page when a filter changes", async () => {
+    api.listPayments.mockResolvedValue(Array.from({ length: 25 }, (_, index) => ({ ...payment, id: index + 1, full_name: `Em ${index + 1}` })));
+    const user = userEvent.setup();
+    renderPage(vi.fn());
+    await screen.findByText("Em 1");
+    expect(screen.queryByText("Em 21")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Sau" }));
+    expect(screen.getByText("Hiển thị 21–25 trên 25 hóa đơn")).toBeInTheDocument();
+    await user.selectOptions(screen.getByRole("combobox", { name: "Trạng thái" }), "UNPAID");
+    expect(screen.getByText("Hiển thị 1–20 trên 25 hóa đơn")).toBeInTheDocument();
+  });
+
+  it("closes the generate dialog and shows the generated class", async () => {
+    api.generateInvoices.mockResolvedValue({ created: 2, skipped: 1 });
+    const notify = vi.fn();
+    const user = userEvent.setup();
+    renderPage(notify);
+    await screen.findByText("Nguyễn An");
+    await user.click(screen.getByRole("button", { name: "Tạo hóa đơn" }));
+    await user.click(screen.getByRole("button", { name: "Tạo hoá đơn" }));
+
+    expect(api.generateInvoices).toHaveBeenCalledWith(3, "2026-12");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByTestId("search-params")).toHaveTextContent("class=3"));
+    expect(notify).toHaveBeenCalledWith("Đã tạo 2 hoá đơn, bỏ qua 1 hoá đơn đã có.");
+  });
 });
