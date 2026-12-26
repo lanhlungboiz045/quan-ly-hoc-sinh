@@ -60,6 +60,14 @@ function parseIdentity(value) {
   return { title: value.title, assessed_at: value.assessed_at, max_score: value.max_score };
 }
 
+// Điểm và ghi chú người dùng đã thấy trước khi sửa.
+function parsePrevious(previous) {
+  if (!isObject(previous) || !Number.isFinite(previous.score) || (previous.note !== null && typeof previous.note !== "string")) {
+    throw badRequest("Danh sách điểm không hợp lệ.");
+  }
+  return { score: previous.score, note: previous.note ?? "" };
+}
+
 function parseEntries(entries) {
   if (!Array.isArray(entries) || entries.length > MAX_ENTRIES) throw badRequest("Danh sách điểm không hợp lệ.");
   const gradeIds = new Set();
@@ -71,7 +79,10 @@ function parseEntries(entries) {
     const [seen, key] = gradeId === null ? [newStudents, studentId] : [gradeIds, gradeId];
     if (seen.has(key)) throw badRequest("Danh sách điểm có ô bị lặp.");
     seen.add(key);
-    return { student_id: studentId, grade_id: gradeId, score: entry.score, note: entry.note };
+    // Sửa mà thiếu ghi chú sẽ xóa mất ghi chú đang lưu.
+    if (gradeId !== null && entry.score !== null && entry.note === undefined) throw badRequest("Danh sách điểm không hợp lệ.");
+    const previous = gradeId === null ? null : parsePrevious(entry.previous);
+    return { student_id: studentId, grade_id: gradeId, score: entry.score, note: entry.note, previous };
   });
 }
 
@@ -146,11 +157,15 @@ export async function saveAssessment(db, classId, body) {
       throw new HttpError("Lớp đã có bài kiểm tra cùng tên, ngày và điểm tối đa.", 409);
     }
 
-    const owners = new Map(current.map((grade) => [grade.id, grade.student_id]));
-    const graded = new Set(owners.values());
-    const stale = entries.some((entry) => entry.grade_id === null
-      ? entry.score !== null && graded.has(entry.student_id)
-      : owners.get(entry.grade_id) !== entry.student_id);
+    const byId = new Map(current.map((grade) => [grade.id, grade]));
+    const graded = new Set(current.map((grade) => grade.student_id));
+    const stale = entries.some((entry) => {
+      if (entry.grade_id === null) return entry.score !== null && graded.has(entry.student_id);
+      const grade = byId.get(entry.grade_id);
+      // Người khác đã sửa ô này sau khi người dùng mở bảng điểm.
+      return grade?.student_id !== entry.student_id
+        || grade.score !== entry.previous.score || (grade.note ?? "") !== entry.previous.note;
+    });
     if (stale) throw new HttpError(CONFLICT, 409);
 
     const active = await many(client, "SELECT id, student_id FROM enrollments WHERE class_id = $1 AND status = 'ACTIVE'", [classId]);

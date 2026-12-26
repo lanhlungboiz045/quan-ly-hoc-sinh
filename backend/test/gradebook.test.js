@@ -87,6 +87,8 @@ async function addGrade(enrollment, assessment, score, note = "") {
 }
 
 const entry = (enrollment, score, gradeId = null, note = "") => ({ student_id: enrollment.student_id, grade_id: gradeId, score, note });
+// Sửa hoặc xóa một điểm: previous là điểm và ghi chú người dùng đã thấy.
+const edit = (enrollment, gradeId, seen, score, note = "", seenNote = "") => ({ ...entry(enrollment, score, gradeId, note), previous: { score: seen, note: seenNote } });
 const table = async () => (await db.query("SELECT id, enrollment_id, title, assessed_at, max_score, score, note FROM grades ORDER BY id")).rows;
 const scores = async () => (await table()).map((row) => row.score);
 
@@ -156,7 +158,7 @@ test("a new grade goes on the active enrollment and an edited one keeps its enro
   await leave(old);
   const current = await rejoin(math, old);
 
-  await save(math, { original: identity(), assessment: identity(), entries: [entry(old, 6, gradeId)] });
+  await save(math, { original: identity(), assessment: identity(), entries: [edit(old, gradeId, 5, 6)] });
   await save(math, { original: null, assessment: identity("Giữa kỳ"), entries: [entry(old, 9)] });
   assert.deepEqual((await table()).map((row) => [row.enrollment_id, row.score]), [[old.id, 6], [current.id, 9]]);
 });
@@ -196,8 +198,8 @@ test("the maximum and a score can change in the same save, in either direction",
   const an = await addStudent(math, "An");
   const gradeId = await addGrade(an, identity(), 9);
 
-  await save(math, { original: identity(), assessment: identity("15 phút", "2026-10-05", 5), entries: [entry(an, 4, gradeId)] });
-  await save(math, { original: identity("15 phút", "2026-10-05", 5), assessment: identity("15 phút", "2026-10-05", 100), entries: [entry(an, 90, gradeId)] });
+  await save(math, { original: identity(), assessment: identity("15 phút", "2026-10-05", 5), entries: [edit(an, gradeId, 9, 4)] });
+  await save(math, { original: identity("15 phút", "2026-10-05", 5), assessment: identity("15 phút", "2026-10-05", 100), entries: [edit(an, gradeId, 4, 90)] });
   assert.deepEqual((await table()).map((r) => [r.score, r.max_score]), [[90, 100]]);
 });
 
@@ -234,7 +236,7 @@ test("edits scores of an old assessment whose title has extra spaces", async () 
   const old = identity("Bài  1 ", "2099-01-01");
   const gradeId = await addGrade(an, old, 5);
 
-  assert.deepEqual(await save(math, { original: old, assessment: old, entries: [entry(an, 6, gradeId)] }), { saved: 1, deleted: 0 });
+  assert.deepEqual(await save(math, { original: old, assessment: old, entries: [edit(an, gradeId, 5, 6)] }), { saved: 1, deleted: 0 });
   assert.deepEqual((await table()).map((r) => [r.title, r.assessed_at, r.score]), [["Bài  1 ", "2099-01-01", 6]]);
   const changed = await save(math, { original: old, assessment: { ...old, assessed_at: "2099-01-02" }, entries: [] }, 400);
   assert.equal(changed.error, "Ngày đánh giá không được ở tương lai.");
@@ -252,6 +254,44 @@ test("a second teacher adding the same student's score gets 409 and no second gr
   assert.deepEqual(await scores(), [7, 8]);
 });
 
+test("a second teacher editing or clearing a grade someone changed gets 409 and nothing is saved", async () => {
+  const math = await addClass("Toán 9A");
+  const an = await addStudent(math, "An");
+  const binh = await addStudent(math, "Bình");
+  const first = await addGrade(an, identity(), 7);
+  const second = await addGrade(binh, identity(), 6, "cũ");
+  const change = (...entries) => ({ original: identity(), assessment: identity(), entries });
+
+  await save(math, change(edit(an, first, 7, 8), edit(binh, second, 6, 6, "mới", "cũ")));
+  const stored = await table();
+  for (const request of [
+    change(edit(an, first, 7, 9)),
+    change(edit(binh, second, 6, 5, "cũ", "cũ")),
+    change(edit(an, first, 7, null)),
+    // Một ô cũ làm cả lần lưu bị từ chối.
+    change(edit(an, first, 8, 10), edit(binh, second, 6, 5, "cũ", "cũ")),
+    { original: identity(), assessment: identity("Miệng"), entries: [edit(an, first, 7, 9)] },
+  ]) {
+    assert.equal((await save(math, request, 409)).error, CONFLICT);
+  }
+  assert.deepEqual(await table(), stored);
+});
+
+test("refuses a grade id belonging to another class", async () => {
+  const math = await addClass("Toán 9A");
+  const an = await addStudent(math, "An");
+  await addGrade(an, identity(), 7);
+  const other = await addClass("Văn 9A");
+  const foreign = await addGrade(await rejoin(other, an), identity(), 9);
+  const stored = await table();
+
+  for (const score of [1, null]) {
+    const body = await save(math, { original: identity(), assessment: identity(), entries: [edit(an, foreign, 9, score)] }, 409);
+    assert.equal(body.error, CONFLICT);
+  }
+  assert.deepEqual(await table(), stored);
+});
+
 test("refuses grade ids that no longer match the assessment or the student", async () => {
   const math = await addClass("Toán 9A");
   const an = await addStudent(math, "An");
@@ -260,10 +300,10 @@ test("refuses grade ids that no longer match the assessment or the student", asy
   const elsewhere = await addGrade(an, identity("Giữa kỳ"), 8);
 
   for (const request of [
-    { original: identity(), assessment: identity(), entries: [entry(an, 1, elsewhere)] },
-    { original: identity(), assessment: identity(), entries: [entry(binh, 1, gradeId)] },
-    { original: identity(), assessment: identity(), entries: [entry(an, 1, 999999)] },
-    { original: null, assessment: identity("Miệng"), entries: [entry(an, 1, gradeId)] },
+    { original: identity(), assessment: identity(), entries: [edit(an, elsewhere, 8, 1)] },
+    { original: identity(), assessment: identity(), entries: [edit(binh, gradeId, 7, 1)] },
+    { original: identity(), assessment: identity(), entries: [edit(an, 999999, 7, 1)] },
+    { original: null, assessment: identity("Miệng"), entries: [edit(an, gradeId, 7, 1)] },
   ]) {
     assert.equal((await save(math, request, 409)).error, CONFLICT);
   }
@@ -279,8 +319,8 @@ test("clearing a cell deletes its grade, clearing the last one is refused", asyn
   const last = await addGrade(binh, identity(), 8);
   const change = (entries) => ({ original: identity(), assessment: identity(), entries });
 
-  assert.deepEqual(await save(math, change([entry(an, null, first)])), { saved: 0, deleted: 1 });
-  assert.equal((await save(math, change([entry(binh, null, last)]), 400)).error, EMPTY);
+  assert.deepEqual(await save(math, change([edit(an, first, 7, null)])), { saved: 0, deleted: 1 });
+  assert.equal((await save(math, change([edit(binh, last, 8, null)]), 400)).error, EMPTY);
   assert.equal((await save(math, { original: null, assessment: identity("Miệng"), entries: [] }, 400)).error, EMPTY);
   assert.deepEqual(await scores(), [8]);
 });
@@ -291,7 +331,7 @@ test("a note without a score is refused, a note with a score is kept", async () 
 
   const body = await save(math, { original: null, assessment: identity(), entries: [entry(an, null, null, "vắng")] }, 400);
   assert.deepEqual(body.cells, [{ student_id: an.student_id, grade_id: null, field: "score", message: "Nhập điểm trước khi ghi chú." }]);
-  await save(math, { original: null, assessment: identity(), entries: [entry(an, 6, null, "làm lại")] });
+  await save(math, { original: null, assessment: identity(), entries: [{ ...entry(an, 6, null, "làm lại"), previous: "bỏ qua" }] });
   assert.deepEqual((await table()).map((r) => [r.score, r.note]), [[6, "làm lại"]]);
 });
 
@@ -306,10 +346,10 @@ test("a withdrawn student's grade can be corrected but not added", async () => {
 
   const added = await save(math, { original: identity(), assessment: identity(), entries: [entry(binh, 6)] }, 400);
   assert.deepEqual(added.cells, [{ student_id: binh.student_id, grade_id: null, field: "score", message: "Học sinh không còn học lớp này nên không nhập thêm được." }]);
-  await save(math, { original: identity(), assessment: identity(), entries: [entry(an, 8, gradeId)] });
+  await save(math, { original: identity(), assessment: identity(), entries: [edit(an, gradeId, 7, 8)] });
   assert.deepEqual(await scores(), [8, 5]);
   await addGrade(an, identity(), 9);
-  await save(math, { original: identity(), assessment: identity(), entries: [entry(an, null, gradeId)] });
+  await save(math, { original: identity(), assessment: identity(), entries: [edit(an, gradeId, 8, null)] });
   assert.deepEqual(await scores(), [5, 9]);
 });
 
@@ -360,7 +400,7 @@ test("rejects a malformed body", async () => {
     { ...base, entries: {} },
     { ...base, entries: Array.from({ length: 501 }, (_, index) => ({ student_id: index + 1, grade_id: null, score: 1, note: "" })) },
     { ...fresh, entries: [entry(an, 1), entry(an, 2)] },
-    { ...base, entries: [entry(an, 1, gradeId), entry(an, 2, gradeId)] },
+    { ...base, entries: [edit(an, gradeId, 7, 1), edit(an, gradeId, 7, 2)] },
     { ...base, entries: [null] },
     { ...base, entries: [{ grade_id: null, score: 1 }] },
     { ...base, entries: [{ student_id: an.student_id, score: 1 }] },
@@ -369,8 +409,23 @@ test("rejects a malformed body", async () => {
     { original: null, entries: [] },
     { ...base, assessment: null },
     { assessment: identity(), entries: [] },
+    { ...base, entries: [entry(an, 1, gradeId)] },
+    { ...base, entries: [entry(an, null, gradeId)] },
+    ...[null, 7, {}, { score: 7 }, { note: "" }, { score: "7", note: "" }, { score: 7, note: 1 }]
+      .map((previous) => ({ ...base, entries: [{ ...entry(an, 1, gradeId), previous }] })),
   ]) {
     assert.ok((await save(math, body, 400)).error);
   }
   assert.deepEqual(await scores(), [7]);
+});
+
+test("refuses an edit without a note so the stored note is not erased", async () => {
+  const math = await addClass("Toán 9A");
+  const an = await addStudent(math, "An");
+  const gradeId = await addGrade(an, identity(), 7, "cũ");
+  const withoutNote = edit(an, gradeId, 7, 8, "", "cũ");
+  delete withoutNote.note;
+
+  await save(math, { original: identity(), assessment: identity(), entries: [withoutNote] }, 400);
+  assert.deepEqual((await table()).map((r) => [r.score, r.note]), [[7, "cũ"]]);
 });
