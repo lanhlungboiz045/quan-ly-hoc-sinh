@@ -18,6 +18,9 @@ const api = vi.hoisted(() => ({
 
 vi.mock("../../src/api.js", () => api);
 
+const exportTable = vi.hoisted(() => vi.fn());
+vi.mock("../../src/lib/excelFile.js", () => ({ exportTable }));
+
 const notify = vi.fn();
 const invoice = (id, full_name, paid, extra) => ({
   id,
@@ -91,6 +94,14 @@ describe("class tuition tab", () => {
 
     await user.click(within(table).getAllByRole("button", { name: "Biên lai" })[0]);
     expect(screen.getByRole("dialog", { name: "Phiếu thu học phí" })).toHaveTextContent("Nguyễn An");
+  });
+
+  it("names the Excel file after the class", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await findTable();
+    await user.click(screen.getByRole("button", { name: "Xuất Excel" }));
+    expect(exportTable.mock.calls[0][0].filename).toBe("hoc-phi-Toán 8-2026-12.xlsx");
   });
 
   it("keeps the chosen month in the URL and falls back on an invalid one", async () => {

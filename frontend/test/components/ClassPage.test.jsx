@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -286,6 +286,39 @@ describe("ClassPage", () => {
     expect(trigger).not.toHaveFocus();
   });
 
+  // Safari không đưa tiêu điểm vào nút khi bấm chuột: tiêu điểm nhảy ra <main tabindex="-1"> ngay lúc nhấn xuống.
+  it("keeps a mouse click on an item when the press moves focus out of the menu", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const trigger = await findMenuButton();
+    trigger.focus();
+    await user.keyboard("{Enter}");
+    const item = screen.getByRole("button", { name: "Sửa lớp" });
+    const outside = screen.getByRole("button", { name: "← Danh sách lớp" });
+
+    fireEvent.pointerDown(item);
+    act(() => outside.focus());
+    expect(item).toBeInTheDocument();
+    fireEvent.pointerUp(item);
+    fireEvent.click(item);
+    expect(await screen.findByRole("dialog")).toHaveTextContent("Sửa");
+  });
+
+  it.each([
+    ["is released outside", "pointerUp"],
+    ["is cancelled by a scroll", "pointerCancel"],
+  ])("closes on blur again after a press that %s", async (_case, release) => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await findMenuButton());
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Sửa lớp" }));
+    fireEvent[release](document.body);
+
+    act(() => screen.getByRole("button", { name: "Sửa lớp" }).focus());
+    act(() => screen.getByRole("button", { name: "← Danh sách lớp" }).focus());
+    expect(screen.queryByRole("group", { name: "Thao tác lớp học" })).not.toBeInTheDocument();
+  });
+
   it.each([
     ["Gán giáo viên", "listResource", "Gán cho Toán 8"],
     ["Xếp học sinh", "listStudents", "Xếp vào Toán 8"],
@@ -298,7 +331,7 @@ describe("ClassPage", () => {
     await chooseAction(user, name);
 
     expect(screen.getByText("Đang mở…", { selector: "[role=status]" })).toBeInTheDocument();
-    const trigger = await findMenuButton();
+    const trigger = screen.getByRole("button", { name: "Đang mở… thao tác lớp học" });
     expect(trigger).toHaveFocus();
     await user.click(trigger);
     for (const item of within(screen.getByRole("group", { name: "Thao tác lớp học" })).getAllByRole("button")) {
@@ -309,6 +342,7 @@ describe("ClassPage", () => {
     await act(async () => resolve([{ id: 101, full_name: "Nguyễn An", status: "ACTIVE" }]));
     expect(await screen.findByRole("dialog", { name: title })).toBeInTheDocument();
     expect(screen.queryByText("Đang mở…")).not.toBeInTheDocument();
+    expect(trigger).toHaveAccessibleName("Thêm thao tác lớp học");
   });
 
   it("keeps the class on screen and offers retry when a background refresh fails", async () => {

@@ -25,6 +25,13 @@ test("payments export keeps money and dates as real Excel values", () => {
   assert.deepEqual([sheet.E5.f, sheet.E5.v, sheet.G5.v], ["SUM(E3:E4)", 1500000, 1300000]);
 });
 
+test("only a single class's payments export carries the class name", () => {
+  const named = paymentsExport("2026-12", "Toán 8");
+  assert.deepEqual([named.filename, named.title], ["hoc-phi-Toán 8-2026-12.xlsx", "HỌC PHÍ LỚP Toán 8, THÁNG 12/2026"]);
+  const all = paymentsExport("2026-12");
+  assert.deepEqual([all.filename, all.title], ["hoc-phi-2026-12.xlsx", "HỌC PHÍ THÁNG 12/2026"]);
+});
+
 test("a class's grades export is named after the class", () => {
   assert.equal(gradesExport("Toán 8").filename, `diem-Toán 8-${getToday()}.xlsx`);
 });

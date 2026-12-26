@@ -26,22 +26,34 @@ export default function ClassActions({ classRow }) {
   const [opening, setOpening] = useState(false);
   const menuRef = useRef(null);
   const triggerRef = useRef(null);
+  // Đang nhấn giữ chuột hoặc ngón tay trong menu.
+  const pressed = useRef(false);
   const busy = controller.busy || actionBusy || opening;
+  const triggerText = opening ? "Đang mở…" : "Thêm";
 
   useEffect(() => {
     if (!open) return undefined;
-    const closeOutside = (event) => {
-      if (!menuRef.current.contains(event.target)) setOpen(false);
+    pressed.current = false;
+    const handlePress = (event) => {
+      if (menuRef.current.contains(event.target)) pressed.current = true;
+      else setOpen(false);
+    };
+    const handleRelease = () => {
+      pressed.current = false;
     };
     const closeOnEscape = (event) => {
       if (event.key !== "Escape") return;
       setOpen(false);
       triggerRef.current.focus();
     };
-    document.addEventListener("pointerdown", closeOutside);
+    document.addEventListener("pointerdown", handlePress);
+    document.addEventListener("pointerup", handleRelease);
+    document.addEventListener("pointercancel", handleRelease);
     document.addEventListener("keydown", closeOnEscape);
     return () => {
-      document.removeEventListener("pointerdown", closeOutside);
+      document.removeEventListener("pointerdown", handlePress);
+      document.removeEventListener("pointerup", handleRelease);
+      document.removeEventListener("pointercancel", handleRelease);
       document.removeEventListener("keydown", closeOnEscape);
     };
   }, [open]);
@@ -173,20 +185,21 @@ export default function ClassActions({ classRow }) {
       <div
         className="class-menu"
         ref={menuRef}
-        // Tab ra ngoài menu thì đóng. Không có relatedTarget (bấm chuột) đã có closeOutside lo.
+        // Tab ra ngoài menu thì đóng. Không có relatedTarget (bấm chuột) đã có handlePress lo.
+        // Safari chuyển tiêu điểm ra <main> ngay khi nhấn chuột vào một mục: giữ menu để cú bấm còn tới nơi.
         onBlur={(event) => {
-          if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+          if (!pressed.current && event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false);
         }}
       >
         <button
           type="button"
           ref={triggerRef}
           className="plain-button"
-          aria-label="Thêm thao tác lớp học"
+          aria-label={`${triggerText} thao tác lớp học`}
           aria-expanded={open}
           onClick={() => setOpen((current) => !current)}
         >
-          {opening ? "Đang mở…" : "Thêm"} <span aria-hidden="true">▾</span>
+          {triggerText} <span aria-hidden="true">▾</span>
         </button>
         <span className="sr-only" role="status">{opening ? "Đang mở…" : ""}</span>
         {open && (

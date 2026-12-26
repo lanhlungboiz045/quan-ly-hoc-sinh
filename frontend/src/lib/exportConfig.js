@@ -6,9 +6,10 @@ const student = { label: "Học sinh", width: 26, value: (row) => row.full_name 
 const className = { label: "Lớp", width: 18, value: (row) => row.class_name };
 const note = { label: "Ghi chú", width: 32, value: (row) => row.note };
 
-export const paymentsExport = (month) => ({
-  filename: `hoc-phi-${month}.xlsx`,
-  title: `HỌC PHÍ THÁNG ${formatMonth(month)}`,
+// name: tên lớp khi chỉ xuất một lớp, bỏ trống khi xuất cả trung tâm.
+export const paymentsExport = (month, name) => ({
+  filename: `hoc-phi-${name ? `${name}-` : ""}${month}.xlsx`,
+  title: `HỌC PHÍ ${name ? `LỚP ${name}, ` : ""}THÁNG ${formatMonth(month)}`,
   sheet: `Học phí ${month}`,
   columns: [
     student,

@@ -56,7 +56,7 @@ function ClassPayments({ classRow }) {
           <MonthPicker value={month} inputLabel="Tháng" groupLabel="Chọn tháng học phí" onChange={showMonth} />
         </div>
         <div className="payment-toolbar-actions">
-          <button type="button" className="plain-button" disabled={!rows?.length} onClick={() => exportTable(paymentsExport(month), rows, notify)}>
+          <button type="button" className="plain-button" disabled={!rows?.length} onClick={() => exportTable(paymentsExport(month, classRow.name), rows, notify)}>
             Xuất Excel
           </button>
           <button type="button" disabled={!hasFee || !classRow.is_active} onClick={() => setGenerateOpen(true)}>
