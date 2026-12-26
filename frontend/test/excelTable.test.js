@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as XLSX from "xlsx";
+import { getToday } from "../src/lib/clock.js";
 import { attendanceExport, gradesExport, paymentsExport } from "../src/lib/exportConfig.js";
 import { createTableFile } from "../src/lib/excelFile.js";
 
@@ -22,6 +23,11 @@ test("payments export keeps money and dates as real Excel values", () => {
   assert.equal(text[3][8], "");
   // Dòng tổng dùng công thức để vẫn đúng khi sửa số trong Excel.
   assert.deepEqual([sheet.E5.f, sheet.E5.v, sheet.G5.v], ["SUM(E3:E4)", 1500000, 1300000]);
+});
+
+test("a class's grades export is named after the class", () => {
+  assert.equal(gradesExport("Toán 8").filename, `diem-Toán 8-${getToday()}.xlsx`);
+  assert.equal(gradesExport().filename, `diem-${getToday()}.xlsx`);
 });
 
 test("grades and attendance exports use readable Vietnamese values", () => {

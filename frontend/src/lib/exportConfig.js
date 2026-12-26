@@ -23,8 +23,8 @@ export const paymentsExport = (month) => ({
   ],
 });
 
-export const gradesExport = () => ({
-  filename: `diem-${getToday()}.xlsx`,
+export const gradesExport = (name) => ({
+  filename: `diem-${name ? `${name}-` : ""}${getToday()}.xlsx`,
   title: "BẢNG ĐIỂM HỌC SINH",
   sheet: "Điểm",
   columns: [

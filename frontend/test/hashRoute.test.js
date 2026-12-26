@@ -62,7 +62,7 @@ test("thanh bên bắt đầu bằng Hôm nay; màn điểm danh thuộc mục H
 
 test("trang lớp mở đầu bằng thẻ Học sinh cho cả hai vai trò", () => {
   const names = (role) => classTabs(role).map(([segment, name]) => `${segment}:${name}`);
-  assert.deepEqual(names("TEACHER"), [":Học sinh", "attendance:Chuyên cần", "schedule:Lịch học"]);
+  assert.deepEqual(names("TEACHER"), [":Học sinh", "attendance:Chuyên cần", "grades:Điểm", "schedule:Lịch học"]);
   // Thẻ Học phí chỉ dành cho quản trị viên.
-  assert.deepEqual(names("ADMIN"), [":Học sinh", "attendance:Chuyên cần", "payments:Học phí", "schedule:Lịch học"]);
+  assert.deepEqual(names("ADMIN"), [":Học sinh", "attendance:Chuyên cần", "grades:Điểm", "payments:Học phí", "schedule:Lịch học"]);
 });

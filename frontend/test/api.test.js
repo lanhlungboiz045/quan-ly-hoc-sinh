@@ -148,3 +148,34 @@ test("class actions call their protected API endpoints", async () => {
   ]);
   global.fetch = originalFetch;
 });
+
+test("a rejected request carries the wrong cells the server listed", async () => {
+  const originalFetch = global.fetch;
+  const cells = [{ student_id: 2, grade_id: null, field: "score", message: "Sai" }];
+  global.fetch = async () => new Response(JSON.stringify({ error: "Có 1 ô chưa đúng.", cells }), { status: 400 });
+  await assert.rejects(() => request("/api/test"), { message: "Có 1 ô chưa đúng.", status: 400, cells });
+  global.fetch = async () => new Response(JSON.stringify({ error: "Sai" }), { status: 400 });
+  await assert.rejects(() => request("/api/test"), (error) => !("cells" in error));
+  global.fetch = originalFetch;
+});
+
+test("class grade calls send the assessment exactly as it was loaded", async () => {
+  const { deleteClassAssessment, getClassGrades, saveClassAssessment } = await import("../src/api.js");
+  const originalFetch = global.fetch;
+  const requests = [];
+  global.fetch = async (url, { method, body }) => {
+    requests.push([url, method, body]);
+    return new Response("{}", { status: 200 });
+  };
+  const identity = { title: " Bài  1 & 2+ ", assessed_at: "2026-12-05", max_score: 7.5 };
+  await getClassGrades(8);
+  await saveClassAssessment(8, { original: identity, assessment: identity, entries: [] });
+  await deleteClassAssessment(8, identity);
+
+  assert.deepEqual(requests[0], ["/api/classes/8/grades", undefined, undefined]);
+  assert.deepEqual(requests[1], ["/api/classes/8/grades", "PUT", JSON.stringify({ original: identity, assessment: identity, entries: [] })]);
+  const url = new URL(requests[2][0], "http://localhost");
+  assert.equal(requests[2][1], "DELETE");
+  assert.deepEqual([url.pathname, Object.fromEntries(url.searchParams)], ["/api/classes/8/grades", { title: " Bài  1 & 2+ ", assessed_at: "2026-12-05", max_score: "7.5" }]);
+  global.fetch = originalFetch;
+});

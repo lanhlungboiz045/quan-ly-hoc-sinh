@@ -1,6 +1,6 @@
 import { rules } from "../../../../shared/validation.js";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Navigate, useBlocker, useLocation, useSearchParams } from "react-router-dom";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Navigate, useLocation, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getAttendanceSession, listResource, saveAttendanceSession } from "../../api.js";
 import { formatDateTime } from "../../lib/clock.js";
@@ -9,6 +9,7 @@ import { attendanceExport } from "../../lib/exportConfig.js";
 import { statusNames } from "../../lib/format.js";
 import { keys, invalidateRelated } from "../../lib/queries.js";
 import { useSession } from "../../lib/session.js";
+import useUnsavedGuard from "../../lib/useUnsavedGuard.js";
 import ConfirmDialog from "../../components/ConfirmDialog.jsx";
 import { TableSkeleton } from "../../components/LoadingSkeleton.jsx";
 import {
@@ -25,6 +26,10 @@ import {
 } from "./sessionState.js";
 
 const shortcutKeys = ["1", "2", "3", "4"];
+const sessionOf = ({ search }) => new URLSearchParams(search).get("session");
+// Đổi buổi trên cùng màn cũng là rời buổi đang mở.
+const leavesSession = ({ currentLocation, nextLocation }) =>
+  nextLocation.pathname !== currentLocation.pathname || sessionOf(nextLocation) !== sessionOf(currentLocation);
 
 export default function AttendanceSessionPage() {
   const { notify } = useSession();
@@ -91,28 +96,7 @@ export default function AttendanceSessionPage() {
 
   // Chỉ 404 của chính buổi học mới có nghĩa là buổi không còn.
   const sessionGone = !scheduleId || sessionQuery.error?.status === 404;
-  // Đọc qua ref cập nhật trong layout effect: <Navigate> tự động chạy ngay sau đó phải thấy giá trị mới nhất.
-  const guarded = useRef(false);
-  useLayoutEffect(() => {
-    guarded.current = dirty && !sessionGone;
-  }, [dirty, sessionGone]);
-  // Một chỗ hỏi duy nhất cho mọi cách rời buổi đang mở: sang màn khác, đổi buổi, nút Back.
-  const blocker = useBlocker(useCallback(({ currentLocation, nextLocation }) => {
-    const sessionOf = ({ search }) => new URLSearchParams(search).get("session");
-    return guarded.current
-      && (nextLocation.pathname !== currentLocation.pathname || sessionOf(nextLocation) !== sessionOf(currentLocation));
-  }, []));
-  // Hết thay đổi chưa lưu (người dùng bỏ, hoặc lượt lưu đang chạy vừa xong) thì đi tiếp.
-  useEffect(() => {
-    if (blocker.state === "blocked" && !dirty) blocker.proceed();
-  }, [blocker, dirty]);
-
-  useEffect(() => {
-    if (!dirty) return undefined;
-    const warn = (event) => event.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  const { asking, stay } = useUnsavedGuard(dirty && !sessionGone, leavesSession);
 
   // Tải lại danh sách lịch nhiều nhất một lần cho mỗi buổi được mở, để không lặp mãi.
   const { isFetching: schedulesFetching, refetch: refetchSchedules } = schedulesQuery;
@@ -309,14 +293,14 @@ export default function AttendanceSessionPage() {
           Mẹo: chọn trạng thái bằng phím 1–4 sau khi bấm vào một nút trạng thái. Nghỉ có phép không bị tính vào mẫu số chuyên cần.
         </p>
       )}
-      {blocker.state === "blocked" && dirty && (
+      {asking && (
         <ConfirmDialog
           title="Bỏ thay đổi chưa lưu?"
           description={`Buổi học này có thay đổi điểm danh chưa lưu. ${
-            blocker.location.pathname === pathname ? "Chuyển sang buổi khác" : "Rời trang này"
+            asking.pathname === pathname ? "Chuyển sang buổi khác" : "Rời trang này"
           } sẽ bỏ các thay đổi đó.`}
           confirmLabel="Bỏ thay đổi"
-          onCancel={() => blocker.reset()}
+          onCancel={stay}
           onConfirm={() => setEdited(null)}
         />
       )}

@@ -195,7 +195,7 @@ describe("class tuition tab", () => {
     expect(router.state.location.pathname).toBe("/classes/8/payments");
     expect(router.state.location.search).toBe("?month=2026-11");
     const tabs = screen.getByRole("navigation", { name: "Các thẻ của lớp" });
-    expect(within(tabs).getAllByRole("link").map((tab) => tab.textContent)).toEqual(["Học sinh", "Chuyên cần", "Học phí", "Lịch học"]);
+    expect(within(tabs).getAllByRole("link").map((tab) => tab.textContent)).toEqual(["Học sinh", "Chuyên cần", "Điểm", "Học phí", "Lịch học"]);
     await findTable();
     expect(api.listPayments).toHaveBeenLastCalledWith("2026-11", 8);
   });
