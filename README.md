@@ -2,6 +2,17 @@
 
 Ứng dụng quản lý lớp học thêm bằng tiếng Việt. `backend/` chạy Express + PostgreSQL (`pg`); `frontend/` là React + Vite; `shared/validation.js` chứa quy tắc kiểm tra dữ liệu dùng chung cho cả hai. Khi build production, backend phục vụ React cùng origin để cookie phiên hoạt động an toàn.
 
+## Trang Hôm nay
+
+Sau khi đăng nhập, cả hai vai trò vào trang Hôm nay:
+
+- **Buổi học**: các buổi trong ngày, mỗi buổi có nút mở thẳng sổ điểm danh. Ngày không có buổi thì hiện buổi kế tiếp.
+- **Buổi trước chưa điểm danh xong**: buổi còn thiếu điểm danh trong 7 ngày trước hôm nay.
+- **Vắng cần báo phụ huynh** (chỉ quản lý): mọi lượt "Vắng" chưa báo, không giới hạn ngày, cũ nhất trước, kèm tên phụ huynh và số điện thoại liên hệ. "Nghỉ có phép" và "Đi trễ" không vào danh sách. Gọi hoặc nhắn xong thì bấm "Đã báo"; bấm "Hoàn tác" trên thông báo nếu bấm nhầm. Ứng dụng không tự gửi tin. Đổi trạng thái điểm danh của một lượt sẽ xóa dấu "Đã báo" của lượt đó.
+- **Học phí tháng này** (chỉ quản lý): số em còn nợ và số lớp chưa tạo học phí.
+
+Màn điểm danh không có mục riêng trên thanh bên: mở từ một buổi học ở trang Hôm nay.
+
 ## Yêu cầu
 
 - Node.js 22.12 trở lên.
@@ -100,7 +111,7 @@ Mở `http://localhost:3001`. Backend phục vụ `frontend/dist` và API trên 
 
 ## Xuất Excel
 
-Các màn Học sinh, Chuyên cần, Điểm và Học phí có thể xuất dữ liệu đang hiển thị ra file `.xlsx`. Ngày và số tiền là giá trị thật của Excel, nội dung do người dùng nhập luôn được ghi dạng chữ chứ không thành công thức. File xuất ở màn Học sinh nhập lại được bằng nút Nhập Excel.
+Các màn Học sinh, Điểm danh, Điểm và Học phí có thể xuất dữ liệu đang hiển thị ra file `.xlsx`. Ngày và số tiền là giá trị thật của Excel, nội dung do người dùng nhập luôn được ghi dạng chữ chứ không thành công thức. File xuất ở màn Học sinh nhập lại được bằng nút Nhập Excel.
 
 ## Thời gian
 
@@ -142,7 +153,7 @@ npm run test:e2e # production build + luồng trình duyệt Playwright
 
 `npm run format` chạy Prettier cho mã nguồn (không đụng tài liệu).
 
-Backend tests dùng PGlite (PostgreSQL chạy trong tiến trình), nên không cần `DATABASE_URL` hoặc tài khoản Supabase. E2E cần Google Chrome Stable cài trên máy (`channel: "chrome"`). Bộ kiểm thử xác minh đăng nhập, xếp lớp, điểm danh, thu học phí, phân quyền giáo viên, giao diện 375/390/768px, chế độ sáng/tối và ba kiểu in.
+Backend tests dùng PGlite (PostgreSQL chạy trong tiến trình), nên không cần `DATABASE_URL` hoặc tài khoản Supabase. E2E cần Google Chrome Stable cài trên máy (`channel: "chrome"`). Bộ kiểm thử xác minh đăng nhập, xếp lớp, điểm danh, báo vắng cho phụ huynh, thu học phí, phân quyền giáo viên, giao diện 375/390/768px, chế độ sáng/tối và ba kiểu in.
 
 Lighthouse Accessibility mục tiêu ≥95 chưa được đo trong môi trường hiện tại: Chrome DevTools MCP yêu cầu Node.js 22.12 trở lên, còn runtime đang dùng 22.11.0. Không xem các kiểm thử Playwright thay thế cho điểm Lighthouse.
 
@@ -155,6 +166,7 @@ Lighthouse Accessibility mục tiêu ≥95 chưa được đo trong môi trườ
 - Admin quản lý toàn bộ dữ liệu, giáo viên và báo cáo.
 - Giáo viên chỉ xem/sửa thông tin học sinh thuộc lớp được gán; CRUD lịch và điểm danh buổi học thuộc lớp được gán.
 - Giáo viên không xem được điểm, học phí và báo cáo.
+- Danh sách vắng cần báo phụ huynh và việc đánh dấu "Đã báo" chỉ dành cho quản lý. Trang Hôm nay của giáo viên chỉ có buổi học của lớp được gán.
 - Backend kiểm tra session và phân quyền; frontend không phải ranh giới bảo mật.
 - Học sinh rút rồi nhập lại tạo đợt ghi danh mới. Chuyên cần kiểm tra hiệu lực đợt học ở ngày buổi học.
 - Ứng dụng giới hạn cho THCS (khối 6–9). Khi xếp nhiều học sinh cùng lúc, danh sách chỉ gồm học sinh đang học, cùng khối và chưa thuộc lớp. Dữ liệu cũ cần khai báo khối ở thông tin học sinh và lớp trước khi xếp mới.

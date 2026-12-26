@@ -61,7 +61,7 @@ export async function createE2eEnvironment() {
   }
 }
 
-export async function login(page, baseURL, credentials = adminCredentials, expectedHeading = "Tổng quan") {
+export async function login(page, baseURL, credentials = adminCredentials, expectedHeading = "Hôm nay") {
   await page.goto(baseURL);
   await page.getByRole("textbox", { name: "Tên đăng nhập", exact: true }).fill(credentials.username);
   await page.getByLabel("Mật khẩu", { exact: true }).fill(credentials.password);
