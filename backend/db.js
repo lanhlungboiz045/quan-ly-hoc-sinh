@@ -194,7 +194,8 @@ export function createDatabase(connectionString = process.env.DATABASE_URL) {
 }
 
 export async function withTransaction(db, work) {
-  if (typeof db.connect !== "function") {
+  // Chỉ client đang được mượn từ pool mới có release; connect thì cả pool lẫn client thật của pg đều có.
+  if (typeof db.release === "function") {
     const savepoint = `nested_transaction_${++nestedTransactionId}`;
     await db.query(`SAVEPOINT ${savepoint}`);
     try {

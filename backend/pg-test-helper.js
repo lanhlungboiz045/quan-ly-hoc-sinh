@@ -21,7 +21,10 @@ class PGliteClient {
     };
   }
 
-  release() {}
+  // Client thật của pg cũng có connect và báo lỗi này khi bị kết nối lại.
+  async connect() {
+    throw new Error("Client has already been connected. You cannot reuse a client.");
+  }
 }
 
 class PGlitePool extends PGliteClient {
