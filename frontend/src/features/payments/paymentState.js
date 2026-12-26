@@ -38,6 +38,8 @@ export function paymentPayload(row, { amount, paidAt, note }) {
     billing_month: row.billing_month,
     due_amount_vnd: row.due_amount_vnd,
     paid_amount_vnd: next.paid_amount_vnd,
+    // Máy chủ so với số đang lưu; lệch nghĩa là đã có người thu trước.
+    previous_paid_amount_vnd: amountOf(row.paid_amount_vnd),
     paid_at: next.paid_amount_vnd > 0 ? paidAt : "",
     note: note || "",
   };

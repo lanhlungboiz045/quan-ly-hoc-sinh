@@ -23,7 +23,13 @@ export function createPaymentsRouter(db, store) {
   }));
   const savePayment = wrap(async (req, res) => {
     const id = req.params.id === undefined ? undefined : requireIntId(req.params.id, "Khoản học phí");
-    const row = await store.savePayment(id, validated("payments", req.body));
+    const data = validated("payments", req.body);
+    const previousPaid = req.body.previous_paid_amount_vnd;
+    // Trang mở từ trước bản cập nhật chưa gửi số này: từ chối còn hơn ghi đè khoản đã thu.
+    if (id !== undefined && !(Number.isSafeInteger(previousPaid) && previousPaid >= 0)) {
+      throw badRequest("Chưa rõ số tiền đã thu đang hiển thị. Hãy tải lại trang rồi thu lại.");
+    }
+    const row = await store.savePayment(id, data, previousPaid);
     if (!row) return res.status(404).json({ error: "Không tìm thấy khoản học phí." });
     res.status(id ? 200 : 201).json(row);
   });

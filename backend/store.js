@@ -697,13 +697,20 @@ export function createStore(db, { today = localDateString, now = localNow } = {}
         return { created, skipped: enrollments.length - created, dueAmount: classRow.monthly_fee_vnd, class_name: classRow.name };
       });
     },
-    async savePayment(id, data) {
+    // previousPaid: số đã thu mà người sửa đang thấy. So ngay trong lệnh UPDATE để hai lần thu cùng lúc không ghi đè nhau.
+    async savePayment(id, data, previousPaid) {
       const status = activeStatus(data.due_amount_vnd, data.paid_amount_vnd);
       const paidAt = data.paid_amount_vnd ? (data.paid_at || new Date().toISOString()) : null;
       const values = [data.enrollment_id, data.billing_month, data.due_amount_vnd, data.paid_amount_vnd, status, paidAt, clean(data.note)];
-      if (id) return one(db, `UPDATE payments SET enrollment_id = $1, billing_month = $2, due_amount_vnd = $3,
-        paid_amount_vnd = $4, status = $5, paid_at = $6, note = $7, updated_at = CURRENT_TIMESTAMP
-        WHERE id = $8 RETURNING *`, [...values, id]);
+      if (id) {
+        const updated = await one(db, `UPDATE payments SET enrollment_id = $1, billing_month = $2, due_amount_vnd = $3,
+          paid_amount_vnd = $4, status = $5, paid_at = $6, note = $7, updated_at = CURRENT_TIMESTAMP
+          WHERE id = $8 AND paid_amount_vnd = $9 RETURNING *`, [...values, id, previousPaid]);
+        if (!updated && await one(db, "SELECT id FROM payments WHERE id = $1", [id])) {
+          throw new HttpError("Số tiền đã thu của hóa đơn này vừa thay đổi nên lần thu này chưa được ghi. Hãy xem lại số còn nợ rồi thu lại nếu cần.", 409);
+        }
+        return updated;
+      }
       return one(db, `INSERT INTO payments(enrollment_id, billing_month, due_amount_vnd, paid_amount_vnd, status, paid_at, note)
         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`, values);
     },

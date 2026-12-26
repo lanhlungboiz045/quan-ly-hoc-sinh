@@ -36,7 +36,13 @@ export default function usePaymentActions({ onGenerated }) {
       setCollectTarget(null);
       await invalidateRelated(queryClient, "payments");
     },
-    onError: (error) => notify(error.message, "error"),
+    onError: async (error) => {
+      notify(error.message, "error");
+      if (error.status !== 409) return;
+      // Hộp thoại đang giữ số cũ: đóng lại và tải số mới, nút vẫn khóa tới khi tải xong.
+      setCollectTarget(null);
+      await invalidateRelated(queryClient, "payments");
+    },
   });
   const busy = generateMutation.isPending || collectMutation.isPending;
 

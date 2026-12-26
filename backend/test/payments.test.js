@@ -91,15 +91,67 @@ test("thu một phần rồi thu đủ cập nhật trạng thái", async () => 
 
   const partial = await (await request(`/api/payments/${target.id}`, {
     method: "PATCH",
-    body: JSON.stringify({ enrollment_id: target.enrollment_id, billing_month: target.billing_month, due_amount_vnd: target.due_amount_vnd, paid_amount_vnd: 200000, paid_at: "2026-12-06", note: "Đóng lần 1" }),
+    body: JSON.stringify({ enrollment_id: target.enrollment_id, billing_month: target.billing_month, due_amount_vnd: target.due_amount_vnd, paid_amount_vnd: 200000, previous_paid_amount_vnd: 0, paid_at: "2026-12-06", note: "Đóng lần 1" }),
   })).json();
   assert.equal(partial.status, "PARTIAL");
 
   const full = await (await request(`/api/payments/${target.id}`, {
     method: "PATCH",
-    body: JSON.stringify({ enrollment_id: target.enrollment_id, billing_month: target.billing_month, due_amount_vnd: target.due_amount_vnd, paid_amount_vnd: 500000, paid_at: "2026-12-06", note: "Đóng đủ" }),
+    body: JSON.stringify({ enrollment_id: target.enrollment_id, billing_month: target.billing_month, due_amount_vnd: target.due_amount_vnd, paid_amount_vnd: 500000, previous_paid_amount_vnd: 200000, paid_at: "2026-12-06", note: "Đóng đủ" }),
   })).json();
   assert.equal(full.status, "PAID");
+});
+
+// Hóa đơn mới, còn nợ đủ 500.000; trả về hàm thu tiền và hàm đọc lại từ máy chủ.
+async function freshInvoice(name) {
+  const student = await store.createStudent({ full_name: name });
+  const enrollment = await store.createEnrollment({ classId: paidClass.id, studentId: student.id, joinedOn: "2026-11-01" });
+  const invoice = { enrollment_id: enrollment.id, billing_month: "2026-12", due_amount_vnd: 500000 };
+  const { id } = await store.savePayment(undefined, { ...invoice, paid_amount_vnd: 0 });
+  return {
+    id,
+    collect: (body) => request(`/api/payments/${id}`, { method: "PATCH", body: JSON.stringify({ ...invoice, paid_at: "2026-12-06", note: "", ...body }) }),
+    read: async () => (await (await request(`/api/payments?enrollmentId=${enrollment.id}`)).json())[0],
+  };
+}
+
+test("thu tiền từ bảng cũ bị từ chối và không làm mất khoản đã ghi", async () => {
+  const { collect, read } = await freshInvoice("Thu từ bảng cũ");
+  assert.equal((await collect({ paid_amount_vnd: 300000, previous_paid_amount_vnd: 0, note: "Lần 1" })).status, 200);
+
+  const stale = await collect({ paid_amount_vnd: 200000, previous_paid_amount_vnd: 0, note: "Lần 2" });
+  assert.equal(stale.status, 409);
+  assert.match((await stale.json()).error, /chưa được ghi/);
+  const saved = await read();
+  assert.equal(saved.paid_amount_vnd, 300000);
+  assert.equal(saved.note, "Lần 1");
+
+  assert.equal((await collect({ paid_amount_vnd: 500000, previous_paid_amount_vnd: 300000 })).status, 200);
+  assert.equal((await read()).status, "PAID");
+});
+
+test("hai lần thu gửi cùng lúc chỉ một lần được ghi", async () => {
+  const { collect, read } = await freshInvoice("Thu cùng lúc");
+  const responses = await Promise.all([300000, 200000].map((paid_amount_vnd) => collect({ paid_amount_vnd, previous_paid_amount_vnd: 0 })));
+  assert.deepEqual(responses.map((response) => response.status).sort(), [200, 409]);
+  const winner = await responses.find((response) => response.status === 200).json();
+  assert.equal((await read()).paid_amount_vnd, winner.paid_amount_vnd);
+});
+
+test("sửa khoản thu phải gửi kèm số đã thu đang thấy", async () => {
+  const { collect, read } = await freshInvoice("Thiếu số đang thấy");
+  for (const previous_paid_amount_vnd of [undefined, null, "", "abc", -1, 0.5]) {
+    const response = await collect({ paid_amount_vnd: 200000, previous_paid_amount_vnd });
+    assert.equal(response.status, 400, String(previous_paid_amount_vnd));
+    assert.match((await response.json()).error, /tải lại trang/i);
+  }
+  assert.equal((await read()).paid_amount_vnd, 0);
+});
+
+test("thu tiền cho hóa đơn không còn trả 404", async () => {
+  const { id, collect } = await freshInvoice("Hóa đơn đã xóa");
+  await request(`/api/payments/${id}`, { method: "DELETE" });
+  assert.equal((await collect({ paid_amount_vnd: 200000, previous_paid_amount_vnd: 0 })).status, 404);
 });
 
 test("từ chối tháng hoặc lớp không hợp lệ", async () => {

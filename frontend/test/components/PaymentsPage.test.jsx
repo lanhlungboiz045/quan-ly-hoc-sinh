@@ -159,6 +159,27 @@ describe("PaymentsPage", () => {
     expect(notify).not.toHaveBeenCalledWith(expect.stringMatching(/^Đã thu/));
   });
 
+  it("closes the dialog and shows the new amounts when the invoice was collected elsewhere", async () => {
+    const user = userEvent.setup();
+    const notify = vi.fn();
+    const message = "Số tiền đã thu vừa thay đổi nên lần thu này chưa được ghi.";
+    api.updatePayment.mockImplementationOnce(async () => {
+      api.listPayments.mockResolvedValue([{ ...payment, paid_amount_vnd: 300000, status: "PARTIAL" }]);
+      throw Object.assign(new Error(message), { status: 409 });
+    });
+    renderPage(notify);
+    await screen.findByText("Nguyễn An");
+    await user.click(screen.getByRole("button", { name: "Thu tiền" }));
+    await user.click(screen.getByRole("button", { name: /^Thu 500\.000/ }));
+
+    await waitFor(() => expect(notify).toHaveBeenCalledWith(message, "error"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Thu tiền" })).toBeEnabled());
+    await user.click(screen.getByRole("button", { name: "Thu tiền" }));
+    expect(screen.getByRole("textbox", { name: "Số tiền thu lần này (VND)" })).toHaveValue("200.000");
+    expect(notify).not.toHaveBeenCalledWith(expect.stringMatching(/^Đã thu/));
+  });
+
   it("pages through twenty invoices and returns to the first page when a filter changes", async () => {
     api.listPayments.mockResolvedValue(Array.from({ length: 25 }, (_, index) => ({ ...payment, id: index + 1, full_name: `Em ${index + 1}` })));
     const user = userEvent.setup();

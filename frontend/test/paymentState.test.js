@@ -43,6 +43,7 @@ test("paymentPayload keeps the invoice identity and stamps the paid date", () =>
     billing_month: "2026-12",
     due_amount_vnd: 500000,
     paid_amount_vnd: 500000,
+    previous_paid_amount_vnd: 200000,
     paid_at: "2026-12-06",
     note: "Đóng nốt",
   });
