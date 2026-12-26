@@ -153,3 +153,13 @@ test("ghép response điểm danh giữ roster và bản ghi chưa gửi", () =>
   assert.equal(merged.roster[1], before.roster[1]);
   assert.equal(before.roster[0].status, "PRESENT");
 });
+
+test("một việc đụng nhiều loại dữ liệu làm mới tất cả, mỗi truy vấn một lần", async () => {
+  const client = createQueryClient();
+  const invalidated = [];
+  client.invalidateQueries = async ({ queryKey }) => invalidated.push(JSON.stringify(queryKey));
+  await invalidateRelated(client, "schedules", "attendance");
+  for (const key of [keys.schedules, keys.resource("attendance"), ["week"], keys.today]) {
+    assert.equal(invalidated.filter((item) => item === JSON.stringify(key)).length, 1, JSON.stringify(key));
+  }
+});

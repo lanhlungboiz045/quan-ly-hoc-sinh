@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import { formatTime } from "../../lib/clock.js";
-import { formatDay } from "../../lib/format.js";
+import { formatShortDay } from "../../lib/format.js";
 
 const title = "Vắng cần báo phụ huynh";
 
@@ -30,7 +30,7 @@ export default function AbsenceList({ rows, onNotified }) {
             <li key={row.id}>
               <span className="session-class">
                 <strong>{row.full_name}</strong>
-                <small id={`absence-${row.id}`}>{`${row.class_name} · ${formatDay(row.starts_at).slice(0, 5)} ${formatTime(row.starts_at)}`}</small>
+                <small id={`absence-${row.id}`}>{`${row.class_name} · ${formatShortDay(row.starts_at)} ${formatTime(row.starts_at)}`}</small>
               </span>
               <span className="absence-contact">
                 {row.parent_name && <span>{`PH: ${row.parent_name}`}</span>}

@@ -5,7 +5,7 @@ import { isValidDate } from "../../../../shared/validation.js";
 import { getWeek, listResource } from "../../api.js";
 import { TableSkeleton } from "../../components/LoadingSkeleton.jsx";
 import { getToday } from "../../lib/clock.js";
-import { formatDay } from "../../lib/format.js";
+import { formatShortDay } from "../../lib/format.js";
 import { paramsFromLocation, toPath } from "../../lib/hashRoute.js";
 import { keys, OPTION_STALE_MS } from "../../lib/queries.js";
 import { useSession } from "../../lib/session.js";
@@ -15,7 +15,7 @@ import SessionFormDialog from "./SessionFormDialog.jsx";
 import useSessionActions from "./useSessionActions.js";
 import WeeklyScheduleDialog from "./WeeklyScheduleDialog.jsx";
 import WeekGrid from "./WeekGrid.jsx";
-import { shiftWeek, weekDays, weekStart } from "./weekState.js";
+import { makeupForm, shiftWeek, weekDays, weekStart } from "./weekState.js";
 
 const optionQuery = (name) => ({
   queryKey: keys.option(name),
@@ -29,7 +29,17 @@ const knownId = (value, items) =>
 
 function weekRange(monday) {
   const days = weekDays(monday);
-  return `${formatDay(days[0]).slice(0, 5)} – ${formatDay(days[6]).slice(0, 5)}`;
+  return `${formatShortDay(days[0])} – ${formatShortDay(days[6])}`;
+}
+
+const weekOf = (session) => weekStart(session.starts_at.slice(0, 10));
+
+// Biểu mẫu sửa hay xếp bù thuộc về buổi đang mở: buổi đóng lại (cả bằng nút Quay lại), hoặc người khác
+// vừa làm cho việc đó không còn làm được, thì bỏ.
+function isStaleForm(form, session) {
+  if (form.id) return form.id !== session?.id || session.cancelled;
+  if (form.makeup_for) return form.makeup_for !== session?.id || !session.cancelled || Boolean(session.makeup);
+  return false;
 }
 
 function LoadError({ children, busy, onRetry }) {
@@ -43,12 +53,14 @@ function LoadError({ children, busy, onRetry }) {
   );
 }
 
-function FilterSelect({ label, value, all, items, onChange }) {
+// active: tên tạm cho mục đang lọc khi danh sách chưa tải được, để không hiện nhầm là đang xem tất cả.
+function FilterSelect({ label, value, all, active, items, onChange }) {
   return (
     <label>
       {label}
       <select value={value} onChange={(event) => onChange(event.target.value)}>
         <option value="">{all}</option>
+        {value && !items.some((item) => String(item.id) === value) && <option value={value}>{active}</option>}
         {items.map((item) => (
           <option key={item.id} value={item.id}>
             {item.name || item.display_name}
@@ -112,8 +124,7 @@ export default function WeekPage() {
   const selected = data?.sessions.find((session) => String(session.id) === params.session);
   const selectedId = selected?.id;
 
-  // Biểu mẫu sửa thuộc về buổi đang mở: buổi đóng lại (cả bằng nút Quay lại) thì bỏ.
-  if (form?.id && form.id !== selectedId) setForm(null);
+  if (form && isStaleForm(form, selected)) setForm(null);
 
   useEffect(() => {
     closing.current = false;
@@ -143,11 +154,16 @@ export default function WeekPage() {
   }
 
   const actions = useSessionActions({
-    onDone(id) {
+    onDone(id, saved) {
       if (!id) {
         setForm(null);
         setWeeklyExisting(null);
-      } else if (String(id) === params.session) closeSession();
+      }
+      // Người dùng có thể đã đóng buổi học trong lúc chờ: khi đó không chuyển đi đâu nữa.
+      const makeupFor = id ? null : saved?.makeup_for;
+      if (String(id ?? makeupFor) !== params.session) return;
+      if (makeupFor && weekOf(saved) !== monday) show({ week: weekOf(saved) });
+      else closeSession();
     },
   });
 
@@ -200,11 +216,19 @@ export default function WeekPage() {
       </div>
       <div className="week-filters">
         <WeekJump monday={monday} onJump={(week) => show({ week })} />
-        <FilterSelect label="Lớp" all="Tất cả lớp" value={classId} items={classes || []} onChange={(value) => show({ class: value })} />
+        <FilterSelect
+          label="Lớp"
+          all="Tất cả lớp"
+          active="Lớp đang lọc"
+          value={classId}
+          items={classes || []}
+          onChange={(value) => show({ class: value })}
+        />
         {admin && (
           <FilterSelect
             label="Giáo viên"
             all="Tất cả giáo viên"
+            active="Giáo viên đang lọc"
             value={teacherId}
             items={teacherQuery.data || []}
             onChange={(value) => show({ teacher: value })}
@@ -242,7 +266,12 @@ export default function WeekPage() {
           today={today}
           busy={actions.busy}
           onClose={closeSession}
-          actions={{ edit: (session) => setForm(createFormValues("schedules", session)), remove: actions.remove }}
+          makeupPath={selected.makeup && toPath("schedules", { ...params, week: weekOf(selected.makeup), session: selected.makeup.id })}
+          actions={{
+            ...actions,
+            edit: (session) => setForm(createFormValues("schedules", session)),
+            makeup: (session) => setForm(makeupForm(session)),
+          }}
         />
       )}
       {form && (

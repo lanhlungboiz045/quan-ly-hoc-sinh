@@ -4,7 +4,7 @@ import { getClassAttendance } from "../../api.js";
 import { TableSkeleton } from "../../components/LoadingSkeleton.jsx";
 import MonthPicker from "../../components/MonthPicker.jsx";
 import { formatMonth, formatTime, getCurrentMonth, monthPattern } from "../../lib/clock.js";
-import { formatDay } from "../../lib/format.js";
+import { formatDay, formatShortDay } from "../../lib/format.js";
 import { toPath } from "../../lib/hashRoute.js";
 import { keys } from "../../lib/queries.js";
 
@@ -40,7 +40,7 @@ function AttendanceGrid({ month, sessions, students }) {
               return (
                 <th key={session.id} scope="col">
                   <Link to={toPath("attendance", { session: session.id })} aria-label={`Mở điểm danh ngày ${fullDay} lúc ${time}`}>
-                    {fullDay.slice(0, 5)}
+                    {formatShortDay(session.starts_at)}
                     {repeated && <small>{time}</small>}
                   </Link>
                 </th>

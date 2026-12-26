@@ -18,6 +18,9 @@ export function formatDay(value) {
   return day ? `${day[3]}/${day[2]}/${day[1]}` : value || "—";
 }
 
+// "YYYY-MM-DD…" → "DD/MM".
+export const formatShortDay = (value) => formatDay(value).slice(0, 5);
+
 // "YYYY-MM-DD…" → "Thứ Bảy". Dựng Date theo giờ địa phương vì new Date("YYYY-MM-DD") hiểu là UTC.
 export function formatWeekday(value) {
   const day = /^(\d{4})-(\d{2})-(\d{2})/.exec(value || "");

@@ -1,6 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { listStudents, login, reportTrends } from "../src/api.js";
+import {
+  cancelSession,
+  clearAttendance,
+  listStudents,
+  login,
+  markCancelNotified,
+  reportTrends,
+  restoreSession,
+  setMakeupSkipped,
+  undoCancelNotified,
+} from "../src/api.js";
 import { request, setUnauthorizedHandler } from "../src/api/http.js";
 
 test("request returns undefined for 204 responses", async () => {
@@ -178,4 +188,28 @@ test("class grade calls send the assessment exactly as it was loaded", async () 
   assert.equal(requests[2][1], "DELETE");
   assert.deepEqual([url.pathname, Object.fromEntries(url.searchParams)], ["/api/classes/8/grades", { title: " Bài  1 & 2+ ", assessed_at: "2026-12-05", max_score: "7.5", count: "3" }]);
   global.fetch = originalFetch;
+});
+
+test("session actions call the routes of the server", async () => {
+  const originalFetch = global.fetch;
+  const sent = [];
+  global.fetch = async (url, { method, body }) => {
+    sent.push([method, url, body && JSON.parse(body)]);
+    return new Response(null, { status: 204 });
+  };
+  await cancelSession(4, true);
+  await restoreSession(4);
+  await setMakeupSkipped(4, false);
+  await markCancelNotified(4);
+  await undoCancelNotified(4);
+  await clearAttendance(4, 12);
+  global.fetch = originalFetch;
+  assert.deepEqual(sent, [
+    ["POST", "/api/schedules/4/cancel", { makeup_skipped: true }],
+    ["DELETE", "/api/schedules/4/cancel", undefined],
+    ["PUT", "/api/schedules/4/makeup-skipped", { skipped: false }],
+    ["POST", "/api/schedules/4/cancel-notified", undefined],
+    ["DELETE", "/api/schedules/4/cancel-notified", undefined],
+    ["DELETE", "/api/attendance/session/4?count=12", undefined],
+  ]);
 });

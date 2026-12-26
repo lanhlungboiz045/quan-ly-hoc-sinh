@@ -3,13 +3,119 @@ import { Link } from "react-router-dom";
 import ConfirmDialog from "../../components/ConfirmDialog.jsx";
 import Dialog from "../../components/Dialog.jsx";
 import { formatTime } from "../../lib/clock.js";
-import { formatDay, formatLongDay } from "../../lib/format.js";
+import { formatDay, formatLongDay, formatShortDay } from "../../lib/format.js";
 import { toPath } from "../../lib/hashRoute.js";
-import { SessionStatus } from "./WeekGrid.jsx";
+import { useSession } from "../../lib/session.js";
+import { MakeupFor, SessionStatus } from "./WeekGrid.jsx";
 
-export default function SessionDialog({ session, today, busy, onClose, actions }) {
-  const [confirming, setConfirming] = useState(false);
+function CancelledStatus({ session, makeupPath }) {
+  const { cancelled_by_name: reporter, makeup } = session;
+  return (
+    <>
+      <span className="week-status">
+        {reporter ? `Nghỉ · ${reporter} báo` : "Nghỉ"}
+        <MakeupFor session={session} />
+      </span>
+      <p>{session.cancel_notified ? "Đã báo phụ huynh" : "Chưa báo phụ huynh"}</p>
+      {makeup ? (
+        <p>
+          {/* Thay mục lịch sử của buổi nghỉ: Quay lại về tuần đang xem, không mở lại hộp thoại này. */}
+          <Link to={makeupPath} replace>
+            {`Bù ngày ${formatShortDay(makeup.starts_at)} lúc ${formatTime(makeup.starts_at)}`}
+          </Link>
+        </p>
+      ) : (
+        <p>{session.makeup_skipped ? "Không cần bù" : <span className="week-status is-warning">Chưa xếp bù</span>}</p>
+      )}
+    </>
+  );
+}
+
+function CancelledActions({ session, busy, actions, onAsk }) {
+  return (
+    <>
+      <button type="button" className="plain-button" disabled={busy} onClick={() => onAsk("restore")}>
+        Hoàn tác báo nghỉ
+      </button>
+      <button
+        type="button"
+        className="plain-button"
+        disabled={busy}
+        onClick={() => actions.skipMakeup(session, !session.makeup_skipped)}
+      >
+        {session.makeup_skipped ? "Cần dạy bù" : "Không cần bù"}
+      </button>
+      <button type="button" disabled={busy} onClick={() => actions.makeup(session)}>
+        Xếp buổi bù
+      </button>
+    </>
+  );
+}
+
+function PlannedActions({ session, admin, busy, actions, onAsk }) {
+  const marked = session.record_count > 0;
+  return (
+    <>
+      {!marked && (
+        <button type="button" className="plain-button" disabled={busy} onClick={() => onAsk("cancel")}>
+          Báo nghỉ
+        </button>
+      )}
+      {marked && admin && (
+        <button type="button" className="plain-button" disabled={busy} onClick={() => onAsk("clear")}>
+          Xóa điểm danh buổi này
+        </button>
+      )}
+      <button type="button" className="plain-button" disabled={busy} onClick={() => actions.edit(session)}>
+        Sửa
+      </button>
+      <Link className="session-action is-primary" to={toPath("attendance", { session: session.id })}>
+        Điểm danh
+      </Link>
+    </>
+  );
+}
+
+function CancelQuestion({ name, busy, onCancel, onConfirm }) {
+  const [makeupSkipped, setMakeupSkipped] = useState(false);
+  return (
+    <ConfirmDialog
+      title="Báo nghỉ buổi học?"
+      description={`${name} sẽ được ghi là nghỉ và không điểm danh được.`}
+      confirmLabel="Báo nghỉ buổi này"
+      busyLabel="Đang báo nghỉ…"
+      busy={busy}
+      onCancel={onCancel}
+      onConfirm={() => onConfirm(makeupSkipped)}
+    >
+      <label className="session-check">
+        <input
+          type="checkbox"
+          checked={makeupSkipped}
+          disabled={busy}
+          onChange={(event) => setMakeupSkipped(event.target.checked)}
+        />
+        Không cần dạy bù (ví dụ ngày lễ)
+      </label>
+    </ConfirmDialog>
+  );
+}
+
+/** makeupPath: đường dẫn mở buổi bù của buổi này, chỉ cần khi đã có buổi bù. */
+export default function SessionDialog({ session, today, busy, makeupPath, onClose, actions }) {
+  const admin = useSession().user.role === "ADMIN";
+  // Câu đang hỏi lại: "remove", "cancel", "restore" hoặc "clear".
+  const [asking, setAsking] = useState(null);
+  // Xong việc, kể cả khi bị từ chối: bỏ câu hỏi để hiện trạng thái mới của buổi học.
+  async function answer(running) {
+    await running;
+    setAsking(null);
+  }
+
   const time = formatTime(session.starts_at);
+  const name = `Buổi ${session.class_name} lúc ${time} ngày ${formatDay(session.starts_at)}`;
+  const question = { busy, onCancel: () => setAsking(null) };
+  const Actions = session.cancelled ? CancelledActions : PlannedActions;
   return (
     <>
       <Dialog
@@ -19,32 +125,60 @@ export default function SessionDialog({ session, today, busy, onClose, actions }
         onClose={onClose}
         className="session-dialog"
       >
-        <SessionStatus session={session} today={today} />
+        {session.cancelled ? (
+          <CancelledStatus session={session} makeupPath={makeupPath} />
+        ) : (
+          <SessionStatus session={session} today={today} />
+        )}
         {session.location && <p>{`Địa điểm: ${session.location}`}</p>}
         {session.notes && <p className="session-notes">{`Ghi chú: ${session.notes}`}</p>}
-        <div className="modal-actions">
-          <button type="button" className="text-action danger-text" disabled={busy} onClick={() => setConfirming(true)}>
-            Xóa
-          </button>
-          {!session.cancelled && (
-            <>
-              <button type="button" className="plain-button" disabled={busy} onClick={() => actions.edit(session)}>
-                Sửa
-              </button>
-              <Link className="session-action is-primary" to={toPath("attendance", { session: session.id })}>
-                Điểm danh
-              </Link>
-            </>
-          )}
-        </div>
+        {!session.cancelled && session.record_count > 0 && !admin && (
+          <p className="muted">
+            Buổi đã có điểm danh nên không báo nghỉ được. Nếu điểm danh nhầm buổi, hãy nhờ quản lý xóa điểm danh.
+          </p>
+        )}
+        {/* Đã có buổi bù thì máy chủ từ chối mọi việc khác với buổi nghỉ. */}
+        {!session.makeup && (
+          <div className="modal-actions">
+            <button type="button" className="text-action danger-text" disabled={busy} onClick={() => setAsking("remove")}>
+              Xóa
+            </button>
+            <Actions session={session} admin={admin} busy={busy} actions={actions} onAsk={setAsking} />
+          </div>
+        )}
       </Dialog>
-      {confirming && (
+      {asking === "remove" && (
         <ConfirmDialog
+          {...question}
           title="Xóa buổi học?"
-          description={`Buổi ${session.class_name} lúc ${time} ngày ${formatDay(session.starts_at)} sẽ bị xóa và không thể khôi phục.`}
-          busy={busy}
-          onCancel={() => setConfirming(false)}
-          onConfirm={() => actions.remove(session)}
+          description={`${name} sẽ bị xóa và không thể khôi phục.`}
+          onConfirm={() => answer(actions.remove(session))}
+        />
+      )}
+      {asking === "cancel" && (
+        <CancelQuestion
+          {...question}
+          name={name}
+          onConfirm={(makeupSkipped) => answer(actions.cancel(session, makeupSkipped))}
+        />
+      )}
+      {asking === "restore" && (
+        <ConfirmDialog
+          {...question}
+          title="Hoàn tác báo nghỉ?"
+          description={`${name} sẽ trở lại lịch học.${session.cancel_notified ? " Phụ huynh đã được báo nghỉ, hãy báo lại cho họ." : ""}`}
+          confirmLabel="Hoàn tác báo nghỉ"
+          busyLabel="Đang hoàn tác…"
+          onConfirm={() => answer(actions.restore(session))}
+        />
+      )}
+      {asking === "clear" && (
+        <ConfirmDialog
+          {...question}
+          title="Xóa điểm danh buổi này?"
+          description={`${session.record_count} lượt điểm danh của buổi này sẽ bị xóa và không thể khôi phục. Dấu "Đã báo" của các em vắng cũng mất.`}
+          confirmLabel="Xóa điểm danh"
+          onConfirm={() => answer(actions.clearAttendance(session))}
         />
       )}
     </>

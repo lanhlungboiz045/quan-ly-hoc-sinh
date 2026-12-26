@@ -1548,6 +1548,24 @@ strong.skeleton-cell {
   overflow-wrap: anywhere;
 }
 
+.session-dialog .modal-actions {
+  flex-wrap: wrap;
+}
+
+/* Buổi đã có buổi bù không còn hàng nút, nên phải tự chừa lề dưới. */
+.session-dialog > p:last-child {
+  margin-bottom: 24px;
+}
+
+.session-check {
+  align-items: center;
+  cursor: pointer;
+  display: flex;
+  font-size: 15px;
+  gap: 10px;
+  min-height: 44px;
+}
+
 .session-notes {
   white-space: pre-line;
 }

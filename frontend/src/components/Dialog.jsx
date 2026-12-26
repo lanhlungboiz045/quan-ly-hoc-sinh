@@ -7,6 +7,12 @@ function focusableElements(element) {
   return [...element.querySelectorAll(focusableSelector)].filter((item) => !item.hidden && item.getAttribute("aria-hidden") !== "true");
 }
 
+// Nút vừa bấm bị khóa trong lúc chờ hoặc đã mất thì tiêu điểm rơi ra ngoài, Esc và Tab hết tác dụng:
+// đưa về hộp thoại trên cùng.
+function rescueFocus() {
+  if (document.activeElement === document.body) [...document.querySelectorAll('[aria-modal="true"]')].at(-1)?.focus();
+}
+
 export default function Dialog({ title, description, initialFocusSelector, busy = false, onClose, children, className = "" }) {
   const dialogRef = useRef(null);
   const openerRef = useRef(null);
@@ -25,8 +31,13 @@ export default function Dialog({ title, description, initialFocusSelector, busy 
     return () => {
       cancelAnimationFrame(frame);
       if (openerRef.current?.isConnected) openerRef.current.focus();
+      rescueFocus();
     };
   }, [initialFocusSelector]);
+
+  useEffect(() => {
+    if (!busy) rescueFocus();
+  }, [busy]);
 
   function handleKeyDown(event) {
     if (event.key === "Escape") {

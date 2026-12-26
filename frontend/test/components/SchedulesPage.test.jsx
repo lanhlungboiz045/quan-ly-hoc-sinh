@@ -195,10 +195,10 @@ describe("SchedulesPage", () => {
     expect(screen.getByRole("heading", { name: "28/12 – 03/01" })).toHaveFocus();
   });
 
-  it("offers only deletion for a cancelled session", async () => {
+  it("offers no attendance or editing for a cancelled session", async () => {
     renderPage([`${week}&session=2`]);
     const opened = await dialog("Văn 9");
-    expect(opened).toHaveTextContent("Nghỉ · chưa xếp bù");
+    expect(opened).toHaveTextContent("Nghỉ · Cô Lan báo");
     expect(within(opened).getByRole("button", { name: "Xóa" })).toBeInTheDocument();
     expect(within(opened).queryByRole("button", { name: "Sửa" })).not.toBeInTheDocument();
     expect(within(opened).queryByRole("link")).not.toBeInTheDocument();
@@ -312,5 +312,44 @@ describe("SchedulesPage", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     await user.click(await sessionButton());
     expect(await dialog("Toán 9A")).toBeInTheDocument();
+  });
+
+  it("keeps the week visible under the error when a reload fails", async () => {
+    api.deleteResource.mockResolvedValue(undefined);
+    const { user } = renderPage([`${week}&session=1`]);
+    await user.click(within(await dialog("Toán 9A")).getByRole("button", { name: "Xóa" }));
+    api.getWeek.mockRejectedValue(new Error("Mất kết nối"));
+    await user.click(within(await dialog("Xóa buổi học?")).getByRole("button", { name: "Xóa" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Không tải được lịch học.");
+    expect(await sessionButton(/Văn 9/)).toBeInTheDocument();
+  });
+
+  it("closes the session dialog with Escape and leaves no dead history entry", async () => {
+    const { user, router } = renderPage(["/today", week]);
+    await user.click(await sessionButton());
+    const opened = await dialog("Toán 9A");
+    await waitFor(() => expect(opened).toContainElement(document.activeElement));
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(opened).not.toBeInTheDocument());
+    expect(path(router)).toBe(week);
+    await act(() => router.navigate(-1));
+    expect(await screen.findByText("Trang Hôm nay")).toBeInTheDocument();
+  });
+
+  it("opens a session once on a double click", async () => {
+    const { user, router } = renderPage(["/today", week]);
+    await user.dblClick(await sessionButton());
+    const opened = await dialog("Toán 9A");
+    await act(() => router.navigate(-1));
+    expect(opened).not.toBeInTheDocument();
+    expect(path(router)).toBe(week);
+  });
+
+  it("shows the active filters even when their lists are missing", async () => {
+    api.listResource.mockRejectedValue(new Error("Mất kết nối"));
+    renderPage([`${week}&class=3&teacher=7`]);
+    await screen.findByRole("alert");
+    expect(screen.getByLabelText("Lớp")).toHaveDisplayValue("Lớp đang lọc");
+    expect(screen.getByLabelText("Giáo viên")).toHaveDisplayValue("Giáo viên đang lọc");
   });
 });

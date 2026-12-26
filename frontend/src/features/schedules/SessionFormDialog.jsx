@@ -1,17 +1,28 @@
 import { useState } from "react";
 import ResourceFormDialog from "../resources/ResourceFormDialog.jsx";
+import { endAfter } from "./weekState.js";
 
-// form: giá trị ban đầu từ createFormValues; hộp thoại tự giữ phần đang nhập.
-export default function SessionFormDialog({ form, classes, title, busy, onClose, onSubmit }) {
+// form: giá trị ban đầu từ createFormValues hoặc makeupForm; hộp thoại tự giữ phần đang nhập.
+export default function SessionFormDialog({ form, classes, busy, onClose, onSubmit }) {
   const [values, setValues] = useState(form);
+  const [endEdited, setEndEdited] = useState(false);
+  const { duration } = form;
+
+  function change(key, value) {
+    if (key === "ends_at") setEndEdited(true);
+    const followStart = duration && key === "starts_at" && !endEdited;
+    setValues((current) => ({ ...current, [key]: value, ...(followStart && { ends_at: endAfter(value, duration) }) }));
+  }
+
   return (
     <ResourceFormDialog
       resource="schedules"
-      title={title}
+      title={form.title}
       form={values}
-      options={{ classes }}
+      // Buổi bù phải cùng lớp với buổi nghỉ.
+      options={{ classes: duration ? [{ id: form.class_id, name: form.class_name }] : classes }}
       busy={busy}
-      onChange={(key, value) => setValues((current) => ({ ...current, [key]: value }))}
+      onChange={change}
       onClose={onClose}
       onSubmit={(event) => {
         event.preventDefault();

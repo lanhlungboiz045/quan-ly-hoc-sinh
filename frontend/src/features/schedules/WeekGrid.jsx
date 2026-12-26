@@ -1,6 +1,16 @@
 import { formatTime } from "../../lib/clock.js";
-import { formatDay, formatWeekday } from "../../lib/format.js";
+import { formatShortDay, formatWeekday } from "../../lib/format.js";
 import { arrangeWeek, needsMakeup, sessionStatus } from "./weekState.js";
+
+export function MakeupFor({ session }) {
+  if (!session.makeup_for) return null;
+  return (
+    <>
+      {" "}
+      <span className="week-status is-makeup">{`Bù cho ${formatShortDay(session.makeup_for.starts_at)}`}</span>
+    </>
+  );
+}
 
 export function SessionStatus({ session, today }) {
   const status = sessionStatus(session, today);
@@ -8,12 +18,7 @@ export function SessionStatus({ session, today }) {
   return (
     <>
       <span className={`week-status${tone}`}>{status}</span>
-      {session.makeup_for && (
-        <>
-          {" "}
-          <span className="week-status is-makeup">{`Bù cho ${formatDay(session.makeup_for.starts_at).slice(0, 5)}`}</span>
-        </>
-      )}
+      <MakeupFor session={session} />
     </>
   );
 }
@@ -52,7 +57,7 @@ export default function WeekGrid({ ref, monday, today, sessions, onOpen }) {
           aria-labelledby={`week-${day}`}
         >
           <h3 id={`week-${day}`}>
-            {`${formatWeekday(day)} ${formatDay(day).slice(0, 5)}`}
+            {`${formatWeekday(day)} ${formatShortDay(day)}`}
             {day === today && <> <span>Hôm nay</span></>}
           </h3>
           {slots.length ? (

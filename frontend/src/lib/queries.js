@@ -86,10 +86,11 @@ export function affectedKeys(resource) {
   }
 }
 
-export async function invalidateRelated(client, resource) {
+export async function invalidateRelated(client, ...resources) {
   const seen = new Set();
   await Promise.all(
-    affectedKeys(resource)
+    resources
+      .flatMap(affectedKeys)
       .filter((key) => {
         const encoded = JSON.stringify(key);
         if (seen.has(encoded)) return false;
