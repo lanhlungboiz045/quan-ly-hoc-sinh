@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { createMemoryRouter, Link, Outlet, RouterProvider } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import AttendanceSessionPage from "../../src/features/attendance/AttendanceSessionPage.jsx";
 import { SessionContext } from "../../src/lib/session.js";
@@ -19,18 +19,44 @@ function renderPage(notify, path = "/attendance?session=1") {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
-  return render(
+  // useBlocker chỉ chạy trong data router. Có sẵn một trang phía trước để thử nút Back.
+  const router = createMemoryRouter(
+    [{
+      element: <><Link to="/today">Hôm nay</Link><Outlet /></>,
+      children: [
+        { path: "/attendance", element: <AttendanceSessionPage /> },
+        { path: "/today", element: <p>Trang Hôm nay</p> },
+        { path: "/schedules", element: <p>Trang Lịch học</p> },
+      ],
+    }],
+    { initialEntries: ["/schedules", path], initialIndex: 1 },
+  );
+  const view = render(
     <QueryClientProvider client={queryClient}>
       <SessionContext.Provider value={{ user: { id: 2, role: "TEACHER" }, notify }}>
-        <MemoryRouter initialEntries={[path]}>
-          <Routes>
-            <Route path="/attendance" element={<AttendanceSessionPage />} />
-            <Route path="/today" element={<p>Trang Hôm nay</p>} />
-          </Routes>
-        </MemoryRouter>
+        <RouterProvider router={router} />
       </SessionContext.Provider>
     </QueryClientProvider>,
   );
+  return { ...view, router, queryClient };
+}
+
+const twoSessions = [
+  { id: 1, class_id: 3, class_name: "Toán 8", starts_at: "2026-12-10T19:00:00", ends_at: "2026-12-10T20:00:00" },
+  { id: 2, class_id: 3, class_name: "Toán 8", starts_at: "2026-12-12T19:00:00", ends_at: "2026-12-12T20:00:00" },
+];
+const discardDialog = () => screen.queryByRole("dialog", { name: "Bỏ thay đổi chưa lưu?" });
+const presentButton = () => screen.getByRole("button", { name: "Có mặt" });
+
+async function markPresent(user) {
+  await screen.findByText("Nguyễn An");
+  await user.click(presentButton());
+}
+
+function closeTab() {
+  const event = new Event("beforeunload", { cancelable: true });
+  window.dispatchEvent(event);
+  return event;
 }
 
 describe("AttendanceSessionPage", () => {
@@ -83,6 +109,107 @@ describe("AttendanceSessionPage", () => {
     await user.click(screen.getByRole("button", { name: "Hủy" }));
     expect(screen.queryByRole("dialog", { name: "Bỏ thay đổi chưa lưu?" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Có mặt" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("asks exactly once when switching session, then opens the other session without the old marks", async () => {
+    const user = userEvent.setup();
+    api.listResource.mockResolvedValue(twoSessions);
+    const { router } = renderPage(vi.fn());
+    await markPresent(user);
+
+    await user.click(screen.getByRole("button", { name: "Buổi sau" }));
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    expect(discardDialog()).toHaveTextContent("Chuyển sang buổi khác sẽ bỏ các thay đổi đó.");
+    await user.click(screen.getByRole("button", { name: "Bỏ thay đổi" }));
+
+    await waitFor(() => expect(router.state.location.search).toBe("?session=2"));
+    await screen.findByText("Nguyễn An");
+    expect(discardDialog()).not.toBeInTheDocument();
+    expect(presentButton()).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it.each([
+    ["a link", (user) => user.click(screen.getByRole("link", { name: "Hôm nay" })), "Trang Hôm nay"],
+    ["browser Back", (_user, router) => act(() => router.navigate(-1)), "Trang Lịch học"],
+  ])("asks before unsaved marks are lost through %s", async (_case, leave, destination) => {
+    const user = userEvent.setup();
+    const { router } = renderPage(vi.fn());
+    await markPresent(user);
+
+    await leave(user, router);
+    expect(await screen.findByRole("dialog", { name: "Bỏ thay đổi chưa lưu?" })).toHaveTextContent("Rời trang này sẽ bỏ các thay đổi đó.");
+    await user.click(screen.getByRole("button", { name: "Hủy" }));
+    await waitFor(() => expect(discardDialog()).not.toBeInTheDocument());
+    expect(router.state.location.pathname).toBe("/attendance");
+    expect(presentButton()).toHaveAttribute("aria-pressed", "true");
+
+    await leave(user, router);
+    await user.click(await screen.findByRole("button", { name: "Bỏ thay đổi" }));
+    expect(await screen.findByText(destination)).toBeInTheDocument();
+    expect(discardDialog()).not.toBeInTheDocument();
+  });
+
+  it("asks before browser Back returns to another session", async () => {
+    const user = userEvent.setup();
+    api.listResource.mockResolvedValue(twoSessions);
+    const { router } = renderPage(vi.fn());
+    await screen.findByText("Nguyễn An");
+    await user.click(screen.getByRole("button", { name: "Buổi sau" }));
+    await waitFor(() => expect(router.state.location.search).toBe("?session=2"));
+    await markPresent(user);
+
+    await act(() => router.navigate(-1));
+    await user.click(await screen.findByRole("button", { name: "Bỏ thay đổi" }));
+    await waitFor(() => expect(router.state.location.search).toBe("?session=1"));
+  });
+
+  it("leaves without asking when nothing is unsaved", async () => {
+    const user = userEvent.setup();
+    renderPage(vi.fn());
+    await screen.findByText("Nguyễn An");
+    expect(closeTab().defaultPrevented).toBe(false);
+
+    await user.click(screen.getByRole("link", { name: "Hôm nay" }));
+    expect(await screen.findByText("Trang Hôm nay")).toBeInTheDocument();
+  });
+
+  it("guards closing the tab only while marks are unsaved, and leaves freely after saving", async () => {
+    const user = userEvent.setup();
+    api.saveAttendanceSession.mockResolvedValue({ records: [{ enrollment_id: 11, status: "PRESENT", note: "" }] });
+    renderPage(vi.fn());
+    await markPresent(user);
+    expect(closeTab().defaultPrevented).toBe(true);
+
+    await user.click(screen.getByRole("button", { name: "Lưu buổi học" }));
+    await screen.findByRole("button", { name: "Đã lưu" });
+    expect(closeTab().defaultPrevented).toBe(false);
+    await user.click(screen.getByRole("link", { name: "Hôm nay" }));
+    expect(await screen.findByText("Trang Hôm nay")).toBeInTheDocument();
+  });
+
+  it("continues to the chosen page when a save finishes while the question is open", async () => {
+    const user = userEvent.setup();
+    let finish;
+    api.saveAttendanceSession.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    renderPage(vi.fn());
+    await markPresent(user);
+    await user.click(screen.getByRole("button", { name: "Lưu buổi học" }));
+    await user.click(screen.getByRole("link", { name: "Hôm nay" }));
+    expect(discardDialog()).toBeInTheDocument();
+
+    await act(async () => finish({ records: [{ enrollment_id: 11, status: "PRESENT", note: "" }] }));
+    expect(await screen.findByText("Trang Hôm nay")).toBeInTheDocument();
+  });
+
+  it("returns to Today without asking when the session is deleted while marks are unsaved", async () => {
+    const user = userEvent.setup();
+    const { queryClient } = renderPage(vi.fn());
+    await markPresent(user);
+
+    api.getAttendanceSession.mockRejectedValue(Object.assign(new Error("Không tìm thấy buổi học."), { status: 404 }));
+    await act(() => queryClient.invalidateQueries({ queryKey: ["attendance-session"] }));
+    expect(await screen.findByText("Trang Hôm nay")).toBeInTheDocument();
+    expect(discardDialog()).not.toBeInTheDocument();
   });
 
   it("returns to Today when no session is given", async () => {

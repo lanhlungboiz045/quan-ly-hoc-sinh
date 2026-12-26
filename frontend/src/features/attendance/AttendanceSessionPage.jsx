@@ -1,6 +1,6 @@
 import { rules } from "../../../../shared/validation.js";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Navigate, useSearchParams } from "react-router-dom";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Navigate, useBlocker, useLocation, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getAttendanceSession, listResource, saveAttendanceSession } from "../../api.js";
 import { formatDateTime } from "../../lib/clock.js";
@@ -29,10 +29,10 @@ const shortcutKeys = ["1", "2", "3", "4"];
 export default function AttendanceSessionPage() {
   const { notify } = useSession();
   const [searchParams, setSearchParams] = useSearchParams();
+  const { pathname } = useLocation();
   const queryClient = useQueryClient();
   // Nháp tách khỏi cache server: tải lại ngầm không ghi đè thao tác chưa lưu.
   const [edited, setEdited] = useState(null);
-  const [pendingScheduleId, setPendingScheduleId] = useState(null);
   const scheduleId = searchParams.get("session") || "";
   const setScheduleId = useCallback((id) => setSearchParams({ session: id }), [setSearchParams]);
 
@@ -89,6 +89,31 @@ export default function AttendanceSessionPage() {
     if (sessionQuery.error) notify(sessionQuery.error.message, "error");
   }, [sessionQuery.error, notify]);
 
+  // Chỉ 404 của chính buổi học mới có nghĩa là buổi không còn.
+  const sessionGone = !scheduleId || sessionQuery.error?.status === 404;
+  // Đọc qua ref cập nhật trong layout effect: <Navigate> tự động chạy ngay sau đó phải thấy giá trị mới nhất.
+  const guarded = useRef(false);
+  useLayoutEffect(() => {
+    guarded.current = dirty && !sessionGone;
+  }, [dirty, sessionGone]);
+  // Một chỗ hỏi duy nhất cho mọi cách rời buổi đang mở: sang màn khác, đổi buổi, nút Back.
+  const blocker = useBlocker(useCallback(({ currentLocation, nextLocation }) => {
+    const sessionOf = ({ search }) => new URLSearchParams(search).get("session");
+    return guarded.current
+      && (nextLocation.pathname !== currentLocation.pathname || sessionOf(nextLocation) !== sessionOf(currentLocation));
+  }, []));
+  // Hết thay đổi chưa lưu (người dùng bỏ, hoặc lượt lưu đang chạy vừa xong) thì đi tiếp.
+  useEffect(() => {
+    if (blocker.state === "blocked" && !dirty) blocker.proceed();
+  }, [blocker, dirty]);
+
+  useEffect(() => {
+    if (!dirty) return undefined;
+    const warn = (event) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
   // Tải lại danh sách lịch nhiều nhất một lần cho mỗi buổi được mở, để không lặp mãi.
   const { isFetching: schedulesFetching, refetch: refetchSchedules } = schedulesQuery;
   const refetchedFor = useRef("");
@@ -124,19 +149,6 @@ export default function AttendanceSessionPage() {
 
   function changeSchedule(nextId) {
     if (busy || nextId === scheduleId) return;
-    if (dirty) {
-      setPendingScheduleId(nextId);
-      return;
-    }
-    setEdited(null);
-    setScheduleId(nextId);
-  }
-
-  function confirmDiscardAndSwitch() {
-    if (!pendingScheduleId) return;
-    const nextId = pendingScheduleId;
-    setPendingScheduleId(null);
-    setEdited(null);
     setScheduleId(nextId);
   }
 
@@ -159,8 +171,7 @@ export default function AttendanceSessionPage() {
     updateStatus(Number(row.dataset.enrollment), ATTENDANCE_STATUSES[index]);
   }
 
-  // Chỉ 404 của chính buổi học mới có nghĩa là buổi không còn.
-  if (!scheduleId || sessionQuery.error?.status === 404) return <Navigate to="/today" replace />;
+  if (sessionGone) return <Navigate to="/today" replace />;
 
   if (schedulesQuery.isPending)
     return (
@@ -298,14 +309,15 @@ export default function AttendanceSessionPage() {
           Mẹo: chọn trạng thái bằng phím 1–4 sau khi bấm vào một nút trạng thái. Nghỉ có phép không bị tính vào mẫu số chuyên cần.
         </p>
       )}
-      {pendingScheduleId && (
+      {blocker.state === "blocked" && dirty && (
         <ConfirmDialog
           title="Bỏ thay đổi chưa lưu?"
-          description="Buổi học này có thay đổi điểm danh chưa lưu. Chuyển sang buổi khác sẽ bỏ các thay đổi đó."
+          description={`Buổi học này có thay đổi điểm danh chưa lưu. ${
+            blocker.location.pathname === pathname ? "Chuyển sang buổi khác" : "Rời trang này"
+          } sẽ bỏ các thay đổi đó.`}
           confirmLabel="Bỏ thay đổi"
-          busy={busy}
-          onCancel={() => setPendingScheduleId(null)}
-          onConfirm={confirmDiscardAndSwitch}
+          onCancel={() => blocker.reset()}
+          onConfirm={() => setEdited(null)}
         />
       )}
     </section>
