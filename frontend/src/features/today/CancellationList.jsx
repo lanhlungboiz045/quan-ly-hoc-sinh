@@ -38,7 +38,7 @@ function RowActions({ row, busy, onPress, onNotified, onMakeup, onSkipMakeup }) 
  * fallbackRef: nơi nhận tiêu điểm khi buổi cuối cùng xong và cả mục này biến mất.
  * paused: biểu mẫu xếp bù đang mở và tự giữ tiêu điểm của nó.
  */
-export default function CancellationList({ rows, busy, paused, fallbackRef,onNotified, onMakeup, onSkipMakeup }) {
+export default function CancellationList({ rows, busy, paused, fallbackRef, onNotified, onMakeup, onSkipMakeup }) {
   const headingRef = useRef(null);
   // Nút vừa bấm và các dòng nên nhận tiêu điểm sau đó, theo thứ tự ưu tiên.
   const pressed = useRef(null);

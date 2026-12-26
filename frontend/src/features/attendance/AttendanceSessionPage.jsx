@@ -54,6 +54,8 @@ export default function AttendanceSessionPage() {
     enabled: Boolean(scheduleId),
     // Mất mạng thì báo lỗi ngay, không treo chờ có mạng: nút Tải lại phải luôn có kết quả.
     networkMode: "always",
+    // "always" tắt luôn việc tự tải lại khi có mạng trở lại, nên phải bật riêng.
+    refetchOnReconnect: true,
   });
   const session = sessionQuery.data || null;
   const roster = session?.roster || [];

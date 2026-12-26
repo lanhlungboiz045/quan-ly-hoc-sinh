@@ -372,6 +372,21 @@ describe("AttendanceSessionPage", () => {
     expect(screen.queryByText("Trang Hôm nay")).not.toBeInTheDocument();
   });
 
+  it("loads the sheet once the network is back after it failed offline", async () => {
+    api.getAttendanceSession.mockRejectedValueOnce(new Error("Không thể kết nối máy chủ."));
+    renderPage(vi.fn());
+    expect(await screen.findByText(/Không tải được sổ điểm danh/)).toBeInTheDocument();
+    try {
+      act(() => onlineManager.setOnline(false));
+      expect(screen.queryByText("Nguyễn An")).not.toBeInTheDocument();
+    } finally {
+      act(() => onlineManager.setOnline(true));
+    }
+
+    expect(await screen.findByText("Nguyễn An")).toBeInTheDocument();
+    expect(screen.queryByText(/Không tải được sổ điểm danh/)).not.toBeInTheDocument();
+  });
+
   it.each([
     ["has other sessions", [{ id: 5, class_id: 4, class_name: "Văn 9", starts_at: "2026-12-11T19:00:00" }]],
     ["is empty", []],
