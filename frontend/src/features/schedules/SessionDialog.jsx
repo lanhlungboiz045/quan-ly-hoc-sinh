@@ -10,6 +10,7 @@ import { MakeupFor, SessionStatus } from "./WeekGrid.jsx";
 
 function CancelledStatus({ session, makeupPath }) {
   const { cancelled_by_name: reporter, makeup } = session;
+  const makeupTime = makeup && `ngày ${formatShortDay(makeup.starts_at)} lúc ${formatTime(makeup.starts_at)}`;
   return (
     <>
       <span className="week-status">
@@ -18,12 +19,15 @@ function CancelledStatus({ session, makeupPath }) {
       </span>
       <p>{session.cancel_notified ? "Đã báo phụ huynh" : "Chưa báo phụ huynh"}</p>
       {makeup ? (
-        <p>
-          {/* Thay mục lịch sử của buổi nghỉ: Quay lại về tuần đang xem, không mở lại hộp thoại này. */}
-          <Link to={makeupPath} replace>
-            {`Bù ngày ${formatShortDay(makeup.starts_at)} lúc ${formatTime(makeup.starts_at)}`}
-          </Link>
-        </p>
+        <>
+          <p>
+            {/* Thay mục lịch sử của buổi nghỉ: Quay lại về tuần đang xem, không mở lại hộp thoại này. */}
+            <Link to={makeupPath} replace>
+              {makeup.cancelled ? `Buổi bù ${makeupTime} cũng nghỉ` : `Bù ${makeupTime}`}
+            </Link>
+          </p>
+          <p className="muted">Muốn hoàn tác hay xóa, hãy xóa buổi bù trước.</p>
+        </>
       ) : (
         <p>{session.makeup_skipped ? "Không cần bù" : <span className="week-status is-warning">Chưa xếp bù</span>}</p>
       )}
@@ -152,7 +156,7 @@ export default function SessionDialog({ session, today, busy, makeupPath, onClos
         <ConfirmDialog
           {...question}
           title="Xóa buổi học?"
-          description={`${name} sẽ bị xóa và không thể khôi phục.`}
+          description={`${name} sẽ bị xóa và không thể khôi phục.${session.cancelled && !session.cancel_notified ? " Phụ huynh chưa được báo nghỉ buổi này." : ""}`}
           onConfirm={() => answer(actions.remove(session))}
         />
       )}
@@ -167,7 +171,7 @@ export default function SessionDialog({ session, today, busy, makeupPath, onClos
         <ConfirmDialog
           {...question}
           title="Hoàn tác báo nghỉ?"
-          description={`${name} sẽ trở lại lịch học.${session.cancel_notified ? " Phụ huynh đã được báo nghỉ, hãy báo lại cho họ." : ""}`}
+          description={`${name} sẽ trở lại lịch học.${session.cancel_notified ? ` Phụ huynh đã được báo nghỉ, hãy ${admin ? "" : "nhờ quản lý "}báo lại cho họ.` : ""}`}
           confirmLabel="Hoàn tác báo nghỉ"
           busyLabel="Đang hoàn tác…"
           onConfirm={() => answer(actions.restore(session))}

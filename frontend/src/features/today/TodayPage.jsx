@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getTodayOverview, markAbsenceNotified, undoAbsenceNotified } from "../../api.js";
@@ -65,6 +65,21 @@ export default function TodayPage() {
   // Biểu mẫu xếp bù đang mở; null là đang đóng.
   const [form, setForm] = useState(null);
   const actions = useSessionActions({ onDone: () => setForm(null) });
+  // Người khác vừa xếp bù hoặc xử lý xong buổi đó: biểu mẫu không còn việc để làm.
+  // Đang lưu thì chờ kết quả: có thể chính lần lưu này đã xếp bù.
+  const settledElsewhere =
+    Boolean(form && data) && !actions.busy && !data.cancellations?.some((row) => row.id === form.makeup_for && !row.makeup);
+  useEffect(() => {
+    if (!settledElsewhere) return;
+    setForm(null);
+    notify("Buổi nghỉ này vừa được xử lý ở nơi khác.", "error");
+  }, [settledElsewhere, notify]);
+
+  async function saveMakeup(values) {
+    const error = await actions.save(values);
+    // Máy chủ từ chối vì buổi nghỉ vừa đổi, và đã báo rõ lý do.
+    if (error?.status === 409) setForm(null);
+  }
 
   if (!data) {
     return isError ? (
@@ -81,8 +96,6 @@ export default function TodayPage() {
   }
 
   const { date, sessions, next_session: nextSession, unfinished, absences, cancellations, tuition } = data;
-  // Người khác vừa xếp bù hoặc xử lý xong buổi đó: biểu mẫu không còn việc để làm.
-  if (form && !cancellations?.some((row) => row.id === form.makeup_for && !row.makeup)) setForm(null);
 
   return (
     <div className="today-page">
@@ -131,7 +144,7 @@ export default function TodayPage() {
         />
       )}
       {tuition && <TuitionSummary tuition={tuition} />}
-      {form && <SessionFormDialog form={form} busy={actions.busy} onClose={() => setForm(null)} onSubmit={actions.save} />}
+      {form && <SessionFormDialog form={form} busy={actions.busy} onClose={() => setForm(null)} onSubmit={saveMakeup} />}
     </div>
   );
 }

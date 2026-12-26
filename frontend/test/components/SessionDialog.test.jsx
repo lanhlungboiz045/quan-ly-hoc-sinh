@@ -139,6 +139,7 @@ describe("SessionDialog", () => {
     expect(opened).not.toHaveTextContent("Nghỉ ·");
     expect(opened).toHaveTextContent("Đã báo phụ huynh");
     for (const name of ["Xếp buổi bù", "Hoàn tác báo nghỉ", "Xóa"]) expect(within(opened).getByRole("button", { name })).toBeEnabled();
+    expect(opened).not.toHaveTextContent("hãy xóa buổi bù trước");
     await press(user, "Không cần bù");
     expect(api.setMakeupSkipped).toHaveBeenLastCalledWith(1, true);
     await press(user, "Cần dạy bù");
@@ -281,6 +282,7 @@ describe("SessionDialog", () => {
     const { user, router } = renderPage(["/today", `${week}&class=3&session=1`]);
     const opened = await dialog();
     expect(within(opened).getAllByRole("button").map((button) => button.textContent)).toEqual(["Đóng"]);
+    expect(opened).toHaveTextContent("Muốn hoàn tác hay xóa, hãy xóa buổi bù trước.");
     await user.click(within(opened).getByRole("link", { name: "Bù ngày 02/01 lúc 17:30" }));
     expect(path(router)).toBe("/schedules?week=2026-12-28&class=3&session=5");
     const other = await screen.findByText("Bù cho 24/12", { selector: "[role=dialog] *" });
@@ -305,6 +307,38 @@ describe("SessionDialog", () => {
     await press(user, "Hoàn tác báo nghỉ", await dialog("Hoàn tác báo nghỉ?"));
     expect(await within(await dialog()).findByRole("link", { name: "Điểm danh" })).toBeInTheDocument();
     expect(api.restoreSession).toHaveBeenCalledWith(1);
+  });
+
+  it("asks a teacher to have the admin tell parents again when undoing", async () => {
+    sessions = [{ ...off, cancel_notified: true }];
+    const { user } = renderPage(undefined, { role: "TEACHER" });
+    await press(user, "Hoàn tác báo nghỉ");
+    const question = await dialog("Hoàn tác báo nghỉ?");
+    expect(question).toHaveTextContent("Phụ huynh đã được báo nghỉ, hãy nhờ quản lý báo lại cho họ.");
+    expect(question).not.toHaveTextContent("hãy báo lại cho họ");
+  });
+
+  it.each([
+    ["a cancelled session parents were not told about", off, true],
+    ["a cancelled session parents were told about", { ...off, cancel_notified: true }, false],
+    ["a planned session", math, false],
+  ])("says that parents were not told only when deleting %s", async (_name, session, warned) => {
+    sessions = [session];
+    const { user } = renderPage();
+    await press(user, "Xóa");
+    const question = await dialog("Xóa buổi học?");
+    expect(question).toHaveTextContent("sẽ bị xóa và không thể khôi phục.");
+    expect(question.textContent.includes("Phụ huynh chưa được báo nghỉ buổi này.")).toBe(warned);
+  });
+
+  it("says when the makeup was cancelled too, still linking to it", async () => {
+    sessions = [{ ...off, makeup: { id: 5, starts_at: makeup.starts_at, cancelled: true } }, { ...makeup, cancelled: true }];
+    const { user, router } = renderPage();
+    const opened = await dialog();
+    expect(screen.getByRole("button", { name: /Nghỉ · buổi bù 02\/01 cũng nghỉ/ })).toBeInTheDocument();
+    await user.click(within(opened).getByRole("link", { name: "Buổi bù ngày 02/01 lúc 17:30 cũng nghỉ" }));
+    expect(path(router)).toBe("/schedules?week=2026-12-28&session=5");
+    expect(await within(await dialog()).findByRole("button", { name: "Xếp buổi bù" })).toBeInTheDocument();
   });
 
   it("refreshes the dialog after a conflict and shows the server message", async () => {

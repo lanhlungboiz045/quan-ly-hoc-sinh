@@ -474,6 +474,97 @@ describe("TodayPage", () => {
       expect(notify).toHaveBeenCalledTimes(1);
     });
 
+    it("undoes a no-makeup choice from the toast after the row has left the list", async () => {
+      const user = userEvent.setup();
+      rows = [{ ...cancelled, cancel_notified: true }];
+      const { notify } = renderPage();
+      await user.click(await inRow("Không cần bù"));
+      await waitFor(() => expect(screen.queryByRole("heading", { name: title })).not.toBeInTheDocument());
+      expect(notify).toHaveBeenCalledExactlyOnceWith(
+        "Đã ghi buổi này không cần bù.", "success", { label: "Hoàn tác", onClick: expect.any(Function) },
+      );
+
+      act(() => notify.mock.calls[0][2].onClick());
+      expect(await inRow("Xếp buổi bù")).toBeInTheDocument();
+      expect(api.setMakeupSkipped).toHaveBeenLastCalledWith(7, false);
+      expect(notify).toHaveBeenCalledTimes(1);
+    });
+
+    it("waits for the running action before undoing a no-makeup choice", async () => {
+      const user = userEvent.setup();
+      const { notify } = renderPage();
+      await user.click(await inRow("Không cần bù"));
+      await within(await row()).findByText("✓ Không cần bù");
+      const request = deferred();
+      api.markCancelNotified.mockReturnValueOnce(request.promise);
+      await waitFor(async () => expect(await inRow("Đã báo phụ huynh")).toBeEnabled());
+      await user.click(await inRow("Đã báo phụ huynh"));
+      await act(async () => notify.mock.calls[0][2].onClick());
+      expect(api.setMakeupSkipped).toHaveBeenCalledTimes(1);
+      await act(async () => request.resolve());
+      await waitFor(() => expect(api.setMakeupSkipped).toHaveBeenLastCalledWith(7, false));
+    });
+
+    it("says when the makeup was cancelled too", async () => {
+      rows = [{ ...cancelled, makeup: { id: 20, starts_at: "2027-01-02T17:30:00", cancelled: true } }];
+      renderPage();
+      const status = within(await row()).getByText("Buổi bù 02/01 cũng nghỉ");
+      expect(status).not.toHaveClass("is-done");
+      expect(within(await row()).queryByRole("button", { name: "Xếp buổi bù" })).not.toBeInTheDocument();
+    });
+
+    describe("a makeup form whose session was settled elsewhere", () => {
+      const elsewhere = "Buổi nghỉ này vừa được xử lý ở nơi khác.";
+      const openForm = async (user) => {
+        await user.click(await inRow("Xếp buổi bù"));
+        return screen.findByRole("dialog", { name: "Xếp buổi bù cho 24/12" });
+      };
+      const save = async (user, form) => {
+        fireEvent.change(within(form).getByLabelText("Bắt đầu"), { target: { value: "2027-01-02T17:30" } });
+        await user.click(within(form).getByRole("button", { name: "Lưu thay đổi" }));
+      };
+
+      it.each([
+        ["scheduled the makeup", () => change(7, { makeup: { id: 20, starts_at: "2027-01-03T08:00:00" } })],
+        ["undid the cancellation", async () => { rows = [secondCancelled]; }],
+      ])("closes with an explanation when someone else %s", async (_name, handleElsewhere) => {
+        const { notify, queryClient } = renderPage();
+        const form = await openForm(userEvent.setup());
+        await handleElsewhere();
+        await act(() => queryClient.invalidateQueries({ queryKey: keys.today }));
+        await waitFor(() => expect(form).not.toBeInTheDocument());
+        expect(notify).toHaveBeenCalledExactlyOnceWith(elsewhere, "error");
+      });
+
+      it("stays quiet after the user's own save, and after closing the form", async () => {
+        const user = userEvent.setup();
+        const { notify, queryClient } = renderPage();
+        const closed = await openForm(user);
+        await user.click(within(closed).getByRole("button", { name: "Hủy" }));
+        await change(7, { cancel_notified: true });
+        await act(() => queryClient.invalidateQueries({ queryKey: keys.today }));
+        const form = await openForm(user);
+        await save(user, form);
+        await waitFor(() => expect(form).not.toBeInTheDocument());
+        await waitFor(async () => expect(within(await list()).getAllByRole("listitem")).toHaveLength(1));
+        await settle();
+        expect(notify).toHaveBeenCalledExactlyOnceWith("Đã xếp buổi bù.");
+      });
+
+      it("explains it after a save that never reached the server", async () => {
+        const user = userEvent.setup();
+        api.createResource.mockImplementationOnce(async () => {
+          rows = [secondCancelled];
+          throw new Error("Mất kết nối");
+        });
+        const { notify } = renderPage();
+        const form = await openForm(user);
+        await save(user, form);
+        await waitFor(() => expect(form).not.toBeInTheDocument());
+        expect(notify.mock.calls).toEqual([["Mất kết nối", "error"], [elsewhere, "error"]]);
+      });
+    });
+
     it("schedules a makeup from the today page", async () => {
       const user = userEvent.setup();
       rows = [cancelled, { ...secondCancelled, cancel_notified: true }];
@@ -517,7 +608,9 @@ describe("TodayPage", () => {
       await user.click(within(form).getByRole("button", { name: "Lưu thay đổi" }));
 
       await waitFor(() => expect(form).not.toBeInTheDocument());
-      expect(notify).toHaveBeenLastCalledWith("Buổi nghỉ này đã có buổi bù.", "error");
+      await settle();
+      // Câu của máy chủ đã nói rõ lý do: không báo thêm lần nữa.
+      expect(notify).toHaveBeenCalledExactlyOnceWith("Buổi nghỉ này đã có buổi bù.", "error");
       expect(await row()).toHaveTextContent("✓ Bù 03/01");
     });
 

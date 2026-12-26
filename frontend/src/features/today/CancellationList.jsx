@@ -19,10 +19,13 @@ function RowActions({ row, busy, onPress, onNotified, onMakeup, onSkipMakeup }) 
     </button>
   );
   const done = (label) => <span className="session-status is-done">{label}</span>;
+  const makeupDay = row.makeup && formatShortDay(row.makeup.starts_at);
   return (
     <div className="cancellation-actions">
       {row.cancel_notified ? done("✓ Đã báo phụ huynh") : button("Đã báo phụ huynh", onNotified, true)}
-      {row.makeup && done(`✓ Bù ${formatShortDay(row.makeup.starts_at)}`)}
+      {row.makeup && !row.makeup.cancelled && done(`✓ Bù ${makeupDay}`)}
+      {/* Không nhắc xếp bù ở dòng này: còn việc thì chính buổi bù đó có dòng riêng. */}
+      {row.makeup?.cancelled && <span className="session-status">{`Buổi bù ${makeupDay} cũng nghỉ`}</span>}
       {!row.makeup && row.makeup_skipped && done("✓ Không cần bù")}
       {!row.makeup && !row.makeup_skipped && (
         <>

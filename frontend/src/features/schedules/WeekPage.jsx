@@ -158,12 +158,18 @@ export default function WeekPage() {
         setWeeklyExisting(null);
       }
       // Người dùng có thể đã đóng buổi học trong lúc chờ: khi đó không chuyển đi đâu nữa.
-      const makeupFor = id ? null : saved?.makeup_for;
-      if (String(id ?? makeupFor) !== params.session) return;
-      if (makeupFor && weekOf(saved) !== monday) show({ week: weekOf(saved) });
-      else closeSession();
+      const openedFrom = id ?? saved?.makeup_for;
+      if (openedFrom && String(openedFrom) !== params.session) return;
+      if (saved && weekOf(saved) !== monday) show({ week: weekOf(saved) });
+      else if (openedFrom) closeSession();
     },
   });
+
+  // Buổi sang tuần khác, hoặc bị bộ lọc lớp che mất, thì câu báo phải nói rõ ngày.
+  function savedMessage(saved) {
+    const hidden = classId && String(saved.class_id) !== classId;
+    return hidden || weekOf(saved) !== monday ? `Đã lưu buổi học ngày ${formatShortDay(saved.starts_at)}.` : "Đã lưu thay đổi.";
+  }
 
   async function openWeekly() {
     if (opening) return;
@@ -278,7 +284,7 @@ export default function WeekPage() {
           classes={classes || []}
           busy={actions.busy}
           onClose={() => setForm(null)}
-          onSubmit={actions.save}
+          onSubmit={(values) => actions.save(values, savedMessage)}
         />
       )}
       {weeklyExisting && (

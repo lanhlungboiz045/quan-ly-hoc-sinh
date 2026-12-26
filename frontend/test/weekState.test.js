@@ -38,6 +38,7 @@ test("status text covers every state", () => {
   const cancelled = { ...session, cancelled: true };
   const cases = [
     [{ ...cancelled, makeup: { id: 9, starts_at: "2027-01-02T08:00:00" } }, "Nghỉ · bù 02/01"],
+    [{ ...cancelled, makeup: { id: 9, starts_at: "2027-01-02T08:00:00", cancelled: true } }, "Nghỉ · buổi bù 02/01 cũng nghỉ"],
     [{ ...cancelled, makeup_skipped: true }, "Nghỉ · không cần bù"],
     [cancelled, "Nghỉ · chưa xếp bù"],
     [{ ...cancelled, student_count: 0 }, "Nghỉ · chưa xếp bù"],
@@ -58,6 +59,8 @@ test("only an unsettled cancellation needs a makeup", () => {
   assert.equal(needsMakeup({ ...session, cancelled: true }), true);
   assert.equal(needsMakeup({ ...session, cancelled: true, makeup_skipped: true }), false);
   assert.equal(needsMakeup({ ...session, cancelled: true, makeup: { id: 9, starts_at: "2027-01-02T08:00:00" } }), false);
+  // Buổi bù cũng nghỉ: chính buổi bù đó mới cần xử lý.
+  assert.equal(needsMakeup({ ...session, cancelled: true, makeup: { id: 9, starts_at: "2027-01-02T08:00:00", cancelled: true } }), false);
 });
 
 test("a makeup form keeps class, room and length, and the end follows the start past midnight", () => {

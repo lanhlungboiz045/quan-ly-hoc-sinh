@@ -225,6 +225,68 @@ describe("SchedulesPage", () => {
     expect(within(form).getByLabelText("Ghi chú")).toHaveValue("Ôn tập");
   });
 
+  describe("saving a session outside the shown week", () => {
+    const set = (form, name, value) => fireEvent.change(within(form).getByLabelText(name), { target: { value } });
+    const saveForm = async (user, form, day, className) => {
+      set(form, "Bắt đầu", `${day}T17:30`);
+      set(form, "Kết thúc", `${day}T19:00`);
+      if (className) await user.selectOptions(within(form).getByLabelText("Lớp"), className);
+      await user.click(within(form).getByRole("button", { name: "Lưu thay đổi" }));
+      await waitFor(() => expect(form).not.toBeInTheDocument());
+    };
+    const openAdd = async (user) => {
+      await screen.findByRole("option", { name: "Toán 9A" });
+      await user.click(screen.getByRole("button", { name: "Thêm buổi" }));
+      return dialog("Thêm buổi học");
+    };
+    beforeEach(() => {
+      api.createResource.mockImplementation(async (_resource, body) => ({ id: 30, ...body }));
+      api.updateResource.mockImplementation(async (_resource, id, body) => ({ id, ...body }));
+    });
+
+    it("goes to the week of an added session, keeping the filters and Back", async () => {
+      const { user, notify, router } = renderPage(["/today", `${week}&class=3&teacher=7`]);
+      await saveForm(user, await openAdd(user), "2027-01-04");
+      expect(await screen.findByRole("heading", { name: "04/01 – 10/01" })).toBeInTheDocument();
+      expect(path(router)).toBe("/schedules?week=2027-01-04&class=3&teacher=7");
+      expect(notify).toHaveBeenLastCalledWith("Đã lưu buổi học ngày 04/01.");
+      await act(() => router.navigate(-1));
+      expect(await screen.findByText("Trang Hôm nay")).toBeInTheDocument();
+    });
+
+    it("goes to the week a session was moved to, and Back returns to the old week without the dialog", async () => {
+      const { user, router } = renderPage(["/today", `${week}&class=3`]);
+      await user.click(await sessionButton());
+      await user.click(await screen.findByRole("button", { name: "Sửa" }));
+      await saveForm(user, await dialog("Sửa buổi học"), "2027-01-05");
+      await waitFor(() => expect(screen.getByRole("heading", { name: "04/01 – 10/01" })).toHaveFocus());
+      expect(path(router)).toBe("/schedules?week=2027-01-04&class=3");
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      await act(() => router.navigate(-1));
+      expect(path(router)).toBe(`${week}&class=3`);
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    it("stays in the week for a session added to it", async () => {
+      const { user, notify, router } = renderPage([week]);
+      await saveForm(user, await openAdd(user), "2026-12-30", "Toán 9A");
+      expect(path(router)).toBe(week);
+      expect(notify).toHaveBeenLastCalledWith("Đã lưu thay đổi.");
+    });
+
+    it("names the date when the class filter hides the saved session", async () => {
+      const { user, notify, router } = renderPage([`${week}&class=3`]);
+      await saveForm(user, await openAdd(user), "2027-01-04", "Văn 9");
+      expect(path(router)).toBe("/schedules?week=2027-01-04&class=3");
+      expect(await screen.findByText("Tuần 04/01 – 10/01 chưa có buổi học.")).toBeInTheDocument();
+      expect(notify).toHaveBeenLastCalledWith("Đã lưu buổi học ngày 04/01.");
+
+      await saveForm(user, await openAdd(user), "2027-01-06", "Văn 9");
+      expect(path(router)).toBe("/schedules?week=2027-01-04&class=3");
+      expect(notify).toHaveBeenLastCalledWith("Đã lưu buổi học ngày 06/01.");
+    });
+  });
+
   it("does not leave the page when Back is pressed while saving", async () => {
     const request = deferred();
     api.updateResource.mockReturnValue(request.promise);

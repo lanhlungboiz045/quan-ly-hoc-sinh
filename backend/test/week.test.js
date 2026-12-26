@@ -122,7 +122,7 @@ test("the week carries cancellation, makeup and note fields", async () => {
   assert.deepEqual((await getWeek(`?from=${FROM}`)).body.sessions, [
     {
       ...shared, id: session.id, starts_at: "2026-12-28T17:30:00", ends_at: "2026-12-28T23:59:00", location: "Phòng 1", notes: "Ôn tập",
-      cancelled: true, cancelled_by_name: "Cô Hà", cancel_notified: true, makeup: { id: makeup.id, starts_at: "2026-12-30T17:30:00" }, makeup_for: null,
+      cancelled: true, cancelled_by_name: "Cô Hà", cancel_notified: true, makeup: { id: makeup.id, starts_at: "2026-12-30T17:30:00", cancelled: false }, makeup_for: null,
     },
     {
       ...shared, id: makeup.id, starts_at: "2026-12-30T17:30:00", ends_at: "2026-12-30T23:59:00", location: "", notes: "",

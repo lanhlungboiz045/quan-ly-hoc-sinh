@@ -9,19 +9,19 @@ Sau khi đăng nhập, cả hai vai trò vào trang Hôm nay:
 - **Buổi học**: các buổi trong ngày, mỗi buổi có nút mở thẳng sổ điểm danh. Ngày hiện cạnh tiêu đề là ngày của máy chủ và tự cập nhật khi quay lại tab. Buổi đã báo nghỉ vẫn hiện nhưng không điểm danh được. Ngày không có buổi nào dạy thì hiện buổi kế tiếp để xem trước.
 - **Buổi trước chưa điểm danh xong**: buổi còn thiếu điểm danh trong 7 ngày trước hôm nay, không tính buổi nghỉ.
 - **Vắng cần báo phụ huynh** (chỉ quản lý): mọi lượt "Vắng" chưa báo, không giới hạn ngày, cũ nhất trước, kèm tên phụ huynh và số điện thoại liên hệ. "Nghỉ có phép" và "Đi trễ" không vào danh sách. Gọi hoặc nhắn xong thì bấm "Đã báo"; bấm "Hoàn tác" trên thông báo nếu bấm nhầm. Ứng dụng không tự gửi tin. Đổi trạng thái điểm danh của một lượt sẽ xóa dấu "Đã báo" của lượt đó.
-- **Buổi nghỉ cần xử lý** (chỉ quản lý): buổi nghỉ chưa báo phụ huynh hoặc chưa xếp bù, không giới hạn ngày. Bấm "Đã báo phụ huynh" sau khi đã gọi hoặc nhắn, rồi chọn "Xếp buổi bù" hoặc "Không cần bù"; xong cả hai việc thì buổi đó rời danh sách.
+- **Buổi nghỉ cần xử lý** (chỉ quản lý): buổi nghỉ chưa báo phụ huynh hoặc chưa xếp bù, không giới hạn ngày. Bấm "Đã báo phụ huynh" sau khi đã gọi hoặc nhắn, rồi chọn "Xếp buổi bù" hoặc "Không cần bù"; xong cả hai việc thì buổi đó rời danh sách. Bấm nhầm "Đã báo phụ huynh" hay "Không cần bù" thì bấm "Hoàn tác" trên thông báo.
 - **Học phí tháng này** (chỉ quản lý): số em còn nợ và số lớp chưa tạo học phí.
 
 Màn điểm danh không có mục riêng trên thanh bên: mở từ một buổi học ở trang Hôm nay, bấm vào buổi đó trong Lịch học rồi chọn "Điểm danh", hoặc mở từ trang lớp (nút "Điểm danh" ở đầu trang, ngày trong thẻ Chuyên cần, buổi trong thẻ Lịch học). Rời màn này khi còn thay đổi chưa lưu thì ứng dụng hỏi lại trước.
 
 ## Lịch học
 
-Mục Lịch học hiện từng tuần, bắt đầu từ thứ Hai: màn rộng là lưới bảy cột, buổi cùng giờ nằm cùng hàng; điện thoại và máy tính bảng là danh sách theo ngày. Chuyển bằng "Tuần trước", "Tuần sau", "Tuần này" hoặc chọn một ngày; lọc được theo lớp, quản lý lọc được thêm theo giáo viên. "Thêm buổi" tạo một buổi, "Tạo lịch theo tuần" tạo nhiều buổi lặp lại một lần.
+Mục Lịch học hiện từng tuần, bắt đầu từ thứ Hai: màn rộng là lưới bảy cột, buổi cùng giờ nằm cùng hàng; điện thoại và máy tính bảng là danh sách theo ngày. Chuyển bằng "Tuần trước", "Tuần sau", "Tuần này" hoặc chọn một ngày; lọc được theo lớp, quản lý lọc được thêm theo giáo viên. "Thêm buổi" tạo một buổi; thêm hay dời một buổi sang tuần khác thì lịch chuyển tới tuần đó. "Tạo lịch theo tuần" tạo nhiều buổi lặp lại một lần.
 
 Bấm vào một buổi để điểm danh, sửa, xóa hoặc báo nghỉ:
 
 - **Báo nghỉ**: báo từng buổi một; đánh dấu "Không cần dạy bù" nếu là ngày lễ. Buổi nghỉ không điểm danh được, không bị nhắc và không tính vào chuyên cần; học phí không đổi. Bấm "Hoàn tác báo nghỉ" nếu báo nhầm.
-- **Xếp buổi bù**: mỗi buổi nghỉ có tối đa một buổi bù, cùng lớp với buổi nghỉ. Lịch ghi "Nghỉ · bù …" ở buổi nghỉ và "Bù cho …" ở buổi bù. Đã xếp bù thì phải xóa buổi bù trước khi hoàn tác hay xóa buổi nghỉ. Nếu buổi bù cũng phải nghỉ thì xếp bù tiếp cho chính buổi bù đó.
+- **Xếp buổi bù**: mỗi buổi nghỉ có tối đa một buổi bù, cùng lớp với buổi nghỉ. Lịch ghi "Nghỉ · bù …" ở buổi nghỉ và "Bù cho …" ở buổi bù. Đã xếp bù thì phải xóa buổi bù trước khi hoàn tác hay xóa buổi nghỉ. Nếu buổi bù cũng phải nghỉ thì buổi nghỉ gốc ghi "Nghỉ · buổi bù … cũng nghỉ", và xếp bù tiếp cho chính buổi bù đó.
 - **Buổi đã có điểm danh** thì không báo nghỉ được. Nếu điểm danh nhầm buổi, quản lý bấm "Xóa điểm danh buổi này" rồi mới báo nghỉ; điểm danh đã xóa không khôi phục được.
 
 ## Trang lớp
@@ -174,7 +174,7 @@ Hiện frontend gọi API cùng origin và backend đặt cookie `SameSite=Lax`;
 
 PostgreSQL trên Supabase là nguồn dữ liệu runtime. Dùng công cụ backup/export của Supabase và kiểm tra khả năng khôi phục định kỳ. Không lưu database production trên filesystem của Render.
 
-Sao lưu trước khi deploy bản có báo nghỉ và buổi bù: lần khởi động đầu tiên, backend tự nâng database lên phiên bản 6. Lần nâng này chỉ thêm cột vào bảng `schedules`, không đổi hay xóa dữ liệu cũ.
+Sao lưu trước khi deploy bản có báo nghỉ và buổi bù: lần khởi động đầu tiên, backend tự nâng database lên phiên bản 6. Lần nâng này chỉ thêm cột và một chỉ mục vào bảng `schedules`, không đổi hay xóa dữ liệu cũ.
 
 ## Kiểm tra
 

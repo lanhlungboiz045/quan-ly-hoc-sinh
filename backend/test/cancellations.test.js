@@ -110,9 +110,15 @@ test("a session carries its cancellation state and makeup links", async () => {
   const makeup = await addMakeup(session, math);
   assert.equal(makeup.makeup_for, session.id);
   assert.deepEqual(await store.getSession(session.id), {
-    ...plain, cancelled: true, cancelled_by_name: "Quản lý", makeup: { id: makeup.id, starts_at: "2026-12-28T17:30:00" },
+    ...plain, cancelled: true, cancelled_by_name: "Quản lý", makeup: { id: makeup.id, starts_at: "2026-12-28T17:30:00", cancelled: false },
   });
   assert.deepEqual((await store.getSession(makeup.id)).makeup_for, { id: session.id, starts_at: "2026-12-24T17:30:00" });
+
+  // Buổi bù cũng nghỉ, rồi được hoàn tác.
+  await cancel(makeup);
+  assert.equal((await store.getSession(session.id)).makeup.cancelled, true);
+  await ok("DELETE", `/schedules/${makeup.id}/cancel`);
+  assert.equal((await store.getSession(session.id)).makeup.cancelled, false);
 });
 
 test("a makeup keeps its location and notes", async () => {

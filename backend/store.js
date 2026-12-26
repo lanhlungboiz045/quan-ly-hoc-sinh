@@ -117,7 +117,8 @@ export function createStore(db, { today = localDateString, now = localNow } = {}
         sc.cancelled_at IS NOT NULL AS cancelled,
         (SELECT u.display_name FROM users u WHERE u.id = sc.cancelled_by) AS cancelled_by_name,
         sc.cancel_notified_at IS NOT NULL AS cancel_notified, sc.makeup_skipped,
-        (SELECT json_build_object('id', m.id, 'starts_at', m.starts_at) FROM schedules m WHERE m.makeup_for = sc.id) AS makeup,
+        (SELECT json_build_object('id', m.id, 'starts_at', m.starts_at, 'cancelled', m.cancelled_at IS NOT NULL)
+          FROM schedules m WHERE m.makeup_for = sc.id) AS makeup,
         (SELECT json_build_object('id', o.id, 'starts_at', o.starts_at) FROM schedules o WHERE o.id = sc.makeup_for) AS makeup_for
       FROM schedules sc JOIN classes c ON c.id = sc.class_id
       LEFT JOIN enrollments e ON e.class_id = sc.class_id AND e.joined_on <= ${day}::date

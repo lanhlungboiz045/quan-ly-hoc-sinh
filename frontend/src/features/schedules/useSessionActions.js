@@ -18,8 +18,9 @@ import { useSession } from "../../lib/session.js";
 import { toResourcePayload } from "../resources/formValues.js";
 
 // onDone(id, saved): đã lưu, xóa hay tạo xong và lịch đã tải lại; id là buổi vừa sửa hay xóa, không có khi vừa tạo buổi mới.
+// saved là nội dung vừa gửi của biểu mẫu một buổi, chỉ có khi lưu bằng save.
 // Báo nghỉ, hoàn tác, chọn không cần bù và xóa điểm danh không gọi onDone: hộp thoại còn mở để làm tiếp.
-// Các việc có câu hỏi lại trả về promise xong khi lịch đã tải lại: null nếu được, lỗi nếu không.
+// save và các việc có câu hỏi lại trả về promise xong khi lịch đã tải lại: null nếu được, lỗi nếu không.
 export default function useSessionActions({ onDone }) {
   const { notify } = useSession();
   const client = useQueryClient();
@@ -51,24 +52,26 @@ export default function useSessionActions({ onDone }) {
 
   // Chạy từ thông báo, có thể sau khi đã rời trang. Thông báo đóng ngay khi bấm nên không bấm lại được:
   // việc khác đang chạy thì chờ xong rồi làm, không bỏ qua.
-  async function undoNotified(session) {
+  async function undo(request) {
     while (running.current) await running.current;
-    await run({ request: () => undoCancelNotified(session.id) });
+    await run({ request });
   }
+  const undoAction = (request) => ({ label: "Hoàn tác", onClick: () => void undo(request) });
 
   return {
     busy: mutation.isPending,
-    save(form) {
+    // savedMessage(saved): câu báo sau khi lưu buổi thường.
+    save(form, savedMessage = () => "Đã lưu thay đổi.") {
       const body = toResourcePayload("schedules", form);
       // Buổi bù đang sửa cũng có makeup_for, nhưng đó chỉ là thông tin để xem.
       const makeup = !form.id && form.makeup_for;
       if (makeup) body.makeup_for = makeup;
-      run(
+      return run(
         {
           request: () => (form.id ? updateResource("schedules", form.id, body) : createResource("schedules", body)),
-          message: () => (makeup ? "Đã xếp buổi bù." : "Đã lưu thay đổi."),
+          message: () => (makeup ? "Đã xếp buổi bù." : savedMessage(body)),
         },
-        (saved) => latestDone.current(form.id, saved),
+        () => latestDone.current(form.id, body),
       );
     },
     saveWeekly(values) {
@@ -97,13 +100,14 @@ export default function useSessionActions({ onDone }) {
       run({
         request: () => setMakeupSkipped(session.id, skipped),
         message: () => (skipped ? "Đã ghi buổi này không cần bù." : "Đã ghi buổi này cần dạy bù."),
+        action: skipped && undoAction(() => setMakeupSkipped(session.id, false)),
       });
     },
     markNotified(session) {
       run({
         request: () => markCancelNotified(session.id),
         message: () => `Đã báo phụ huynh lớp ${session.class_name} nghỉ ngày ${formatShortDay(session.starts_at)}.`,
-        action: { label: "Hoàn tác", onClick: () => void undoNotified(session) },
+        action: undoAction(() => undoCancelNotified(session.id)),
       });
     },
     clearAttendance(session) {

@@ -52,10 +52,15 @@ export function arrangeWeek(monday, sessions) {
 
 export const needsMakeup = (session) => session.cancelled && !session.makeup && !session.makeup_skipped;
 
+function cancelledStatus({ makeup, makeup_skipped: skipped }) {
+  if (!makeup) return skipped ? "Nghỉ · không cần bù" : "Nghỉ · chưa xếp bù";
+  const day = formatShortDay(makeup.starts_at);
+  return makeup.cancelled ? `Nghỉ · buổi bù ${day} cũng nghỉ` : `Nghỉ · bù ${day}`;
+}
+
 export function sessionStatus(session, today) {
   const { student_count: total, marked_count: marked } = session;
-  if (needsMakeup(session)) return "Nghỉ · chưa xếp bù";
-  if (session.cancelled) return session.makeup ? `Nghỉ · bù ${formatShortDay(session.makeup.starts_at)}` : "Nghỉ · không cần bù";
+  if (session.cancelled) return cancelledStatus(session);
   if (!total) return "Chưa có học sinh";
   if (marked >= total) return "✓ Đã điểm danh";
   if (session.starts_at.slice(0, 10) < today) return `! Thiếu điểm danh ${marked}/${total}`;
