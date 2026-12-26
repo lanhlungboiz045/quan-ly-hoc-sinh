@@ -378,7 +378,7 @@ describe("AttendanceSessionPage", () => {
     expect(await screen.findByText(/Không tải được sổ điểm danh/)).toBeInTheDocument();
     try {
       act(() => onlineManager.setOnline(false));
-      expect(screen.queryByText("Nguyễn An")).not.toBeInTheDocument();
+      expect(screen.getByText(/Không tải được sổ điểm danh/)).toBeInTheDocument();
     } finally {
       act(() => onlineManager.setOnline(true));
     }

@@ -739,7 +739,7 @@ test("the week view works with the keyboard at desktop width and becomes a day l
   }
 });
 
-test("keyboard closes collection dialog and restores focus",async ({ page }) => {
+test("keyboard closes collection dialog and restores focus", async ({ page }) => {
   await login(page, baseURL);
   const student = await createStudentFixture(page, "Học sinh bàn phím E2E");
   const classroom = await createClassFixture(page, "Lớp bàn phím E2E", 100_000);

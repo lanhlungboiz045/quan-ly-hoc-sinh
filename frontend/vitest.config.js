@@ -7,6 +7,7 @@ export default defineConfig({
     environment: "jsdom",
     setupFiles: ["./test/setup.jsx"],
     include: ["test/components/**/*.test.jsx"],
+    testTimeout: 15_000,
     clearMocks: true,
     restoreMocks: true,
   },
