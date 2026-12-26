@@ -1,18 +1,5 @@
 export const ATTENDANCE_STATUSES = ["PRESENT", "LATE", "EXCUSED", "ABSENT"];
 
-// Chọn buổi mặc định: buổi đã bắt đầu gần nhất, nếu chưa có thì buổi sắp tới gần nhất.
-export function pickDefaultSchedule(schedules, now = Date.now()) {
-  if (!Array.isArray(schedules) || !schedules.length) return undefined;
-  const withTime = schedules
-    .map((schedule) => ({ schedule, time: Date.parse(schedule.starts_at) }))
-    .filter((item) => Number.isFinite(item.time));
-  if (!withTime.length) return schedules[0];
-  const past = withTime.filter((item) => item.time <= now).sort((a, b) => b.time - a.time);
-  if (past.length) return past[0].schedule;
-  const future = withTime.filter((item) => item.time > now).sort((a, b) => a.time - b.time);
-  return (future[0] || withTime[0]).schedule;
-}
-
 // Các buổi của cùng một lớp, sắp theo thời gian — dùng cho "Buổi trước/Sau"
 // để điều hướng không nhảy sang lớp khác.
 export function schedulesOfClass(schedules, classId) {

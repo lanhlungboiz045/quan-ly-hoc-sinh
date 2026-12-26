@@ -5,4 +5,5 @@ export { addRosterStudent, listRoster, assignClassTeachers, importClass, leaveEn
 export { request, setUnauthorizedHandler } from "./api/http.js";
 export { reportOverview, reportTrends } from "./api/reports.js";
 export { createResource, createSchedules, deleteResource, listResource, updateResource } from "./api/resources.js";
+export { getTodayOverview } from "./api/today.js";
 export { createStudent, deleteStudent, listStudents, updateStudent } from "./api/students.js";

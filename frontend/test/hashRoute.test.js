@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseHash, parseQuery, paramsFromLocation, toPath, viewFromLocation } from "../src/lib/hashRoute.js";
-import { allowedView, homePath } from "../src/lib/nav.js";
+import { adminNav, allowedView, homePath, navView, teacherNav } from "../src/lib/nav.js";
 
 test("parseHash đọc màn hình từ hash thô của trình duyệt", () => {
   assert.equal(parseHash("#/attendance?session=5"), "attendance");
@@ -27,7 +27,7 @@ test("toPath bỏ tham số rỗng và giữ thứ tự", () => {
 test("view lấy từ pathname của router, không phải từ hash thô", () => {
   assert.equal(viewFromLocation({ pathname: "/attendance", search: "", hash: "" }), "attendance");
   assert.equal(viewFromLocation({ pathname: "/payments", search: "?class=2", hash: "" }), "payments");
-  assert.equal(viewFromLocation({ pathname: "/", search: "", hash: "" }), "overview");
+  assert.equal(viewFromLocation({ pathname: "/", search: "", hash: "" }), "today");
   assert.equal(viewFromLocation({ pathname: "/students", search: "", hash: "#/students" }), "students");
 });
 
@@ -37,9 +37,24 @@ test("params lấy từ search của router", () => {
 });
 
 test("phân quyền theo vai trò quyết định trang mặc định", () => {
-  assert.equal(homePath("ADMIN"), "/overview");
-  assert.equal(homePath("TEACHER"), "/students");
+  assert.equal(homePath("ADMIN"), "/today");
+  assert.equal(homePath("TEACHER"), "/today");
   assert.equal(allowedView("ADMIN", "payments"), true);
   assert.equal(allowedView("TEACHER", "payments"), false);
+  assert.equal(allowedView("ADMIN", "attendance"), true);
   assert.equal(allowedView("TEACHER", "attendance"), true);
+  assert.equal(allowedView("TEACHER", "khong-co"), false);
+});
+
+test("thanh bên bắt đầu bằng Hôm nay; màn điểm danh thuộc mục Hôm nay", () => {
+  assert.deepEqual(
+    adminNav.map(([id]) => id),
+    ["today", "schedules", "classes", "students", "grades", "payments", "users", "overview"],
+  );
+  assert.deepEqual(
+    teacherNav.map(([id]) => id),
+    ["today", "schedules", "students"],
+  );
+  assert.equal(navView("attendance"), "today");
+  assert.equal(navView("payments"), "payments");
 });

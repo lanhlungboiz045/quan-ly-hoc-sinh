@@ -20,6 +20,22 @@ describe("AppShell", () => {
     expect(screen.getByRole("button", { name: "Học sinh" })).toHaveAttribute("aria-current", "page");
   });
 
+  it("marks Today as the current destination while an attendance sheet is open", () => {
+    render(
+      <ToastContext.Provider value={{ toasts: [], dismiss: vi.fn() }}>
+        <SessionContext.Provider value={{ user: { display_name: "Quản lý", role: "ADMIN" }, onLogout: vi.fn() }}>
+          <AppShell view="attendance" nav={[["today", "Hôm nay"], ["students", "Học sinh"]]} onView={vi.fn()}>
+            <p>Sổ điểm danh</p>
+          </AppShell>
+        </SessionContext.Provider>
+      </ToastContext.Provider>,
+    );
+
+    expect(screen.getByRole("button", { name: "Hôm nay" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("button", { name: "Học sinh" })).not.toHaveAttribute("aria-current");
+    expect(screen.getByRole("heading", { name: "Điểm danh theo buổi" })).toBeInTheDocument();
+  });
+
   it("uses the light dashboard shell and keeps logout available", () => {
     render(
       <ToastContext.Provider value={{ toasts: [], dismiss: vi.fn() }}>

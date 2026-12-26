@@ -12,6 +12,7 @@ import { ToastContext } from "./lib/toastContext.js";
 import useToastQueue from "./lib/useToasts.js";
 
 // Mỗi màn là một chunk riêng: mở app chỉ tải đúng phần cần dùng.
+const TodayScreen = lazy(() => import("./screens/today/TodayScreen.jsx"));
 const OverviewScreen = lazy(() => import("./screens/overview/OverviewScreen.jsx"));
 const AttendanceScreen = lazy(() => import("./screens/attendance/AttendanceScreen.jsx"));
 const PaymentsScreen = lazy(() => import("./screens/payments/PaymentsScreen.jsx"));
@@ -81,7 +82,7 @@ export default function App() {
       const { user: signedIn } = await login(credentials);
       setUser(signedIn);
       setError("");
-      navigate(homePath(signedIn.role));
+      navigate(homePath());
     } catch (requestError) {
       setError(requestError.message);
       throw requestError;
@@ -113,8 +114,8 @@ export default function App() {
               {allowedView(user.role, view) ? (
                 <Outlet />
               ) : (
-                // Màn người dùng không có quyền: chuyển về trang chủ của vai trò.
-                <Navigate to={homePath(user.role)} replace />
+                // Màn người dùng không có quyền: chuyển về trang chủ.
+                <Navigate to={homePath()} replace />
               )}
             </Suspense>
           </AppShell>
@@ -130,7 +131,8 @@ export const router = createHashRouter([
     path: "/",
     element: <App />,
     children: [
-      { index: true, element: <Navigate to="/overview" replace /> },
+      { index: true, element: <Navigate to={homePath()} replace /> },
+      { path: "today", element: <Route element={<TodayScreen />} /> },
       { path: "overview", element: <Route element={<OverviewScreen />} /> },
       { path: "students", element: <Route element={<StudentsScreen />} /> },
       { path: "classes", element: <Route element={<ClassesScreen />} /> },
@@ -140,7 +142,7 @@ export const router = createHashRouter([
       { path: "grades", element: <Route element={<GradesScreen />} /> },
       { path: "payments", element: <Route element={<PaymentsScreen />} /> },
       { path: "users", element: <Route element={<TeachersScreen />} /> },
-      { path: "*", element: <Navigate to="/overview" replace /> },
+      { path: "*", element: <Navigate to={homePath()} replace /> },
     ],
   },
 ]);

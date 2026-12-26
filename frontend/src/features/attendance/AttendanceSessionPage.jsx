@@ -1,6 +1,6 @@
 import { rules } from "../../../../shared/validation.js";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Navigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getAttendanceSession, listResource, saveAttendanceSession } from "../../api.js";
 import { formatDateTime } from "../../lib/clock.js";
@@ -19,7 +19,6 @@ import {
   groupSchedulesByClass,
   markAll,
   mergeAttendanceRecords,
-  pickDefaultSchedule,
   schedulesOfClass,
   setNote,
   setStatus,
@@ -28,7 +27,7 @@ import {
 const shortcutKeys = ["1", "2", "3", "4"];
 
 export default function AttendanceSessionPage() {
-  const { user, notify } = useSession();
+  const { notify } = useSession();
   const [searchParams, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
   // Nháp tách khỏi cache server: tải lại ngầm không ghi đè thao tác chưa lưu.
@@ -41,8 +40,6 @@ export default function AttendanceSessionPage() {
     queryKey: keys.schedules,
     queryFn: () => listResource("schedules"),
   });
-  const schedules = useMemo(() => schedulesQuery.data || [], [schedulesQuery.data]);
-
   const sessionQuery = useQuery({
     queryKey: keys.attendanceSession(scheduleId),
     queryFn: () => getAttendanceSession(scheduleId),
@@ -50,6 +47,15 @@ export default function AttendanceSessionPage() {
   });
   const session = sessionQuery.data || null;
   const roster = session?.roster || [];
+
+  // Danh sách lịch lưu tạm có thể chưa có buổi vừa được người khác tạo: ghép buổi đang mở vào
+  // để hộp chọn và "Buổi trước/Sau" vẫn đúng.
+  const listed = schedulesQuery.data;
+  const missingFromList = Boolean(session && listed && !listed.some((item) => String(item.id) === scheduleId));
+  const schedules = useMemo(
+    () => (missingFromList ? [...listed, session.schedule] : listed || []),
+    [listed, missingFromList, session],
+  );
 
   const dirty = edited?.scheduleId === scheduleId;
   const draft = dirty ? edited.entries : draftFromRoster(roster);
@@ -83,13 +89,14 @@ export default function AttendanceSessionPage() {
     if (sessionQuery.error) notify(sessionQuery.error.message, "error");
   }, [sessionQuery.error, notify]);
 
-  // Chọn buổi mặc định khi URL chưa có, hoặc thay buổi vừa bị xoá.
+  // Tải lại danh sách lịch nhiều nhất một lần cho mỗi buổi được mở, để không lặp mãi.
+  const { isFetching: schedulesFetching, refetch: refetchSchedules } = schedulesQuery;
+  const refetchedFor = useRef("");
   useEffect(() => {
-    if (!schedules.length) return;
-    if (schedules.some((item) => String(item.id) === scheduleId)) return;
-    const preferred = pickDefaultSchedule(schedules);
-    if (preferred) setScheduleId(String(preferred.id));
-  }, [schedules, scheduleId, setScheduleId]);
+    if (!missingFromList || schedulesFetching || refetchedFor.current === scheduleId) return;
+    refetchedFor.current = scheduleId;
+    void refetchSchedules();
+  }, [missingFromList, schedulesFetching, scheduleId, refetchSchedules]);
 
   // Hộp chọn nhóm theo lớp để còn chuyển lớp được; còn "Buổi trước/Sau" chỉ
   // đi trong các buổi của lớp đang chọn, không nhảy sang lớp khác cùng ngày.
@@ -152,6 +159,9 @@ export default function AttendanceSessionPage() {
     updateStatus(Number(row.dataset.enrollment), ATTENDANCE_STATUSES[index]);
   }
 
+  // Chỉ 404 của chính buổi học mới có nghĩa là buổi không còn.
+  if (!scheduleId || sessionQuery.error?.status === 404) return <Navigate to="/today" replace />;
+
   if (schedulesQuery.isPending)
     return (
       <section>
@@ -164,7 +174,7 @@ export default function AttendanceSessionPage() {
       </section>
     );
 
-  if (schedulesQuery.isError && !schedules.length)
+  if (schedulesQuery.isError && !listed)
     return (
       <section>
         <p role="alert">Không tải được lịch học.</p>
@@ -174,27 +184,6 @@ export default function AttendanceSessionPage() {
       </section>
     );
 
-  if (!schedules.length) {
-    const teacher = user?.role === "TEACHER";
-    return (
-      <section>
-        <div className="page-heading">
-          <div>
-            <p className="muted">Điểm danh theo buổi học</p>
-          </div>
-        </div>
-        <div className="empty-state">
-          <strong>{teacher ? "Chưa có buổi học nào của lớp bạn phụ trách." : "Chưa có buổi học nào."}</strong>
-          <p>
-            {teacher
-              ? "Liên hệ quản trị viên để được phân công lớp và xếp lịch học. Buổi học của lớp được gán sẽ xuất hiện ở đây."
-              : "Tạo buổi học ở màn Lịch học trước, sau đó quay lại đây để điểm danh cả lớp trong một lần."}
-          </p>
-        </div>
-      </section>
-    );
-  }
-
   return (
     <section className="attendance-page">
       <div className="attendance-controls">
@@ -202,6 +191,7 @@ export default function AttendanceSessionPage() {
           <label>
             Buổi học
             <select disabled={busy} value={scheduleId} onChange={(event) => changeSchedule(event.target.value)}>
+              {classIndex < 0 && <option value={scheduleId}>Buổi đang mở</option>}
               {grouped.map((group) => (
                 <optgroup key={group.classId} label={group.className}>
                   {group.items.map((item) => (

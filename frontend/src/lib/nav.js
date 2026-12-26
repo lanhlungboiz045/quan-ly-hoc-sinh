@@ -1,7 +1,8 @@
-export const adminNav = [["overview", "Tổng quan"], ["students", "Học sinh"], ["classes", "Lớp học"], ["schedules", "Lịch học"], ["attendance", "Chuyên cần"], ["grades", "Điểm"], ["payments", "Học phí"], ["users", "Giáo viên"]];
-export const teacherNav = [["students", "Học sinh"], ["attendance", "Chuyên cần"], ["schedules", "Lịch học"]];
+export const adminNav = [["today", "Hôm nay"], ["schedules", "Lịch học"], ["classes", "Lớp học"], ["students", "Học sinh"], ["grades", "Điểm"], ["payments", "Học phí"], ["users", "Giáo viên"], ["overview", "Tổng quan"]];
+export const teacherNav = [["today", "Hôm nay"], ["schedules", "Lịch học"], ["students", "Học sinh"]];
 
 export const titles = {
+  today: "Hôm nay",
   overview: "Tổng quan hệ thống",
   students: "Danh sách học sinh",
   classes: "Lớp học",
@@ -28,10 +29,15 @@ export function navFor(role) {
 }
 
 // Trang mặc định sau khi đăng nhập, và nơi quay về khi URL trỏ vào màn không có quyền.
-export function homePath(role) {
-  return role === "ADMIN" ? "/overview" : "/students";
+export function homePath() {
+  return "/today";
+}
+
+// Màn điểm danh không có mục riêng trên thanh bên: nó được mở từ trang Hôm nay.
+export function navView(view) {
+  return view === "attendance" ? "today" : view;
 }
 
 export function allowedView(role, view) {
-  return navFor(role).some(([id]) => id === view);
+  return navFor(role).some(([id]) => id === navView(view));
 }

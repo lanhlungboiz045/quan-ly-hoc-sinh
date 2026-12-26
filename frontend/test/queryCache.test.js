@@ -78,6 +78,15 @@ test("đổi điểm không invalidation danh sách lựa chọn enrollment", ()
   assert.ok(affectedKeys("enrollments").some((key) => key[0] === "attendance-session"));
 });
 
+test("mọi thay đổi ảnh hưởng tới buổi học, sĩ số, chuyên cần hay học phí đều làm mới trang Hôm nay", () => {
+  for (const resource of ["students", "enrollments", "classes", "assignment", "schedules", "attendance", "payments"]) {
+    assert.ok(
+      affectedKeys(resource).some((key) => JSON.stringify(key) === JSON.stringify(keys.today)),
+      resource,
+    );
+  }
+});
+
 test("cache lựa chọn mới còn fresh nên fetchQuery không gửi lần hai", async () => {
   const client = createQueryClient();
   let requests = 0;

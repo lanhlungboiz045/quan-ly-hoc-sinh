@@ -1250,6 +1250,92 @@ strong.skeleton-cell {
   display: none;
 }
 
+/* ---------- Hôm nay ---------- */
+.today-section h2 {
+  margin-bottom: 12px;
+}
+
+.session-list {
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.session-list li {
+  align-items: center;
+  display: grid;
+  gap: 4px 20px;
+  grid-template-columns: 130px minmax(0, 1fr) 130px 112px;
+  padding: 10px 16px;
+}
+
+.session-list li + li {
+  border-top: 1px solid var(--rule);
+}
+
+.session-time {
+  font-variant-numeric: tabular-nums;
+}
+
+.session-class {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.session-class strong {
+  font-weight: 600;
+}
+
+.session-time small,
+.session-class small {
+  color: var(--ink-soft);
+  display: block;
+  font-size: 13px;
+}
+
+.session-status {
+  color: var(--ink-soft);
+  font-size: 14px;
+}
+
+.session-status.is-done {
+  color: var(--good-text);
+}
+
+.session-action {
+  align-items: center;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius);
+  color: var(--ink);
+  display: inline-flex;
+  font-size: 14px;
+  font-weight: 500;
+  justify-content: center;
+  min-height: 44px;
+  padding: 8px 12px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.session-action:hover {
+  background: var(--primary-wash);
+  border-color: var(--primary);
+}
+
+.session-action.is-primary {
+  background: var(--primary);
+  border-color: transparent;
+  color: var(--on-primary);
+  font-weight: 600;
+}
+
+.session-action.is-primary:hover {
+  background: var(--primary-hover);
+}
+
 /* ---------- Điểm danh ---------- */
 .attendance-session-select {
   align-items: end;
@@ -1323,7 +1409,7 @@ strong.skeleton-cell {
   font-size: 14px;
   font-weight: 500;
   margin-left: -1px;
-  min-height: 40px;
+  min-height: 44px;
   min-width: 78px;
   padding: 6px 12px;
   position: relative;
@@ -2315,7 +2401,6 @@ button.roster-cell {
 
   .attendance-table .status-choice {
     flex: 1 1 0;
-    min-height: 44px;
     min-width: 0;
     padding: 6px 4px;
   }
@@ -2326,6 +2411,20 @@ button.roster-cell {
 }
 
 @media (max-width: 640px) {
+  /* Buổi học: thông tin xếp dọc bên trái, nút bên phải. */
+  .session-list li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .session-list :is(.session-time, .session-class, .session-status) {
+    grid-column: 1;
+  }
+
+  .session-list .session-action {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+  }
+
   /* Mỗi dòng bảng thành một mục, tên học sinh làm tiêu đề. */
   .data-table-scroll,
   .payments-table-scroll {

@@ -6,7 +6,6 @@ import {
   draftFromRoster,
   groupSchedulesByClass,
   markAll,
-  pickDefaultSchedule,
   schedulesOfClass,
   setNote,
   setStatus,
@@ -16,18 +15,6 @@ const roster = [
   { enrollment_id: 1, student_id: 10, full_name: "Nguyễn Văn An", status: "PRESENT", note: "" },
   { enrollment_id: 2, student_id: 11, full_name: "Trần Thị Bình", status: null, note: "Ốm" },
 ];
-
-test("pickDefaultSchedule prefers the latest started session", () => {
-  const now = Date.parse("2026-12-10T12:00:00");
-  const schedules = [
-    { id: 1, starts_at: "2026-12-01T19:00:00" },
-    { id: 2, starts_at: "2026-12-08T19:00:00" },
-    { id: 3, starts_at: "2026-12-15T19:00:00" },
-  ];
-  assert.equal(pickDefaultSchedule(schedules, now).id, 2);
-  assert.equal(pickDefaultSchedule(schedules.slice(2), now).id, 3);
-  assert.equal(pickDefaultSchedule([], now), undefined);
-});
 
 test("draftFromRoster keeps saved status and note, leaving unmarked blank", () => {
   const draft = draftFromRoster(roster);

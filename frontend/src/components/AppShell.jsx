@@ -1,4 +1,4 @@
-import { titles } from "../lib/nav.js";
+import { navView, titles } from "../lib/nav.js";
 import { useSession } from "../lib/session.js";
 import { useToasts } from "../lib/toastContext.js";
 import { useEffect, useRef, useState } from "react";
@@ -44,8 +44,8 @@ export default function AppShell({ view, nav, onView, children }) {
           {nav.map(([id, name]) => (
             <button
               key={id}
-              aria-current={view === id ? "page" : undefined}
-              className={view === id ? "nav-link active" : "nav-link"}
+              aria-current={navView(view) === id ? "page" : undefined}
+              className={navView(view) === id ? "nav-link active" : "nav-link"}
               onClick={() => onView(id)}
             >
               <NavIcon name={id} />
@@ -110,11 +110,11 @@ function ThemeIcon({ dark }) {
 
 function NavIcon({ name }) {
   const paths = {
+    today: <><path d="M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16ZM12 7.5V12l3 2" /></>,
     overview: <><path d="M4 13h6V4H4zM14 20h6v-9h-6zM14 8h6V4h-6zM4 20h6v-3H4z" /></>,
     students: <><path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM17 10a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM3.5 19c.3-3 2.1-4.5 5.5-4.5s5.2 1.5 5.5 4.5ZM15 14.8c3.5-.6 5.3.8 5.5 3.7h-4" /></>,
     classes: <><path d="M3.5 20V7.5L12 4l8.5 3.5V20M8 10h2M14 10h2M8 14h2M14 14h2M10.5 20v-3.5h3V20" /></>,
     schedules: <><path d="M5 4v3M19 4v3M4 8h16M5 5h14a1 1 0 0 1 1 1v13H4V6a1 1 0 0 1 1-1ZM8 12h3M8 16h3M14 12h2" /></>,
-    attendance: <><path d="M5 4h14v16H5zM8 8l1.5 1.5L12 7M14 9h2M8 14l1.5 1.5L12 13M14 15h2" /></>,
     grades: <><path d="M5 4h14v16H5zM8 8h8M8 12h3M8 16h3M14 12l1 1 2-2M14 16l1 1 2-2" /></>,
     payments: <><path d="M4 6.5h16v13H4zM4 10h16M8 15h3M7 4h10M15.5 15.5h.01" /></>,
     users: <><path d="M12 12a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM5 20c.4-3.6 2.7-5.5 7-5.5s6.6 1.9 7 5.5ZM18 5.5a3 3 0 0 1 0 5.8" /></>,

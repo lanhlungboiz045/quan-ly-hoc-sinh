@@ -13,7 +13,7 @@ export function parseQuery(search) {
 
 // Tên màn học lấy từ pathname của router ("/payments" -> "payments").
 export function viewFromLocation(location) {
-  return String(location?.pathname || "").replace(/^\/+/, "").split("/")[0] || "overview";
+  return String(location?.pathname || "").replace(/^\/+/, "").split("/")[0] || "today";
 }
 
 // Tham số lọc lấy từ search của router.

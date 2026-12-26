@@ -13,6 +13,7 @@ export function createQueryClient() {
 }
 
 export const keys = {
+  today: ["today"],
   overview: (month) => ["overview", month],
   trends: (month) => ["reports", "trends", month],
   payments: (month, classId) => ["payments", month, String(classId || "")],
@@ -40,6 +41,7 @@ export function affectedKeys(resource) {
     ["attendance-session"],
     ["payments"],
     overview,
+    keys.today,
   ];
   switch (resource) {
     case "students":
@@ -56,19 +58,20 @@ export function affectedKeys(resource) {
         ["attendance-session"],
         ["payments"],
         overview,
+        keys.today,
       ];
     case "assignment":
-      return [keys.resource("classes"), keys.option("classes"), keys.schedules, keys.option("schedules"), ["students"]];
+      return [keys.resource("classes"), keys.option("classes"), keys.schedules, keys.option("schedules"), ["students"], keys.today];
     case "users":
       return [...own, keys.resource("classes"), keys.option("classes")];
     case "schedules":
-      return [...own, ["attendance-session"], overview, trends];
+      return [...own, ["attendance-session"], overview, trends, keys.today];
     case "attendance":
-      return [...own, ["attendance-session"], overview, trends];
+      return [...own, ["attendance-session"], overview, trends, keys.today];
     case "grades":
       return [...own, overview];
     case "payments":
-      return [...own, ["payments"], overview, trends];
+      return [...own, ["payments"], overview, trends, keys.today];
     default:
       return own;
   }
