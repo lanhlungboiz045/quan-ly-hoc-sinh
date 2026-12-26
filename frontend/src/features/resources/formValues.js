@@ -1,5 +1,4 @@
 import { checkRecord } from "../../../../shared/validation.js";
-import { getCurrentMonth } from "../../lib/clock.js";
 import { schemas } from "../../lib/schema.js";
 
 // Giờ học đi thẳng dưới dạng giờ địa phương "YYYY-MM-DDTHH:mm:ss", không qua UTC,
@@ -13,7 +12,7 @@ function toWallClock(value) {
 export function createFormValues(resource, row) {
   const next = row ? { ...row } : {};
   for (const [key, , type] of schemas[resource].fields) {
-    if (next[key] === undefined) next[key] = type === "number" ? "0" : key === "status" ? "ACTIVE" : key === "billing_month" ? getCurrentMonth() : "";
+    if (next[key] === undefined) next[key] = type === "number" ? "0" : key === "status" ? "ACTIVE" : "";
   }
   if (resource === "users") next.password = "";
   if (resource === "classes") next.is_active = row ? Boolean(row.is_active) : true;
@@ -30,7 +29,7 @@ export function toResourcePayload(resource, form, teacher) {
     if (resource === "students" && teacher && key === "status") continue;
     let value = form[key];
     if (type === "gradeLevel") value = value === "" || value == null ? null : Number(value);
-    else if (type === "number" || ["class_id", "schedule_id", "enrollment_id"].includes(key)) value = value === "" ? null : Number(value);
+    else if (type === "number" || key === "class_id") value = value === "" ? null : Number(value);
     if (type === "datetime-local" && value) value = toWallClock(value);
     body[key] = value ?? "";
   }

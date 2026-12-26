@@ -2,7 +2,7 @@ import { show } from "../../lib/format.js";
 import { titles } from "../../lib/nav.js";
 import DataTable from "../../components/DataTable.jsx";
 
-const numericColumns = new Set(["id", "student_count", "monthly_fee_vnd"]);
+const numericColumns = new Set(["student_count"]);
 
 export default function ResourceTable({
   resource,
@@ -42,11 +42,6 @@ export default function ResourceTable({
               Xóa
             </button>
           </>
-        )}
-        {["attendance", "payments"].includes(resource) && (
-          <button type="button" disabled={busy} className="text-action danger-text" onClick={() => onRemove(row)}>
-            Xóa
-          </button>
         )}
       </>
     );

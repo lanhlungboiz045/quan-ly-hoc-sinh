@@ -2,7 +2,7 @@ export function isAdmin(user) {
   return user?.role === "ADMIN";
 }
 
-export async function teacherHasClass(db, teacherId, classId) {
+async function teacherHasClass(db, teacherId, classId) {
   const result = await db.query("SELECT 1 FROM class_teachers WHERE teacher_id = $1 AND class_id = $2", [teacherId, classId]);
   return result.rows.length > 0;
 }

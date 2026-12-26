@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { applyCollection, parseAmount, paymentPayload, remainingOf, summarize } from "../src/features/payments/paymentState.js";
+import { applyCollection, paymentPayload, remainingOf, summarize } from "../src/features/payments/paymentState.js";
 
 const rows = [
   { id: 1, enrollment_id: 11, billing_month: "2026-12", due_amount_vnd: 500000, paid_amount_vnd: 0, status: "UNPAID" },
@@ -18,15 +18,6 @@ test("remainingOf never goes negative", () => {
 test("summarize totals due, paid and outstanding", () => {
   assert.deepEqual(summarize(rows), { due: 1400000, paid: 600000, remaining: 800000 });
   assert.deepEqual(summarize([]), { due: 0, paid: 0, remaining: 0 });
-});
-
-test("parseAmount strips formatting and guards invalid input", () => {
-  assert.equal(parseAmount("500.000"), 500000);
-  assert.equal(parseAmount(" 1 200 000 đ "), 1200000);
-  assert.equal(parseAmount(""), 0);
-  assert.equal(parseAmount("abc"), 0);
-  assert.equal(parseAmount("-50000"), 50000);
-  assert.equal(parseAmount("9007199254740992"), 0);
 });
 
 test("applyCollection caps at the due amount and derives status", () => {

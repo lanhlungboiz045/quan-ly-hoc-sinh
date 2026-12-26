@@ -39,7 +39,6 @@ export function affectedKeys(resource) {
   const weeks = ["week"];
   const enrollmentDependencies = [
     keys.resource("enrollments"),
-    keys.option("enrollments"),
     keys.resource("classes"),
     keys.option("classes"),
     ["students"],
@@ -60,8 +59,6 @@ export function affectedKeys(resource) {
         ...own,
         ["students"],
         keys.schedules,
-        keys.option("schedules"),
-        keys.option("enrollments"),
         ["attendance-session"],
         ["payments"],
         classPages,
@@ -70,7 +67,7 @@ export function affectedKeys(resource) {
         keys.today,
       ];
     case "assignment":
-      return [keys.resource("classes"), keys.option("classes"), keys.schedules, keys.option("schedules"), ["students"], classPages, weeks, keys.today];
+      return [keys.resource("classes"), keys.option("classes"), keys.schedules, ["students"], classPages, weeks, keys.today];
     case "users":
       return [...own, keys.resource("classes"), keys.option("classes"), classPages, weeks];
     case "schedules":
@@ -112,7 +109,7 @@ export function toggledRow(resource, row) {
 export async function optimisticToggle(client, resource, row) {
   const prefixes =
     resource === "students"
-      ? [["students"], keys.option("students")]
+      ? [["students"]]
       : [keys.resource(resource), keys.option(resource)];
   await Promise.all(prefixes.map((queryKey) => client.cancelQueries({ queryKey })));
   const snapshots = prefixes.flatMap((queryKey) => client.getQueriesData({ queryKey }));

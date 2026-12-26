@@ -1,14 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseHash, parseQuery, paramsFromLocation, toPath, viewFromLocation } from "../src/lib/hashRoute.js";
+import { parseQuery, paramsFromLocation, toPath, viewFromLocation } from "../src/lib/hashRoute.js";
 import { adminNav, allowedView, classTabs, homePath, navView, teacherNav } from "../src/lib/nav.js";
-
-test("parseHash đọc màn hình từ hash thô của trình duyệt", () => {
-  assert.equal(parseHash("#/attendance?session=5"), "attendance");
-  assert.equal(parseHash("#/payments"), "payments");
-  assert.equal(parseHash("#/"), "");
-  assert.equal(parseHash(""), "");
-});
 
 test("parseQuery bỏ dấu ? và tách tham số", () => {
   assert.deepEqual(parseQuery("?month=2026-12&class=2"), { month: "2026-12", class: "2" });

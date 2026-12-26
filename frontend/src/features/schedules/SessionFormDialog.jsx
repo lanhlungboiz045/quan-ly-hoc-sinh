@@ -22,7 +22,7 @@ export default function SessionFormDialog({ form, classes, busy, onClose, onSubm
       title={form.title}
       form={values}
       // Buổi bù phải cùng lớp với buổi nghỉ.
-      options={{ classes: makeup ? [{ id: form.class_id, name: form.class_name }] : classes }}
+      classes={makeup ? [{ id: form.class_id, name: form.class_name }] : classes}
       busy={busy}
       onChange={change}
       onClose={onClose}

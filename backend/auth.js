@@ -31,24 +31,6 @@ export async function createSession(db, userId, { now = Date.now(), durationMs =
   return { token, expiresAt };
 }
 
-export async function findSessionUser(db, token, now = Date.now()) {
-  if (typeof token !== "string") return undefined;
-  const result = await db.query(`
-    SELECT users.id, users.username, users.display_name, users.role, users.is_active, sessions.expires_at
-    FROM sessions JOIN users ON users.id = sessions.user_id
-    WHERE sessions.token_hash = $1
-  `, [hashSessionToken(token)]);
-  const session = result.rows[0];
-  if (!session || !session.is_active || Date.parse(session.expires_at) <= now) return undefined;
-  return { id: session.id, username: session.username, display_name: session.display_name, role: session.role };
-}
-
-export async function destroySession(db, token) {
-  if (typeof token !== "string") return 0;
-  const result = await db.query("DELETE FROM sessions WHERE token_hash = $1", [hashSessionToken(token)]);
-  return result.rowCount;
-}
-
 export function sessionCookie(token, { secure = false, maxAgeSeconds = SESSION_TTL_MS / 1000 } = {}) {
   return `sid=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAgeSeconds}${secure ? "; Secure" : ""}`;
 }

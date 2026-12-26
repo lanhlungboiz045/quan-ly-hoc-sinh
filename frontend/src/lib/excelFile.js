@@ -17,7 +17,7 @@ const KINDS = {
 };
 const FILLS = ["", "YELLOW", "GREEN"];
 
-export function downloadExcelFile(filename, data) {
+function downloadExcelFile(filename, data) {
   const url = URL.createObjectURL(new Blob([data], { type: EXCEL_MIME }));
   const link = document.createElement("a");
   link.href = url;

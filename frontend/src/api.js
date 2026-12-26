@@ -7,4 +7,4 @@ export { reportOverview, reportTrends } from "./api/reports.js";
 export { createResource, createSchedules, deleteResource, listResource, updateResource } from "./api/resources.js";
 export { cancelSession, clearAttendance, getWeek, markCancelNotified, restoreSession, setMakeupSkipped, undoCancelNotified } from "./api/schedules.js";
 export { getTodayOverview, markAbsenceNotified, undoAbsenceNotified } from "./api/today.js";
-export { createStudent, deleteStudent, listStudents, updateStudent } from "./api/students.js";
+export { createStudent, listStudents, updateStudent } from "./api/students.js";

@@ -36,6 +36,12 @@ async function insertStudentRecord(executor, data) {
   return row.id;
 }
 
+function insertSchedule(executor, data, createdBy, makeupFor = null) {
+  return one(executor, `INSERT INTO schedules(class_id, starts_at, ends_at, location, notes, created_by, makeup_for)
+    VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
+  [data.class_id, data.starts_at, data.ends_at, clean(data.location), clean(data.notes), createdBy, makeupFor]);
+}
+
 function activeStatus(due, paid) {
   return paid === 0 ? "UNPAID" : paid >= due ? "PAID" : "PARTIAL";
 }
@@ -213,7 +219,7 @@ export function createStore(db, { today = localDateString, now = localNow } = {}
   }
 
   return {
-    ...createCancellations(db),
+    ...createCancellations(db, { insertSchedule }),
     getUser,
     findUserByUsername(username) {
       return one(db, "SELECT * FROM users WHERE lower(username) = lower($1)", [clean(username)]);
@@ -235,9 +241,6 @@ export function createStore(db, { today = localDateString, now = localNow } = {}
       if (passwordHash) await db.query("DELETE FROM sessions WHERE user_id = $1", [id]);
       return updated ? getUser(id) : undefined;
     },
-    updateUserRole() {
-      throw badRequest("Không thể thay đổi vai trò tài khoản.");
-    },
     async setUserActive(id, active) {
       return withTransaction(db, async (client) => {
         const user = await one(client, "SELECT role, is_active FROM users WHERE id = $1", [id]);
@@ -257,9 +260,6 @@ export function createStore(db, { today = localDateString, now = localNow } = {}
       if (!updated) return undefined;
       await db.query("DELETE FROM sessions WHERE user_id = $1", [id]);
       return getUser(id);
-    },
-    async revokeUserSessions(id) {
-      await db.query("DELETE FROM sessions WHERE user_id = $1", [id]);
     },
     async revokeSessionTokenHash(tokenHash) {
       await db.query("DELETE FROM sessions WHERE token_hash = $1", [tokenHash]);
@@ -469,37 +469,19 @@ export function createStore(db, { today = localDateString, now = localNow } = {}
     },
     async updateStudent(id, data) {
       return withTransaction(db, async (client) => {
-        const row = data.status === undefined
-          ? await one(client, `UPDATE students SET full_name = $1, date_of_birth = $2, contact_phone = $3,
-            address = $4, notes = $5, grade_level = $6,
-            call_name = $7, gender = $8, school_class = $9, school_name = $10,
-            parent_name = $11, registered_subjects = $12, updated_at = CURRENT_TIMESTAMP
-            WHERE id = $13 RETURNING id`, [
-            clean(data.full_name), clean(data.date_of_birth), clean(data.contact_phone), clean(data.address),
-            clean(data.notes), data.grade_level ?? null, clean(data.call_name), clean(data.gender),
-            clean(data.school_class), clean(data.school_name), clean(data.parent_name),
-            clean(data.registered_subjects), id,
-          ])
-          : await one(client, `UPDATE students SET full_name = $1, date_of_birth = $2, contact_phone = $3,
-            address = $4, notes = $5, status = $6, grade_level = $7,
-            call_name = $8, gender = $9, school_class = $10, school_name = $11,
-            parent_name = $12, registered_subjects = $13, updated_at = CURRENT_TIMESTAMP
-            WHERE id = $14 RETURNING id`, [
-            clean(data.full_name), clean(data.date_of_birth), clean(data.contact_phone), clean(data.address),
-            clean(data.notes), data.status, data.grade_level ?? null, clean(data.call_name), clean(data.gender),
-            clean(data.school_class), clean(data.school_name), clean(data.parent_name),
-            clean(data.registered_subjects), id,
-          ]);
+        // Không gửi status thì giữ tình trạng đang lưu.
+        const row = await one(client, `UPDATE students SET full_name = $1, date_of_birth = $2, contact_phone = $3,
+          address = $4, notes = $5, status = COALESCE($6, status), grade_level = $7,
+          call_name = $8, gender = $9, school_class = $10, school_name = $11,
+          parent_name = $12, registered_subjects = $13, updated_at = CURRENT_TIMESTAMP
+          WHERE id = $14 RETURNING id`, [
+          clean(data.full_name), clean(data.date_of_birth), clean(data.contact_phone), clean(data.address),
+          clean(data.notes), data.status ?? null, data.grade_level ?? null, clean(data.call_name), clean(data.gender),
+          clean(data.school_class), clean(data.school_name), clean(data.parent_name),
+          clean(data.registered_subjects), id,
+        ]);
         if (!row) return undefined;
         if (data.status === "INACTIVE") await closeStudentEnrollments(id, client);
-        return getStudent(id, client);
-      });
-    },
-    async setStudentStatus(id, status) {
-      return withTransaction(db, async (client) => {
-        const row = await one(client, "UPDATE students SET status = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2 RETURNING id", [status, id]);
-        if (!row) return undefined;
-        if (status === "INACTIVE") await closeStudentEnrollments(id, client);
         return getStudent(id, client);
       });
     },
@@ -588,10 +570,8 @@ export function createStore(db, { today = localDateString, now = localNow } = {}
       });
       return { from, date: today(), sessions };
     },
-    async createSchedule(data, createdBy) {
-      const row = await one(db, `INSERT INTO schedules(class_id, starts_at, ends_at, location, notes, created_by)
-        VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`, [data.class_id, data.starts_at, data.ends_at, clean(data.location), clean(data.notes), createdBy]);
-      return this.getSchedule(row.id);
+    createSchedule(data, createdBy) {
+      return insertSchedule(db, data, createdBy);
     },
     // Bỏ qua buổi trùng giờ với buổi khác của chính lớp đó, nên gửi lại cùng một lịch không tạo trùng.
     async createSchedules(classId, rows, createdBy) {
@@ -602,8 +582,7 @@ export function createStore(db, { today = localDateString, now = localNow } = {}
         let created = 0;
         for (const row of rows) {
           if (taken.some((other) => sessionsOverlap(other, row))) continue;
-          await client.query(`INSERT INTO schedules(class_id, starts_at, ends_at, location, notes, created_by)
-            VALUES ($1, $2, $3, $4, $5, $6)`, [classId, row.starts_at, row.ends_at, clean(row.location), clean(row.notes), createdBy]);
+          await insertSchedule(client, { ...row, class_id: classId }, createdBy);
           taken.push(row);
           created++;
         }
@@ -710,12 +689,10 @@ export function createStore(db, { today = localDateString, now = localNow } = {}
     async deleteAttendance(id) {
       return changed(db, "DELETE FROM attendance_records WHERE id = $1", [id]);
     },
-    async saveGrade(id, data) {
-      const values = [data.enrollment_id, clean(data.title), data.score, data.max_score, data.assessed_at, clean(data.note)];
-      if (id) return one(db, `UPDATE grades SET enrollment_id = $1, title = $2, score = $3, max_score = $4,
-        assessed_at = $5, note = $6, updated_at = CURRENT_TIMESTAMP WHERE id = $7 RETURNING *`, [...values, id]);
+    createGrade(data) {
       return one(db, `INSERT INTO grades(enrollment_id, title, score, max_score, assessed_at, note)
-        VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`, values);
+        VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
+      [data.enrollment_id, clean(data.title), data.score, data.max_score, data.assessed_at, clean(data.note)]);
     },
     async listPayments({ enrollmentId, month, classId } = {}) {
       const where = [];

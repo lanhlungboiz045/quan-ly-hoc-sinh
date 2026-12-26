@@ -216,7 +216,6 @@ export default function ClassActions({ classRow }) {
         resource="classes"
         teacher={controller.teacher}
         form={controller.form}
-        options={controller.options}
         busy={busy}
         onChange={(key, value) => controller.setForm((current) => ({ ...current, [key]: value }))}
         onClose={() => controller.setForm(null)}

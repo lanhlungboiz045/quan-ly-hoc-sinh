@@ -1,4 +1,4 @@
-export const THEME_STORAGE_KEY = "educore-theme";
+const THEME_STORAGE_KEY = "educore-theme";
 
 export function getStoredTheme() {
   const stored = localStorage.getItem(THEME_STORAGE_KEY);

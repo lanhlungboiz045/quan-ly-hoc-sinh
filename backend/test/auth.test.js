@@ -1,9 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { hashPassword, verifyPassword, createSession, findSessionUser, destroySession } from "../auth.js";
+import { hashPassword, verifyPassword, createSession, requireUser } from "../auth.js";
 import { createTestDatabase } from "../pg-test-helper.js";
 
-test("hashes passwords and creates revocable opaque sessions", async () => {
+async function signedInUser(db, token, now) {
+  const req = { headers: { cookie: `sid=${token}` } };
+  const res = { status(code) { this.code = code; return this; }, json() {} };
+  await requireUser(db, { now })(req, res, () => {});
+  return req.user ?? res.code;
+}
+
+test("hashes passwords and creates opaque sessions that expire", async () => {
   const first = await hashPassword("mật-khẩu-mạnh");
   const second = await hashPassword("mật-khẩu-mạnh");
   assert.notEqual(first.salt, second.salt);
@@ -18,9 +25,9 @@ test("hashes passwords and creates revocable opaque sessions", async () => {
     assert.equal(typeof session.token, "string");
     const stored = await db.query("SELECT token_hash FROM sessions");
     assert.notEqual(stored.rows[0].token_hash, session.token);
-    assert.equal((await findSessionUser(db, session.token)).username, "admin");
-    await destroySession(db, session.token);
-    assert.equal(await findSessionUser(db, session.token), undefined);
+    assert.equal((await signedInUser(db, session.token)).username, "admin");
+    assert.equal(await signedInUser(db, session.token, () => Date.parse(session.expiresAt)), 401);
+    assert.equal((await db.query("SELECT 1 FROM sessions")).rows.length, 0);
   } finally {
     await db.close();
   }

@@ -2,20 +2,19 @@ import { useRef, useState } from "react";
 import { MAX_MONEY_VND } from "../../../../shared/validation.js";
 import Dialog from "../../components/Dialog.jsx";
 import MoneyInput from "../../components/MoneyInput.jsx";
-import { optionLabel } from "../../lib/format.js";
 import { itemNames } from "../../lib/nav.js";
-import { relation, schemas, staticChoices } from "../../lib/schema.js";
+import { schemas, staticChoices } from "../../lib/schema.js";
 import { formErrors } from "./formValues.js";
 
-function choicesFor(type, value, options) {
-  if (relation[type]) return (options[relation[type]] || []).map((item) => [item.id, optionLabel(item)]);
+function choicesFor(type, value, classes) {
+  if (type === "classes") return classes.map(({ id, name }) => [id, name]);
   const choices = staticChoices[type];
   // Hồ sơ cũ có thể ghi giới tính ngoài danh sách; vẫn hiện ra để người dùng thấy mà sửa.
   const unknown = type === "gender" && value && !choices.some(([key]) => key === value);
   return unknown ? [...choices, [value, value]] : choices;
 }
 
-function FormBody({ resource, teacher, form, options, busy, onChange, onClose, onSubmit }) {
+function FormBody({ resource, teacher, form, classes, busy, onChange, onClose, onSubmit }) {
   const [original] = useState(form);
   const [touched, setTouched] = useState({});
   const [submitted, setSubmitted] = useState(false);
@@ -38,7 +37,7 @@ function FormBody({ resource, teacher, form, options, busy, onChange, onClose, o
       "aria-describedby": error ? errorId : undefined,
       onChange: (event) => onChange(key, event.target.value),
     };
-    const choices = choicesFor(type, form[key], options);
+    const choices = choicesFor(type, form[key], classes);
     if (choices) {
       return (
         <select {...props} value={form[key] || ""}>

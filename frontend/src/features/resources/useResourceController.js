@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   createResource,
   deleteResource,
@@ -10,13 +10,12 @@ import {
 } from "../../api.js";
 import {
   keys,
-  OPTION_STALE_MS,
   invalidateRelated,
   optimisticToggle,
   restoreSnapshots,
   toggledRow,
 } from "../../lib/queries.js";
-import { relation, schemas } from "../../lib/schema.js";
+import { schemas } from "../../lib/schema.js";
 import { createFormValues, toResourcePayload } from "./formValues.js";
 
 // loadRows = false: chỉ dùng biểu mẫu và các thao tác, không tải danh sách (trang của một lớp).
@@ -32,24 +31,7 @@ export default function useResourceController(resource, user, notify, { loadRows
     queryFn: () => (resource === "students" ? listStudents(query) : listResource(resource)),
     enabled: loadRows,
   });
-  const optionNames = useMemo(
-    () => [
-      ...new Set([
-        ...schema.fields.map((field) => relation[field[2]]).filter(Boolean),
-        ...(["attendance", "payments"].includes(resource) ? ["enrollments"] : []),
-      ]),
-    ],
-    [resource, schema.fields],
-  );
-  const optionQueries = useQueries({
-    queries: optionNames.map((name) => ({
-      queryKey: keys.option(name),
-      queryFn: () => (name === "classes" && teacher ? Promise.resolve(user.classes || []) : listResource(name)),
-      staleTime: OPTION_STALE_MS,
-    })),
-  });
-  const options = Object.fromEntries(optionNames.map((name, index) => [name, optionQueries[index].data || []]));
-  const loadError = (loadRows && rowsQuery.error) || optionQueries.find((item) => item.error)?.error;
+  const loadError = loadRows && rowsQuery.error;
   useEffect(() => {
     if (loadError) notify(loadError.message, "error");
   }, [loadError, notify]);
@@ -100,14 +82,13 @@ export default function useResourceController(resource, user, notify, { loadRows
   return {
     busy: saveMutation.isPending || deleteMutation.isPending || toggleMutation.isPending,
     form,
-    options,
     query,
     rows: rowsQuery.data || [],
     schema,
     teacher,
-    loading: rowsQuery.isPending || optionQueries.some((item) => item.isPending),
+    loading: rowsQuery.isPending,
     error: loadError,
-    refresh: () => Promise.all([rowsQuery.refetch(), ...optionQueries.map((item) => item.refetch())]),
+    refresh: () => rowsQuery.refetch(),
     deleteRow,
     openForm: (row) => setForm(createFormValues(resource, row)),
     saveForm: (event) => {

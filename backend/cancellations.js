@@ -39,7 +39,7 @@ async function lockCancelledSession(client, id) {
   requireCancelled(await lockSession(client, id));
 }
 
-export function createCancellations(db) {
+export function createCancellations(db, { insertSchedule }) {
   return {
     // Báo lần hai không đổi gì, để giữ người và giờ báo đầu tiên.
     async cancel(id, userId, { makeupSkipped = false } = {}) {
@@ -87,9 +87,7 @@ export function createCancellations(db) {
         requireCancelled(original);
         if (await hasMakeup(client, originalId)) throw conflict("Buổi nghỉ này đã có buổi bù.");
         await client.query("UPDATE schedules SET makeup_skipped = FALSE, updated_at = CURRENT_TIMESTAMP WHERE id = $1", [originalId]);
-        return one(client, `INSERT INTO schedules(class_id, starts_at, ends_at, location, notes, created_by, makeup_for)
-          VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
-        [data.class_id, data.starts_at, data.ends_at, data.location, data.notes, userId, originalId]);
+        return insertSchedule(client, data, userId, originalId);
       });
     },
     // count: số lượt điểm danh người dùng đã thấy khi đồng ý xóa, là chuỗi trên đường dẫn.

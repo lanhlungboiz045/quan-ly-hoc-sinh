@@ -147,7 +147,7 @@ export async function seedDemo(db) {
 
     for (const enrollment of enrollments) {
       const classRow = classes.find((item) => item.id === enrollment.class_id);
-      await store.saveGrade(undefined, {
+      await store.createGrade({
         enrollment_id: enrollment.id,
         title: "Kiểm tra 15 phút",
         score: 7 + (enrollment.id % 4),
@@ -155,7 +155,7 @@ export async function seedDemo(db) {
         assessed_at: "2026-12-05",
         note: "Bài kiểm tra đầu tháng.",
       });
-      await store.saveGrade(undefined, {
+      await store.createGrade({
         enrollment_id: enrollment.id,
         title: "Kiểm tra cuối kỳ",
         score: 16 + (enrollment.id % 5),

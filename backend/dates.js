@@ -28,8 +28,4 @@ export function toWallClock(value) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 }
 
-export function wallClockDate(value) {
-  return typeof value === "string" ? value.slice(0, 10) : "";
-}
-
 export const localDateString = localToday;

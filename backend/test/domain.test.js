@@ -41,8 +41,8 @@ test("overview applies attendance exclusions, weighted grades and payment totals
     for (const [index, status] of ["PRESENT", "LATE", "ABSENT", "EXCUSED"].entries()) {
       await store.saveAttendance({ scheduleId: schedule.id, enrollmentId: attendanceEnrollments[index].id, status });
     }
-    await store.saveGrade(undefined, { enrollment_id: enrollment.id, title: "Bài 1", score: 8, max_score: 10, assessed_at: "2026-12-03", note: "" });
-    await store.saveGrade(undefined, { enrollment_id: enrollment.id, title: "Bài 2", score: 9, max_score: 20, assessed_at: "2026-12-10", note: "" });
+    await store.createGrade({ enrollment_id: enrollment.id, title: "Bài 1", score: 8, max_score: 10, assessed_at: "2026-12-03", note: "" });
+    await store.createGrade({ enrollment_id: enrollment.id, title: "Bài 2", score: 9, max_score: 20, assessed_at: "2026-12-10", note: "" });
     const payment = await store.savePayment(undefined, { enrollment_id: enrollment.id, billing_month: "2026-12", due_amount_vnd: 500000, paid_amount_vnd: 200000, note: "" });
     assert.equal(payment.status, "PARTIAL");
     const report = await store.reportOverview("2026-12");

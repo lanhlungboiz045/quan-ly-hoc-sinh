@@ -22,6 +22,24 @@ import {
 } from "./studentTemplate.js";
 import useResourceController from "./useResourceController.js";
 
+const createLabels = { users: "giáo viên", students: "học sinh", classes: "lớp" };
+
+// Các ô của hồ sơ học sinh gửi lên máy chủ khi nhập từ Excel; bỏ những ghi chú riêng của bộ đọc file.
+const studentFields = [
+  "full_name",
+  "call_name",
+  "gender",
+  "date_of_birth",
+  "contact_phone",
+  "address",
+  "school_class",
+  "school_name",
+  "parent_name",
+  "registered_subjects",
+  "notes",
+];
+const pick = (row, fields) => Object.fromEntries(fields.map((field) => [field, row[field]]));
+
 export default function ResourcePage({ resource }) {
   const { user, notify } = useSession();
   const navigate = useNavigate();
@@ -44,14 +62,7 @@ export default function ResourcePage({ resource }) {
       : controller.rows;
   const teacherClasses = resource === "classes" && controller.teacher;
   const canCreate = !controller.teacher;
-  const createLabel =
-    resource === "users"
-      ? "giáo viên"
-      : resource === "students"
-        ? "học sinh"
-        : resource === "classes"
-          ? "lớp"
-          : "mục";
+  const createLabel = createLabels[resource];
 
   async function confirmRemove() {
     if (await controller.deleteRow(pendingDelete)) setPendingDelete(null);
@@ -110,33 +121,9 @@ export default function ResourcePage({ resource }) {
 
   async function confirmImport() {
     if (!importPreview) return;
-    const rows = importPreview.fresh.map(({
-      full_name,
-      grade_level,
-      grade_from_file,
-      call_name,
-      gender,
-      date_of_birth,
-      contact_phone,
-      address,
-      school_class,
-      school_name,
-      parent_name,
-      registered_subjects,
-      notes,
-    }) => ({
-      full_name,
-      call_name,
-      gender,
-      date_of_birth,
-      contact_phone,
-      address,
-      school_class,
-      school_name,
-      parent_name,
-      registered_subjects,
-      notes,
-      grade_level: grade_from_file ? grade_level : importPreview.gradeLevel,
+    const rows = importPreview.fresh.map((student) => ({
+      ...pick(student, studentFields),
+      grade_level: student.grade_from_file ? student.grade_level : importPreview.gradeLevel,
     }));
     const preview = importPreview;
     setActionBusy(true);
@@ -222,33 +209,7 @@ export default function ResourcePage({ resource }) {
     const payload = {
       name,
       grade_level: classImportPreview.gradeLevel,
-      students: sheet.students.map(({
-        full_name,
-        call_name,
-        gender,
-        date_of_birth,
-        contact_phone,
-        address,
-        school_class,
-        school_name,
-        parent_name,
-        registered_subjects,
-        notes,
-        highlight,
-      }) => ({
-        full_name,
-        call_name,
-        gender,
-        date_of_birth,
-        contact_phone,
-        address,
-        school_class,
-        school_name,
-        parent_name,
-        registered_subjects,
-        notes,
-        highlight,
-      })),
+      students: sheet.students.map((student) => pick(student, [...studentFields, "highlight"])),
     };
     setActionBusy(true);
     try {
@@ -453,7 +414,6 @@ export default function ResourcePage({ resource }) {
         resource={resource}
         teacher={controller.teacher}
         form={controller.form}
-        options={controller.options}
         busy={busy}
         onChange={(key, value) => controller.setForm((current) => ({ ...current, [key]: value }))}
         onClose={() => controller.setForm(null)}
@@ -462,7 +422,7 @@ export default function ResourcePage({ resource }) {
       {pendingDelete && (
         <ConfirmDialog
           title="Xóa bản ghi?"
-          description={`Bản ghi “${pendingDelete.full_name || pendingDelete.name || pendingDelete.title || pendingDelete.id}” sẽ bị xóa và không thể khôi phục.`}
+          description={`Bản ghi “${pendingDelete.full_name}” sẽ bị xóa và không thể khôi phục.`}
           busy={busy}
           onCancel={() => setPendingDelete(null)}
           onConfirm={confirmRemove}

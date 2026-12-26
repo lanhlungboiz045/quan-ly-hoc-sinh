@@ -70,9 +70,9 @@ test("xếp/rút lớp và đổi trạng thái học sinh làm mới cả sĩ s
   }
 });
 
-test("đổi điểm không invalidation danh sách lựa chọn enrollment", () => {
+test("đổi điểm không làm mới danh sách xếp lớp", () => {
   assert.equal(
-    affectedKeys("grades").some((key) => JSON.stringify(key) === JSON.stringify(keys.option("enrollments"))),
+    affectedKeys("grades").some((key) => JSON.stringify(key) === JSON.stringify(keys.resource("enrollments"))),
     false,
   );
   assert.ok(affectedKeys("enrollments").some((key) => key[0] === "attendance-session"));

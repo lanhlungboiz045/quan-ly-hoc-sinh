@@ -17,8 +17,6 @@ export const itemNames = {
   students: "học sinh",
   classes: "lớp học",
   schedules: "buổi học",
-  attendance: "lượt điểm danh",
-  payments: "khoản học phí",
   users: "giáo viên",
 };
 

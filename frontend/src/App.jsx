@@ -6,7 +6,7 @@ import { createQueryClient } from "./lib/queries.js";
 import { currentUser, login, logout, setUnauthorizedHandler } from "./api.js";
 import AppShell from "./components/AppShell.jsx";
 import ConfirmDialog from "./components/ConfirmDialog.jsx";
-import LoginScreen from "./screens/auth/LoginScreen.jsx";
+import LoginPage from "./features/auth/LoginPage.jsx";
 import { toPath, viewFromLocation } from "./lib/hashRoute.js";
 import { allowedView, homePath, navFor } from "./lib/nav.js";
 import { SessionContext } from "./lib/session.js";
@@ -15,20 +15,20 @@ import useToastQueue from "./lib/useToasts.js";
 import { hasUnsavedWork } from "./lib/useUnsavedGuard.js";
 
 // Mỗi màn là một chunk riêng: mở app chỉ tải đúng phần cần dùng.
-const TodayScreen = lazy(() => import("./screens/today/TodayScreen.jsx"));
-const OverviewScreen = lazy(() => import("./screens/overview/OverviewScreen.jsx"));
-const AttendanceScreen = lazy(() => import("./screens/attendance/AttendanceScreen.jsx"));
-const PaymentsScreen = lazy(() => import("./screens/payments/PaymentsScreen.jsx"));
-const StudentsScreen = lazy(() => import("./screens/students/StudentsScreen.jsx"));
-const ClassesScreen = lazy(() => import("./screens/classes/ClassesScreen.jsx"));
-const ClassScreen = lazy(() => import("./screens/classes/ClassScreen.jsx"));
+const TodayPage = lazy(() => import("./features/today/TodayPage.jsx"));
+const OverviewRoute = lazy(() => import("./routes/OverviewRoute.jsx"));
+const AttendanceSessionPage = lazy(() => import("./features/attendance/AttendanceSessionPage.jsx"));
+const PaymentsPage = lazy(() => import("./features/payments/PaymentsPage.jsx"));
+const StudentsPage = lazy(() => import("./features/students/StudentsPage.jsx"));
+const ClassesPage = lazy(() => import("./features/classes/ClassesPage.jsx"));
+const ClassPage = lazy(() => import("./features/classes/ClassPage.jsx"));
 const ClassStudentsTab = lazy(() => import("./features/classes/ClassStudentsTab.jsx"));
 const ClassAttendanceTab = lazy(() => import("./features/classes/ClassAttendanceTab.jsx"));
 const ClassGradesTab = lazy(() => import("./features/classes/ClassGradesTab.jsx"));
 const ClassPaymentsTab = lazy(() => import("./features/classes/ClassPaymentsTab.jsx"));
 const ClassScheduleTab = lazy(() => import("./features/classes/ClassScheduleTab.jsx"));
-const SchedulesScreen = lazy(() => import("./screens/schedules/SchedulesScreen.jsx"));
-const TeachersScreen = lazy(() => import("./screens/teachers/TeachersScreen.jsx"));
+const SchedulesPage = lazy(() => import("./features/schedules/SchedulesPage.jsx"));
+const TeachersPage = lazy(() => import("./features/teachers/TeachersPage.jsx"));
 
 function RouteFallback() {
   return (
@@ -201,7 +201,7 @@ export default function App() {
   return (
     <>
       {(!user || expired) && (
-        <LoginScreen onLogin={signIn} error={expired ? `${error} ${DRAFT_KEPT}` : error} takeFocus={expired} />
+        <LoginPage onLogin={signIn} error={expired ? `${error} ${DRAFT_KEPT}` : error} takeFocus={expired} />
       )}
       {user && (
         <div ref={pageRef} hidden={expired} inert={expired} onFocus={(event) => { lastFocused.current = event.target; }}>
@@ -245,13 +245,13 @@ export const router = createHashRouter([
     element: <App />,
     children: [
       { index: true, element: <Navigate to={homePath()} replace /> },
-      { path: "today", element: <Route element={<TodayScreen />} /> },
-      { path: "overview", element: <Route element={<OverviewScreen />} /> },
-      { path: "students", element: <Route element={<StudentsScreen />} /> },
-      { path: "classes", element: <Route element={<ClassesScreen />} /> },
+      { path: "today", element: <Route element={<TodayPage />} /> },
+      { path: "overview", element: <Route element={<OverviewRoute />} /> },
+      { path: "students", element: <Route element={<StudentsPage />} /> },
+      { path: "classes", element: <Route element={<ClassesPage />} /> },
       {
         path: "classes/:classId",
-        element: <Route element={<ClassScreen />} />,
+        element: <Route element={<ClassPage />} />,
         // Mỗi thẻ một route; tên thẻ khai báo ở classTabs trong lib/nav.js.
         children: [
           { index: true, element: <Route element={<ClassStudentsTab />} /> },
@@ -262,12 +262,12 @@ export const router = createHashRouter([
           { path: "*", element: <Navigate to=".." replace /> },
         ],
       },
-      { path: "schedules", element: <Route element={<SchedulesScreen />} /> },
-      { path: "attendance", element: <Route element={<AttendanceScreen />} /> },
+      { path: "schedules", element: <Route element={<SchedulesPage />} /> },
+      { path: "attendance", element: <Route element={<AttendanceSessionPage />} /> },
       // Trang Điểm cũ: điểm nay nằm trong thẻ Điểm của từng lớp.
       { path: "grades", element: <Navigate to="/classes" replace /> },
-      { path: "payments", element: <Route element={<PaymentsScreen />} /> },
-      { path: "users", element: <Route element={<TeachersScreen />} /> },
+      { path: "payments", element: <Route element={<PaymentsPage />} /> },
+      { path: "users", element: <Route element={<TeachersPage />} /> },
       { path: "*", element: <Navigate to={homePath()} replace /> },
     ],
   },

@@ -15,7 +15,6 @@ test("locking the final active admin is rejected and locks revoke sessions", asy
     await store.setUserActive(teacher.id, false);
     const sessions = await db.query("SELECT COUNT(*) AS count FROM sessions WHERE user_id = $1", [teacher.id]);
     assert.equal(sessions.rows[0].count, 0);
-    assert.throws(() => store.updateUserRole(teacher.id, "ADMIN"), /không thể thay đổi vai trò/i);
   } finally {
     await db.close();
   }
@@ -69,8 +68,9 @@ test("deactivating a student closes active enrollments and preserves enrollment 
     await enroll(inactive);
     const futureEnrollment = await store.createEnrollment({ classId: first.id, studentId: futureStudent.id, joinedOn: "2026-03-01" });
     await store.leaveEnrollment(withdrawnEnrollment.id, "2026-02-01");
-    await store.setStudentStatus(inactive.id, "INACTIVE");
-    await store.setStudentStatus(futureStudent.id, "INACTIVE");
+    const setStatus = (student, status) => store.updateStudent(student.id, { ...student, status });
+    await setStatus(inactive, "INACTIVE");
+    await setStatus(futureStudent, "INACTIVE");
 
     let classes = await store.listClasses({ includeInactive: true });
     assert.equal(classes.find((row) => row.id === first.id).student_count, 1);
@@ -87,7 +87,7 @@ test("deactivating a student closes active enrollments and preserves enrollment 
     assert.equal((await store.listClasses()).find((row) => row.id === first.id).student_count, 0);
     await store.createEnrollment({ classId: first.id, studentId: active.id, joinedOn: "2026-03-01" });
     assert.equal((await store.listClasses()).find((row) => row.id === first.id).student_count, 1);
-    await store.setStudentStatus(inactive.id, "ACTIVE");
+    await setStatus(inactive, "ACTIVE");
     assert.equal((await store.listClasses()).find((row) => row.id === first.id).student_count, 1);
 
     await store.updateClass(first.id, { name: "Lớp có học sinh", isActive: false });

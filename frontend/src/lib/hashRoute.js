@@ -2,11 +2,6 @@
 // Với hash router, react-router đã tách sẵn: location.pathname = "/payments",
 // location.search = "?month=2026-12&class=2". Hash thô của trình duyệt là "#/payments?...".
 
-export function parseHash(hash) {
-  const raw = String(hash || "").replace(/^#\/?/, "").split("?")[0];
-  return raw.split("/").filter(Boolean)[0] || "";
-}
-
 export function parseQuery(search) {
   return Object.fromEntries(new URLSearchParams(String(search || "").replace(/^\?/, "")));
 }
