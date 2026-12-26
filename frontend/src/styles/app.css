@@ -725,6 +725,18 @@ td.num {
   color: var(--warn-text);
 }
 
+.notice-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.notice-actions [aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.55;
+}
+
 .toast-stack {
   bottom: 20px;
   display: grid;

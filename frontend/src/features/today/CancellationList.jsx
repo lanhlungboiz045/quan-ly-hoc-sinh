@@ -34,8 +34,11 @@ function RowActions({ row, busy, onPress, onNotified, onMakeup, onSkipMakeup }) 
   );
 }
 
-/** fallbackRef: nơi nhận tiêu điểm khi buổi cuối cùng xong và cả mục này biến mất. */
-export default function CancellationList({ rows, busy, fallbackRef, onNotified, onMakeup, onSkipMakeup }) {
+/**
+ * fallbackRef: nơi nhận tiêu điểm khi buổi cuối cùng xong và cả mục này biến mất.
+ * paused: biểu mẫu xếp bù đang mở và tự giữ tiêu điểm của nó.
+ */
+export default function CancellationList({ rows, busy, paused, fallbackRef,onNotified, onMakeup, onSkipMakeup }) {
   const headingRef = useRef(null);
   // Nút vừa bấm và các dòng nên nhận tiêu điểm sau đó, theo thứ tự ưu tiên.
   const pressed = useRef(null);
@@ -51,9 +54,9 @@ export default function CancellationList({ rows, busy, fallbackRef, onNotified, 
     action();
   }
 
-  // Các nút bị khóa trong lúc gửi nên trình duyệt bỏ tiêu điểm: chờ xong mới đặt lại.
+  // Các nút bị khóa trong lúc gửi nên trình duyệt bỏ tiêu điểm: chờ xong, và đóng biểu mẫu, mới đặt lại.
   useEffect(() => {
-    if (busy || !pressed.current) return;
+    if (busy || paused || !pressed.current) return;
     const { button, items } = pressed.current;
     pressed.current = null;
     // Người dùng đã sang chỗ khác trong lúc chờ thì không kéo về.
@@ -61,7 +64,7 @@ export default function CancellationList({ rows, busy, fallbackRef, onNotified, 
     // Nút vẫn còn nghĩa là chưa làm được: ở lại đó để thử lại.
     const target = button.isConnected ? button : items.find((item) => item?.isConnected)?.querySelector("button");
     (target || headingRef.current || fallbackRef.current)?.focus();
-  }, [busy, fallbackRef]);
+  }, [busy, paused, fallbackRef]);
 
   if (!rows.length) return null;
   return (

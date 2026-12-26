@@ -40,6 +40,7 @@ export default function AttendanceSessionPage() {
   const queryClient = useQueryClient();
   // Nháp tách khỏi cache server: tải lại ngầm không ghi đè thao tác chưa lưu.
   const [edited, setEdited] = useState(null);
+  const pickerRef = useRef(null);
   const scheduleId = searchParams.get("session") || "";
   const setScheduleId = useCallback((id) => setSearchParams({ session: id }), [setSearchParams]);
 
@@ -51,6 +52,8 @@ export default function AttendanceSessionPage() {
     queryKey: keys.attendanceSession(scheduleId),
     queryFn: () => getAttendanceSession(scheduleId),
     enabled: Boolean(scheduleId),
+    // Mất mạng thì báo lỗi ngay, không treo chờ có mạng: nút Tải lại phải luôn có kết quả.
+    networkMode: "always",
   });
   const session = sessionQuery.data || null;
   const roster = session?.roster || [];
@@ -145,6 +148,16 @@ export default function AttendanceSessionPage() {
     if (session && !locked) saveMutation.mutate({ id: session.schedule.id, records: buildRecords(draft) });
   }
 
+  // Báo nghỉ có thể đã được hoàn tác ở nơi khác. Lượt tải lỗi được báo qua sessionQuery.error.
+  async function reload(event) {
+    if (sessionQuery.isFetching) return;
+    const button = event.currentTarget;
+    const { data } = await sessionQuery.refetch();
+    // Sổ mở khóa thì nút này biến mất: đưa tiêu điểm về hộp chọn buổi, trừ khi người dùng đã sang chỗ khác.
+    const stayed = [document.body, button].includes(document.activeElement);
+    if (stayed && data && !data.schedule.cancelled) pickerRef.current?.focus();
+  }
+
   function exportExcel() {
     if (!session) return;
     exportTable(attendanceExport(session.schedule), roster.map((row) => ({ ...row, ...draft[row.enrollment_id] })), notify);
@@ -190,7 +203,7 @@ export default function AttendanceSessionPage() {
         <div className="attendance-session-select">
           <label>
             Buổi học
-            <select disabled={busy} value={scheduleId} onChange={(event) => changeSchedule(event.target.value)}>
+            <select ref={pickerRef} disabled={busy} value={scheduleId} onChange={(event) => changeSchedule(event.target.value)}>
               {classIndex < 0 && <option value={scheduleId}>Buổi đang mở</option>}
               {grouped.map((group) => (
                 <optgroup key={group.classId} label={group.className}>
@@ -219,9 +232,11 @@ export default function AttendanceSessionPage() {
           <button type="button" className="plain-button" disabled={!roster.length || cancelled} onClick={exportExcel}>Xuất Excel</button>
           <button type="button" className="plain-button" disabled={!roster.length || locked}
             onClick={() => editDraft((current) => markAll(roster, current, "PRESENT"))}>Tất cả có mặt</button>
-          <button type="button" disabled={!dirty || locked} onClick={save}>
-            {busy ? "Đang lưu…" : dirty ? "Lưu buổi học" : "Đã lưu"}
-          </button>
+          {(dirty || !cancelled) && (
+            <button type="button" disabled={!dirty || locked} onClick={save}>
+              {busy ? "Đang lưu…" : dirty ? "Lưu buổi học" : "Đã lưu"}
+            </button>
+          )}
         </div>
       </div>
 
@@ -236,7 +251,13 @@ export default function AttendanceSessionPage() {
       {cancelled && (
         <div className="notice is-cancelled" role="status">
           <span>Buổi học này đã báo nghỉ nên không điểm danh.</span>
-          <Link to={weekPath(session.schedule)}>Xem trong lịch</Link>
+          <span className="notice-actions">
+            <Link to={weekPath(session.schedule)}>Xem trong lịch</Link>
+            {/* aria-disabled thay cho disabled để nút không mất tiêu điểm trong lúc tải. */}
+            <button type="button" className="plain-button" aria-disabled={sessionQuery.isFetching} onClick={reload}>
+              {sessionQuery.isFetching ? "Đang tải…" : "Tải lại"}
+            </button>
+          </span>
         </div>
       )}
       {sessionQuery.isPending ? (

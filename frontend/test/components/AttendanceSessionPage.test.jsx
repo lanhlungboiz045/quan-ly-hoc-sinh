@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, Link, Outlet, RouterProvider } from "react-router-dom";
@@ -247,9 +247,11 @@ describe("AttendanceSessionPage", () => {
 
       expect(await screen.findByText(message)).toBeInTheDocument();
       expect(screen.getByRole("link", { name: "Xem trong lịch" })).toHaveAttribute("href", "/schedules?week=2026-12-07&session=1");
-      for (const name of ["Có mặt", "Vắng", "Tất cả có mặt", "Xuất Excel", "Đã lưu"]) {
+      for (const name of ["Có mặt", "Vắng", "Tất cả có mặt", "Xuất Excel"]) {
         expect(screen.getByRole("button", { name })).toBeDisabled();
       }
+      // Chưa lưu gì nên không được ghi "Đã lưu".
+      expect(screen.queryByRole("button", { name: /lưu/i })).not.toBeInTheDocument();
       expect(screen.getByRole("textbox", { name: "Ghi chú cho Nguyễn An" })).toBeDisabled();
       const picker = screen.getByRole("combobox", { name: "Buổi học" });
       expect([...picker.options].map((option) => option.value)).toEqual(["5", "1", "2"]);
@@ -289,6 +291,57 @@ describe("AttendanceSessionPage", () => {
       expect(discardDialog()).toBeInTheDocument();
       await user.click(screen.getByRole("button", { name: "Bỏ thay đổi" }));
       expect(await screen.findByText("Trang Lịch học")).toBeInTheDocument();
+    });
+
+    it("tells the user at once when a locked sheet cannot reload offline", async () => {
+      const user = userEvent.setup();
+      const notify = vi.fn();
+      api.getAttendanceSession.mockResolvedValue(cancelledSession());
+      renderPage(notify);
+      const reload = await screen.findByRole("button", { name: "Tải lại" });
+      api.getAttendanceSession.mockRejectedValue(new Error("Không thể kết nối máy chủ."));
+      act(() => onlineManager.setOnline(false));
+      try {
+        await user.click(reload);
+        await waitFor(() => expect(notify).toHaveBeenCalledWith("Không thể kết nối máy chủ.", "error"));
+      } finally {
+        act(() => onlineManager.setOnline(true));
+      }
+    });
+
+    it("reloads a locked sheet in place, keeping the draft, and unlocks it once the cancellation is undone", async () => {
+      const user = userEvent.setup();
+      const notify = vi.fn();
+      const { queryClient } = renderPage(notify);
+      await markPresent(user);
+      const planned = await api.getAttendanceSession();
+      api.getAttendanceSession.mockResolvedValue(cancelledSession());
+      await act(() => queryClient.invalidateQueries({ queryKey: ["attendance-session"] }));
+      const reload = await screen.findByRole("button", { name: "Tải lại" });
+
+      api.getAttendanceSession.mockRejectedValueOnce(new Error("Mất kết nối"));
+      await user.click(reload);
+      await waitFor(() => expect(notify).toHaveBeenLastCalledWith("Mất kết nối", "error"));
+      expect(screen.getByRole("alert")).toHaveTextContent("Không tải được sổ điểm danh.");
+      expect(presentButton()).toBeDisabled();
+      expect(presentButton()).toHaveAttribute("aria-pressed", "true");
+
+      let finish;
+      api.getAttendanceSession.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+      const calls = api.getAttendanceSession.mock.calls.length;
+      await user.click(reload);
+      await waitFor(() => expect(reload).toHaveTextContent("Đang tải…"));
+      expect(reload).toHaveAttribute("aria-disabled", "true");
+      await user.click(reload);
+      expect(api.getAttendanceSession).toHaveBeenCalledTimes(calls + 1);
+      await act(async () => finish(planned));
+
+      await waitFor(() => expect(screen.queryByText(message)).not.toBeInTheDocument());
+      expect(presentButton()).toBeEnabled();
+      expect(presentButton()).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByRole("button", { name: "Lưu buổi học" })).toBeEnabled();
+      // Nút Tải lại đã mất: tiêu điểm về hộp chọn buổi.
+      expect(screen.getByRole("combobox", { name: "Buổi học" })).toHaveFocus();
     });
   });
 

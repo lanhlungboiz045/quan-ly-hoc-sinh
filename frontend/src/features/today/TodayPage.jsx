@@ -123,6 +123,7 @@ export default function TodayPage() {
         <CancellationList
           rows={cancellations}
           busy={actions.busy}
+          paused={Boolean(form)}
           fallbackRef={absenceHeadingRef}
           onNotified={actions.markNotified}
           onMakeup={(row) => setForm(makeupForm(row))}

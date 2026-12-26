@@ -521,6 +521,66 @@ describe("TodayPage", () => {
       expect(await row()).toHaveTextContent("✓ Bù 03/01");
     });
 
+    it("keeps focus in the makeup form when saving fails, then saves on retry", async () => {
+      const user = userEvent.setup();
+      const { notify } = renderPage();
+      const open = async () => {
+        await user.click(await inRow("Xếp buổi bù"));
+        const form = await screen.findByRole("dialog", { name: "Xếp buổi bù cho 24/12" });
+        fireEvent.change(within(form).getByLabelText("Bắt đầu"), { target: { value: "2027-01-02T17:30" } });
+        return form;
+      };
+      const failSave = async (form) => {
+        const request = deferred();
+        api.createResource.mockReturnValueOnce(request.promise);
+        const save = within(form).getByRole("button", { name: "Lưu thay đổi" });
+        await user.click(save);
+        await waitFor(() => expect(save).toBeDisabled());
+        // Trình duyệt thật bỏ tiêu điểm khỏi nút bị khóa; jsdom thì không, và cũng bỏ qua blur() trên nút đó.
+        act(() => {
+          form.focus();
+          form.blur();
+        });
+        expect(document.body).toHaveFocus();
+        await act(async () => request.reject(new Error("Mất kết nối")));
+        await waitFor(() => expect(save).toBeEnabled());
+        expect(notify).toHaveBeenLastCalledWith("Mất kết nối", "error");
+        expect(form).toContainElement(document.activeElement);
+      };
+
+      const first = await open();
+      await failSave(first);
+      await user.keyboard("{Escape}");
+      expect(first).not.toBeInTheDocument();
+      expect(await inRow("Xếp buổi bù")).toHaveFocus();
+
+      const second = await open();
+      await failSave(second);
+      await user.click(within(second).getByRole("button", { name: "Lưu thay đổi" }));
+      await waitFor(() => expect(second).not.toBeInTheDocument());
+      expect(await within(await row()).findByText("✓ Bù 02/01")).toBeInTheDocument();
+      await waitFor(async () => expect(await inRow("Đã báo phụ huynh")).toHaveFocus());
+    });
+
+    it("forgets the makeup button once the form is closed without saving", async () => {
+      const user = userEvent.setup();
+      const { notify } = renderPage();
+      await user.click(await inRow("Đã báo phụ huynh"));
+      await within(await row()).findByText("✓ Đã báo phụ huynh");
+      await waitFor(async () => expect(await inRow("Xếp buổi bù")).toBeEnabled());
+      await user.click(await inRow("Xếp buổi bù"));
+      const form = await screen.findByRole("dialog", { name: "Xếp buổi bù cho 24/12" });
+      await user.click(within(form).getByRole("button", { name: "Hủy" }));
+      expect(await inRow("Xếp buổi bù")).toHaveFocus();
+
+      // Việc chạy từ thông báo không liên quan tới nút đó nữa.
+      act(() => document.activeElement.blur());
+      act(() => notify.mock.calls[0][2].onClick());
+      await waitFor(async () => expect(await inRow("Đã báo phụ huynh")).toBeEnabled());
+      await settle();
+      expect(document.body).toHaveFocus();
+    });
+
     it("moves focus to the next class after reporting, and back to the button when reporting fails", async () => {
       const user = userEvent.setup();
       renderPage();
