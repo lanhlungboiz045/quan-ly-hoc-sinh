@@ -12,6 +12,7 @@ import {
   login,
   saveGradesFixture,
 } from "./helpers.js";
+import { localToday } from "../shared/validation.js";
 
 let environment;
 let baseURL;
@@ -20,6 +21,19 @@ let baseURL;
 async function chooseClassAction(page, name) {
   await page.getByRole("button", { name: "Thêm thao tác lớp học" }).click();
   await page.getByRole("group", { name: "Thao tác lớp học" }).getByRole("button", { name, exact: true }).click();
+}
+
+// Tên nút của một buổi trong lịch tuần bắt đầu bằng giờ học rồi tới tên lớp.
+function weekSession(page, time, classroom) {
+  return page.getByRole("button", { name: new RegExp(`^${time} ${classroom.name}`) });
+}
+
+async function expectNoOverflow(page, place) {
+  const { width, hasOverflow } = await page.evaluate(() => ({
+    width: globalThis.window.innerWidth,
+    hasOverflow: globalThis.document.documentElement.scrollWidth > globalThis.window.innerWidth,
+  }));
+  expect(hasOverflow, `horizontal overflow at ${width}px on ${place}`).toBe(false);
 }
 
 test.beforeEach(async () => {
@@ -144,7 +158,8 @@ test("an unsaved attendance sheet asks before leaving through Hôm nay", async (
   const dialog = page.getByRole("dialog", { name: "Bỏ thay đổi chưa lưu?" });
 
   await page.getByRole("button", { name: "Lịch học", exact: true }).click();
-  await page.getByRole("link", { name: new RegExp(`^Điểm danh ${classroom.name} lúc 19:00 ngày `) }).click();
+  await weekSession(page, "19:00 – 20:00", classroom).click();
+  await page.getByRole("dialog", { name: classroom.name }).getByRole("link", { name: "Điểm danh", exact: true }).click();
   await presentButton.click();
 
   await page.goBack();
@@ -183,7 +198,22 @@ test("weekly pattern creates many sessions at once and skips them the second tim
   await dialog.getByRole("checkbox", { name: /Thứ Năm, 07\/01\/2027/ }).uncheck();
   await dialog.getByRole("button", { name: "Tạo 7 buổi học" }).click();
   await expect(page.locator(".notice, [role=status]").filter({ hasText: "Đã tạo 7 buổi học." }).first()).toBeVisible();
-  await expect(page.getByText("7 buổi học", { exact: true })).toBeVisible();
+  await page.getByLabel("Xem tuần có ngày").fill("2027-01-04");
+  const sessions = weekSession(page, "17:30 – 19:00", { name: "Toán lịch tuần" });
+  const weeks = [
+    ["04/01 – 10/01", ["Thứ Hai 04/01"]],
+    ["11/01 – 17/01", ["Thứ Hai 11/01", "Thứ Năm 14/01"]],
+    ["18/01 – 24/01", ["Thứ Hai 18/01", "Thứ Năm 21/01"]],
+    ["25/01 – 31/01", ["Thứ Hai 25/01", "Thứ Năm 28/01"]],
+  ];
+  for (const [range, days] of weeks) {
+    await expect(page.getByRole("heading", { name: range, exact: true })).toBeVisible();
+    for (const day of days) {
+      await expect(page.getByRole("region", { name: day }).getByRole("button")).toHaveCount(1);
+    }
+    await expect(sessions).toHaveCount(days.length);
+    await page.getByRole("button", { name: "Tuần sau" }).click();
+  }
 
   await page.getByRole("button", { name: "Tạo lịch theo tuần" }).click();
   await fill();
@@ -196,7 +226,7 @@ test("payments generate invoices, collect partial amounts and print-ready receip
   const student = await createStudentFixture(page, "Học sinh học phí E2E");
   const classroom = await createClassFixture(page, "Lớp học phí E2E", 500_000);
   await enrollFixture(page, classroom.id, student.id);
-  const month = new Date().toISOString().slice(0, 7);
+  const month = localToday().slice(0, 7);
 
   await page.goto(`${baseURL}/#/payments?month=${month}`);
   await page.getByRole("button", { name: "Tạo hóa đơn", exact: true }).click();
@@ -265,8 +295,7 @@ test("teacher enters scores for the whole class and one wrong cell saves nothing
   const second = await createStudentFixture(page, "Bình Mẫu E2E");
   for (const student of [first, second]) await enrollFixture(page, classroom.id, student.id);
   await createScheduleFixture(page, classroom.id);
-  const today = new Date();
-  const month = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`;
+  const month = localToday().slice(0, 7);
   await api(page, "POST", "/api/payments/generate", { class_id: classroom.id, billing_month: month });
   const teacher = await createTeacherFixture(page, "e2e-teacher-diem", "Giáo viên nhập điểm E2E", [classroom.id]);
 
@@ -476,17 +505,13 @@ test("the old scores address opens the class list for both roles and Back leaves
 test("class tabs and the score editor do not overflow at mobile and tablet widths", async ({ page }) => {
   await login(page, baseURL);
   const { classroom } = await createFullClassFixture(page);
-  const expectNoOverflow = async (width, place) => {
-    const hasOverflow = await page.evaluate(() => globalThis.document.documentElement.scrollWidth > globalThis.window.innerWidth);
-    expect(hasOverflow, `horizontal overflow at ${width}px on ${place}`).toBe(false);
-  };
   for (const width of [375, 390, 768]) {
     await page.setViewportSize({ width, height: 812 });
     for (const [segment, content] of classTabContents) {
       await page.goto(`${baseURL}/#/classes/${classroom.id}${segment}`);
       await expect(content(page)).toBeVisible();
       await expect(page.getByRole("navigation", { name: "Các thẻ của lớp" }).locator("[aria-current=page]")).toBeInViewport({ ratio: 0.95 });
-      await expectNoOverflow(width, segment || "/students");
+      await expectNoOverflow(page, segment || "/students");
     }
     await page.goto(`${baseURL}/#/classes/${classroom.id}/grades`);
     await page.getByRole("button", { name: /^Sửa bài Kiểm tra giữa kỳ/ }).click();
@@ -497,7 +522,7 @@ test("class tabs and the score editor do not overflow at mobile and tablet width
     const cellError = await page.getByText("Điểm vượt quá điểm tối đa 10.").boundingBox();
     const footer = await page.locator(".assessment-footer").boundingBox();
     expect(cellError.y + cellError.height, `cell error above the footer at ${width}px`).toBeLessThanOrEqual(footer.y);
-    await expectNoOverflow(width, "the score editor");
+    await expectNoOverflow(page, "the score editor");
     await page.getByRole("button", { name: "Hủy", exact: true }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Bỏ thay đổi" }).click();
   }
@@ -553,12 +578,173 @@ test("teacher marks an absence and the admin reports it to parents", async ({ pa
   await expect(report).toHaveCount(0);
 });
 
-test("keyboard closes collection dialog and restores focus", async ({ page }) => {
+test("teacher cancels a session, the admin reports it, schedules a makeup and the makeup is marked", async ({ page }) => {
+  await login(page, baseURL);
+  const classroom = await createClassFixture(page, "Lớp báo nghỉ E2E");
+  const student = await createStudentFixture(page, "Học sinh học bù E2E");
+  await enrollFixture(page, classroom.id, student.id);
+  const teacher = await createTeacherFixture(page, "e2e-teacher-nghi", "Giáo viên báo nghỉ E2E", [classroom.id]);
+  // Buổi nghỉ và buổi bù cùng ngày nên luôn cùng tuần và cùng tháng, chạy ngày nào cũng vậy.
+  const today = localToday();
+  const shortDay = `${today.slice(8)}/${today.slice(5, 7)}`;
+  await createScheduleFixture(page, classroom.id, { from: "08:00", to: "09:30" });
+  const cancelled = weekSession(page, "08:00 – 09:30", classroom);
+  const makeup = weekSession(page, "18:00 – 19:30", classroom);
+  const dialog = page.getByRole("dialog", { name: classroom.name });
+
+  await page.context().clearCookies();
+  await login(page, baseURL, teacher);
+  await page.getByRole("button", { name: "Lịch học", exact: true }).click();
+  await cancelled.click();
+  await dialog.getByRole("button", { name: "Báo nghỉ", exact: true }).click();
+  await page.getByRole("dialog", { name: "Báo nghỉ buổi học?" }).getByRole("button", { name: "Báo nghỉ buổi này" }).click();
+  await expect(dialog).toContainText(`Nghỉ · ${teacher.display_name} báo`);
+  await expect(dialog).toContainText("Chưa báo phụ huynh");
+  await expect(dialog.getByRole("link", { name: "Điểm danh", exact: true })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Đóng" }).click();
+  await expect(cancelled).toContainText("Nghỉ · chưa xếp bù");
+  await page.getByRole("button", { name: "Hôm nay", exact: true }).click();
+  await expect(page.getByRole("list", { name: "Buổi học", exact: true })).toContainText("Nghỉ · chưa xếp bù");
+  await expect(page.getByRole("heading", { name: "Buổi nghỉ cần xử lý" })).toHaveCount(0);
+
+  await page.context().clearCookies();
+  await login(page, baseURL);
+  const pending = page.getByRole("list", { name: "Buổi nghỉ cần xử lý" });
+  await expect(pending.getByRole("listitem")).toHaveCount(1);
+  await expect(pending).toContainText(classroom.name);
+  await expect(pending).toContainText(`${teacher.display_name} báo nghỉ`);
+  await pending.getByRole("button", { name: "Đã báo phụ huynh" }).click();
+  await expect(pending).toContainText("✓ Đã báo phụ huynh");
+  await pending.getByRole("button", { name: "Xếp buổi bù" }).click();
+  const form = page.getByRole("dialog", { name: `Xếp buổi bù cho ${shortDay}` });
+  await form.getByLabel("Bắt đầu").fill(`${today}T18:00`);
+  await expect(form.getByLabel("Kết thúc")).toHaveValue(`${today}T19:30`);
+  await form.getByRole("button", { name: "Lưu thay đổi" }).click();
+  await expect(form).toHaveCount(0);
+  await expect(pending).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Lịch học", exact: true }).click();
+  await expect(cancelled).toContainText(`Nghỉ · bù ${shortDay}`);
+  await expect(makeup).toContainText(`Bù cho ${shortDay}`);
+
+  await page.context().clearCookies();
+  await login(page, baseURL, teacher);
+  await page.getByRole("link", { name: `Điểm danh ${classroom.name} lúc 18:00` }).click();
+  await page.getByRole("group", { name: `Chuyên cần của ${student.full_name}` }).getByRole("button", { name: "Có mặt" }).click();
+  await page.getByRole("button", { name: "Lưu buổi học" }).click();
+  await expect(page.getByRole("button", { name: "Đã lưu" })).toBeVisible();
+
+  await page.goto(`${baseURL}/#/classes/${classroom.id}/attendance`);
+  const month = page.getByRole("table", { name: /^Chuyên cần tháng/ });
+  await expect(month.getByRole("columnheader")).toHaveText(["Học sinh", shortDay, "Vắng", "Có phép"]);
+  await expect(month.getByRole("link", { name: /lúc 18:00$/ })).toBeVisible();
+  await expect(month.getByRole("row", { name: new RegExp(student.full_name) }).getByRole("cell")).toHaveText(["Có", "0", "0"]);
+});
+
+test("an admin clears attendance marked on the wrong session and cancels it", async ({ page }) => {
+  await login(page, baseURL);
+  const classroom = await createClassFixture(page, "Lớp điểm danh nhầm E2E");
+  const student = await createStudentFixture(page, "Học sinh điểm danh nhầm E2E");
+  const enrollment = await enrollFixture(page, classroom.id, student.id);
+  const schedule = await createScheduleFixture(page, classroom.id);
+  await api(page, "PUT", `/api/attendance/session/${schedule.id}`, {
+    records: [{ enrollment_id: enrollment.id, status: "PRESENT" }],
+  });
+  const session = weekSession(page, "19:00 – 20:00", classroom);
+  const dialog = page.getByRole("dialog", { name: classroom.name });
+  const cancel = dialog.getByRole("button", { name: "Báo nghỉ", exact: true });
+
+  await page.getByRole("button", { name: "Lịch học", exact: true }).click();
+  await expect(session).toContainText("✓ Đã điểm danh");
+  await session.click();
+  const clear = dialog.getByRole("button", { name: "Xóa điểm danh buổi này" });
+  await expect(clear).toBeVisible();
+  await expect(cancel).toHaveCount(0);
+  await clear.click();
+  const question = page.getByRole("dialog", { name: "Xóa điểm danh buổi này?" });
+  await expect(question).toContainText("1 lượt điểm danh của buổi này sẽ bị xóa");
+  await question.getByRole("button", { name: "Xóa điểm danh", exact: true }).click();
+  await expect(question).toHaveCount(0);
+  await expect(clear).toHaveCount(0);
+
+  await cancel.click();
+  const cancelQuestion = page.getByRole("dialog", { name: "Báo nghỉ buổi học?" });
+  await cancelQuestion.getByRole("checkbox", { name: /^Không cần dạy bù/ }).check();
+  await cancelQuestion.getByRole("button", { name: "Báo nghỉ buổi này" }).click();
+  await expect(dialog).toContainText("Không cần bù");
+  await dialog.getByRole("button", { name: "Đóng" }).click();
+  await expect(session).toContainText("Nghỉ · không cần bù");
+  const { schedule: saved, roster } = await api(page, "GET", `/api/attendance/session/${schedule.id}`);
+  expect(saved.cancelled).toBe(true);
+  expect(roster.map(({ full_name, status }) => [full_name, status || ""])).toEqual([[student.full_name, ""]]);
+});
+
+test("the week view works with the keyboard at desktop width and becomes a day list on phones", async ({ page }) => {
+  await login(page, baseURL);
+  const classroom = await createClassFixture(page, "Lớp Toán nâng cao ôn thi vào lớp 10 chuyên E2E");
+  // Tuần cố định: Thứ Hai và Thứ Năm học cùng giờ, Thứ Ba học sớm hơn.
+  await createScheduleFixture(page, classroom.id, { day: "2027-01-04" });
+  await createScheduleFixture(page, classroom.id, { day: "2027-01-05", from: "08:00", to: "09:30" });
+  await createScheduleFixture(page, classroom.id, { day: "2027-01-07" });
+  const inDay = (name) => page.getByRole("region", { name }).getByRole("button");
+  const monday = inDay("Thứ Hai 04/01");
+  const tuesday = inDay("Thứ Ba 05/01");
+  const thursday = inDay("Thứ Năm 07/01");
+  const dialog = page.getByRole("dialog", { name: classroom.name });
+  const closeButton = dialog.getByRole("button", { name: "Đóng" });
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`${baseURL}/#/schedules?week=2027-01-04`);
+  await expect(thursday).toBeVisible();
+  const [mondayBox, tuesdayBox, thursdayBox] = await Promise.all([monday, tuesday, thursday].map((button) => button.boundingBox()));
+  expect(mondayBox.y).toBe(thursdayBox.y);
+  expect(mondayBox.x).toBeLessThan(tuesdayBox.x);
+  expect(tuesdayBox.x).toBeLessThan(thursdayBox.x);
+  expect(tuesdayBox.y).toBeLessThan(mondayBox.y);
+  await expectNoOverflow(page, "the week grid");
+
+  await page.getByLabel("Giáo viên").focus();
+  for (const session of [monday, tuesday, thursday]) {
+    await page.keyboard.press("Tab");
+    await expect(session).toBeFocused();
+  }
+  await page.keyboard.press("Enter");
+  await expect(dialog).toContainText("Thứ Năm, 07/01/2027");
+  await expect(closeButton).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(thursday).toBeFocused();
+  await page.getByRole("button", { name: "Tuần trước" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "28/12 – 03/01", exact: true })).toBeVisible();
+  await expect(page.getByText("Tuần 28/12 – 03/01 chưa có buổi học.")).toBeVisible();
+
+  for (const width of [375, 390, 768]) {
+    await page.setViewportSize({ width, height: 812 });
+    await page.goto(`${baseURL}/#/schedules?week=2027-01-04`);
+    await expect(thursday).toBeVisible();
+    const days = await page.getByRole("region").filter({ has: page.getByRole("heading", { level: 3 }) }).all();
+    expect(days, `days at ${width}px`).toHaveLength(7);
+    const boxes = await Promise.all(days.map((day) => day.boundingBox()));
+    for (const [index, box] of boxes.slice(1).entries()) {
+      expect(box.x, `day ${index + 2} at ${width}px`).toBe(boxes[0].x);
+      expect(box.y, `day ${index + 2} at ${width}px`).toBeGreaterThanOrEqual(boxes[index].y + boxes[index].height);
+    }
+    await expectNoOverflow(page, "the day list");
+    await thursday.click();
+    await expect(dialog).toBeVisible();
+    await expectNoOverflow(page, "the session dialog");
+    await closeButton.click();
+    await expect(dialog).toHaveCount(0);
+  }
+});
+
+test("keyboard closes collection dialog and restores focus",async ({ page }) => {
   await login(page, baseURL);
   const student = await createStudentFixture(page, "Học sinh bàn phím E2E");
   const classroom = await createClassFixture(page, "Lớp bàn phím E2E", 100_000);
   await enrollFixture(page, classroom.id, student.id);
-  const month = new Date().toISOString().slice(0, 7);
+  const month = localToday().slice(0, 7);
 
   await page.goto(`${baseURL}/#/payments?month=${month}`);
   await page.getByRole("button", { name: "Tạo hóa đơn", exact: true }).click();
@@ -585,7 +771,7 @@ test("today, schedule, student, attendance and payment screens do not overflow a
   await api(page, "PUT", `/api/attendance/session/${schedule.id}`, {
     records: [{ enrollment_id: enrollment.id, status: "ABSENT" }],
   });
-  const month = new Date().toISOString().slice(0, 7);
+  const month = localToday().slice(0, 7);
   for (const width of [375, 390, 768]) {
     await page.setViewportSize({ width, height: 812 });
     for (const route of [
@@ -602,9 +788,8 @@ test("today, schedule, student, attendance and payment screens do not overflow a
         const tuitionLink = await page.getByRole("link", { name: /chưa tạo học phí/ }).boundingBox();
         expect(tuitionLink.height, `tuition link height at ${width}px`).toBeGreaterThanOrEqual(24);
       }
-      if (route === "/#/schedules") await expect(page.getByRole("link", { name: new RegExp(`^Điểm danh ${classroom.name}`) })).toBeVisible();
-      const hasOverflow = await page.evaluate(() => globalThis.document.documentElement.scrollWidth > globalThis.window.innerWidth);
-      expect(hasOverflow, `horizontal overflow at ${width}px on ${route}`).toBe(false);
+      if (route === "/#/schedules") await expect(weekSession(page, "19:00 – 20:00", classroom)).toBeVisible();
+      await expectNoOverflow(page, route);
     }
   }
 });
@@ -728,7 +913,7 @@ test("overview, roster and receipt print views isolate their content", async ({ 
   await page.emulateMedia({ media: "screen" });
   await page.evaluate(() => globalThis.window.dispatchEvent(new globalThis.Event("afterprint")));
 
-  const month = new Date().toISOString().slice(0, 7);
+  const month = localToday().slice(0, 7);
   await page.goto(`${baseURL}/#/payments?month=${month}`);
   await page.getByRole("button", { name: "Tạo hóa đơn", exact: true }).click();
   await page.getByRole("dialog", { name: "Tạo hoá đơn tháng" }).getByRole("button", { name: "Tạo hoá đơn" }).click();

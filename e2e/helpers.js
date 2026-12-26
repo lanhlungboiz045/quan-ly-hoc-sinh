@@ -5,6 +5,7 @@ import process from "node:process";
 import { createApp } from "../backend/app.js";
 import { createTestDatabase } from "../backend/pg-test-helper.js";
 import { seedAdmin } from "../backend/seed-admin.js";
+import { localToday } from "../shared/validation.js";
 
 export const adminCredentials = {
   username: "e2e-admin",
@@ -92,12 +93,10 @@ export async function createClassFixture(page, name, fee = 0) {
 }
 
 export async function enrollFixture(page, classId, studentId) {
-  const date = new Date();
-  const joinedOn = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
   return api(page, "POST", "/api/enrollments", {
     class_id: classId,
     student_id: studentId,
-    joined_on: joinedOn,
+    joined_on: localToday(),
   });
 }
 
@@ -107,7 +106,7 @@ export async function createTeacherFixture(page, username, displayName, classIds
   for (const classId of classIds) {
     await api(page, "PUT", `/api/classes/${classId}/teachers`, { teacher_ids: [teacher.id] });
   }
-  return { ...credentials, id: teacher.id };
+  return { ...credentials, id: teacher.id, display_name: displayName };
 }
 
 export function saveGradesFixture(page, classId, title, entries) {
@@ -158,13 +157,11 @@ export async function createFullClassFixture(page) {
   return { classroom, students };
 }
 
-export async function createScheduleFixture(page, classId) {
-  const date = new Date();
-  const datePart = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+export async function createScheduleFixture(page, classId, { day = localToday(), from = "19:00", to = "20:00" } = {}) {
   return api(page, "POST", "/api/schedules", {
     class_id: classId,
-    starts_at: `${datePart}T19:00:00`,
-    ends_at: `${datePart}T20:00:00`,
+    starts_at: `${day}T${from}:00`,
+    ends_at: `${day}T${to}:00`,
     location: "Phòng E2E",
   });
 }

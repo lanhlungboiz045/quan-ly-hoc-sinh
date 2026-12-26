@@ -6,19 +6,30 @@
 
 Sau khi đăng nhập, cả hai vai trò vào trang Hôm nay:
 
-- **Buổi học**: các buổi trong ngày, mỗi buổi có nút mở thẳng sổ điểm danh. Ngày hiện cạnh tiêu đề là ngày của máy chủ và tự cập nhật khi quay lại tab. Ngày không có buổi thì hiện buổi kế tiếp để xem trước.
-- **Buổi trước chưa điểm danh xong**: buổi còn thiếu điểm danh trong 7 ngày trước hôm nay.
+- **Buổi học**: các buổi trong ngày, mỗi buổi có nút mở thẳng sổ điểm danh. Ngày hiện cạnh tiêu đề là ngày của máy chủ và tự cập nhật khi quay lại tab. Buổi đã báo nghỉ vẫn hiện nhưng không điểm danh được. Ngày không có buổi nào dạy thì hiện buổi kế tiếp để xem trước.
+- **Buổi trước chưa điểm danh xong**: buổi còn thiếu điểm danh trong 7 ngày trước hôm nay, không tính buổi nghỉ.
 - **Vắng cần báo phụ huynh** (chỉ quản lý): mọi lượt "Vắng" chưa báo, không giới hạn ngày, cũ nhất trước, kèm tên phụ huynh và số điện thoại liên hệ. "Nghỉ có phép" và "Đi trễ" không vào danh sách. Gọi hoặc nhắn xong thì bấm "Đã báo"; bấm "Hoàn tác" trên thông báo nếu bấm nhầm. Ứng dụng không tự gửi tin. Đổi trạng thái điểm danh của một lượt sẽ xóa dấu "Đã báo" của lượt đó.
+- **Buổi nghỉ cần xử lý** (chỉ quản lý): buổi nghỉ chưa báo phụ huynh hoặc chưa xếp bù, không giới hạn ngày. Bấm "Đã báo phụ huynh" sau khi đã gọi hoặc nhắn, rồi chọn "Xếp buổi bù" hoặc "Không cần bù"; xong cả hai việc thì buổi đó rời danh sách.
 - **Học phí tháng này** (chỉ quản lý): số em còn nợ và số lớp chưa tạo học phí.
 
-Màn điểm danh không có mục riêng trên thanh bên: mở từ một buổi học ở trang Hôm nay, bấm "Điểm danh" ở dòng của buổi bất kỳ trong Lịch học, hoặc mở từ trang lớp (nút "Điểm danh" ở đầu trang, ngày trong thẻ Chuyên cần, buổi trong thẻ Lịch học). Rời màn này khi còn thay đổi chưa lưu thì ứng dụng hỏi lại trước.
+Màn điểm danh không có mục riêng trên thanh bên: mở từ một buổi học ở trang Hôm nay, bấm vào buổi đó trong Lịch học rồi chọn "Điểm danh", hoặc mở từ trang lớp (nút "Điểm danh" ở đầu trang, ngày trong thẻ Chuyên cần, buổi trong thẻ Lịch học). Rời màn này khi còn thay đổi chưa lưu thì ứng dụng hỏi lại trước.
+
+## Lịch học
+
+Mục Lịch học hiện từng tuần, bắt đầu từ thứ Hai: màn rộng là lưới bảy cột, buổi cùng giờ nằm cùng hàng; điện thoại và máy tính bảng là danh sách theo ngày. Chuyển bằng "Tuần trước", "Tuần sau", "Tuần này" hoặc chọn một ngày; lọc được theo lớp, quản lý lọc được thêm theo giáo viên. "Thêm buổi" tạo một buổi, "Tạo lịch theo tuần" tạo nhiều buổi lặp lại một lần.
+
+Bấm vào một buổi để điểm danh, sửa, xóa hoặc báo nghỉ:
+
+- **Báo nghỉ**: báo từng buổi một; đánh dấu "Không cần dạy bù" nếu là ngày lễ. Buổi nghỉ không điểm danh được, không bị nhắc và không tính vào chuyên cần; học phí không đổi. Bấm "Hoàn tác báo nghỉ" nếu báo nhầm.
+- **Xếp buổi bù**: mỗi buổi nghỉ có tối đa một buổi bù, cùng lớp với buổi nghỉ. Lịch ghi "Nghỉ · bù …" ở buổi nghỉ và "Bù cho …" ở buổi bù. Đã xếp bù thì phải xóa buổi bù trước khi hoàn tác hay xóa buổi nghỉ. Nếu buổi bù cũng phải nghỉ thì xếp bù tiếp cho chính buổi bù đó.
+- **Buổi đã có điểm danh** thì không báo nghỉ được. Nếu điểm danh nhầm buổi, quản lý bấm "Xóa điểm danh buổi này" rồi mới báo nghỉ; điểm danh đã xóa không khôi phục được.
 
 ## Trang lớp
 
 Mở một lớp từ mục Lớp học. Đầu trang ghi khối, sĩ số, giáo viên, buổi tới; khi có buổi để mở thì có thêm nút "Điểm danh". Quản lý có thêm nút "Thêm" (sửa lớp, gán giáo viên, xếp học sinh, rút học sinh, khóa lớp) và số em còn nợ học phí. Bên dưới là năm thẻ:
 
 - **Học sinh**: danh sách lớp, kèm em đã nghỉ; xuất Excel và in. Quản lý sửa thẳng trên bảng bằng nút "Sửa danh sách"; giáo viên chỉ xem.
-- **Chuyên cần**: bảng điểm danh theo tháng, mỗi buổi một cột, kèm tổng số lần vắng và có phép. Bấm vào ngày để mở sổ điểm danh của buổi đó.
+- **Chuyên cần**: bảng điểm danh theo tháng, mỗi buổi một cột (không có buổi nghỉ), kèm tổng số lần vắng và có phép. Bấm vào ngày để mở sổ điểm danh của buổi đó.
 - **Điểm**: mỗi bài kiểm tra một cột, xuất được ra Excel.
 - **Học phí** (chỉ quản lý): tạo học phí tháng, thu tiền và in biên lai cho riêng lớp này.
 - **Lịch học**: buổi hôm nay, sắp tới và đã qua.
@@ -163,6 +174,8 @@ Hiện frontend gọi API cùng origin và backend đặt cookie `SameSite=Lax`;
 
 PostgreSQL trên Supabase là nguồn dữ liệu runtime. Dùng công cụ backup/export của Supabase và kiểm tra khả năng khôi phục định kỳ. Không lưu database production trên filesystem của Render.
 
+Sao lưu trước khi deploy bản có báo nghỉ và buổi bù: lần khởi động đầu tiên, backend tự nâng database lên phiên bản 6. Lần nâng này chỉ thêm cột vào bảng `schedules`, không đổi hay xóa dữ liệu cũ.
+
 ## Kiểm tra
 
 ```powershell
@@ -175,7 +188,7 @@ npm run test:e2e # production build + luồng trình duyệt Playwright
 
 `npm run format` chạy Prettier cho mã nguồn (không đụng tài liệu).
 
-Backend tests dùng PGlite (PostgreSQL chạy trong tiến trình), nên không cần `DATABASE_URL` hoặc tài khoản Supabase. E2E cần Google Chrome Stable cài trên máy (`channel: "chrome"`). Bộ kiểm thử xác minh đăng nhập, xếp lớp, điểm danh, nhập điểm cả lớp, báo vắng cho phụ huynh, thu học phí, phân quyền giáo viên, giao diện 375/390/768px, chế độ sáng/tối và ba kiểu in.
+Backend tests dùng PGlite (PostgreSQL chạy trong tiến trình), nên không cần `DATABASE_URL` hoặc tài khoản Supabase. E2E cần Google Chrome Stable cài trên máy (`channel: "chrome"`). Bộ kiểm thử xác minh đăng nhập, xếp lớp, điểm danh, nhập điểm cả lớp, báo vắng cho phụ huynh, báo nghỉ và xếp buổi bù, lịch tuần, thu học phí, phân quyền giáo viên, giao diện 375/390/768px, chế độ sáng/tối và ba kiểu in.
 
 Lighthouse Accessibility mục tiêu ≥95 chưa được đo trong môi trường hiện tại: Chrome DevTools MCP yêu cầu Node.js 22.12 trở lên, còn runtime đang dùng 22.11.0. Không xem các kiểm thử Playwright thay thế cho điểm Lighthouse.
 
@@ -190,6 +203,7 @@ Lighthouse Accessibility mục tiêu ≥95 chưa được đo trong môi trườ
 - Giáo viên mở được trang của lớp được gán: xem danh sách học sinh, chuyên cần, lịch học; nhập, sửa và xóa điểm. Mọi giáo viên của lớp đều sửa được điểm của lớp đó.
 - Giáo viên không xem được học phí và báo cáo, kể cả học phí tháng của lớp mình; máy chủ không gửi các số này cho giáo viên.
 - Danh sách vắng cần báo phụ huynh và việc đánh dấu "Đã báo" chỉ dành cho quản lý. Trang Hôm nay của giáo viên chỉ có buổi học của lớp được gán.
+- Quản lý và giáo viên của lớp đều báo nghỉ, hoàn tác, chọn "Không cần bù" và xếp buổi bù được. Chỉ quản lý thấy danh sách "Buổi nghỉ cần xử lý", đánh dấu "Đã báo phụ huynh" và xóa điểm danh của cả buổi.
 - Backend kiểm tra session và phân quyền; frontend không phải ranh giới bảo mật.
 - Học sinh rút rồi nhập lại tạo đợt ghi danh mới. Chuyên cần kiểm tra hiệu lực đợt học ở ngày buổi học.
 - Ứng dụng giới hạn cho THCS (khối 6–9). Khi xếp nhiều học sinh cùng lúc, danh sách chỉ gồm học sinh đang học, cùng khối và chưa thuộc lớp. Dữ liệu cũ cần khai báo khối ở thông tin học sinh và lớp trước khi xếp mới.
@@ -197,4 +211,4 @@ Lighthouse Accessibility mục tiêu ≥95 chưa được đo trong môi trườ
 ## Giới hạn
 
 - Demo seed dùng tài khoản/mật khẩu công khai; không bật trên production.
-- Không lịch lặp, gửi tin, xuất PDF hoặc kế toán đầy đủ.
+- Không gửi tin, xuất PDF hoặc kế toán đầy đủ.
