@@ -67,7 +67,7 @@ test("initializes PostgreSQL schema idempotently and enforces foreign keys", asy
     }
 
     const versions = await db.query("SELECT version FROM schema_migrations ORDER BY version");
-    assert.deepEqual(versions.rows.map((row) => row.version), [1, 2, 3, 4, 5]);
+    assert.deepEqual(versions.rows.map((row) => row.version), [1, 2, 3, 4, 5, 6]);
     const studentColumns = await db.query(`SELECT column_name FROM information_schema.columns
       WHERE table_schema = current_schema() AND table_name = 'students'`);
     const columnNames = studentColumns.rows.map((row) => row.column_name);
@@ -85,6 +85,7 @@ test("initializes PostgreSQL schema idempotently and enforces foreign keys", asy
       "idx_grades_enrollment_id",
       "idx_payments_billing_month",
       "idx_attendance_pending_absence",
+      "schedules_makeup_for_unique",
     ]) {
       assert.ok(indexNames.includes(name), `missing index ${name}`);
     }
@@ -111,7 +112,7 @@ test("database schema and case-insensitive indexes remain stable on reinitializa
     );
     await initializeDatabase(db);
     const version = await db.query("SELECT COUNT(*) AS count FROM schema_migrations");
-    assert.equal(version.rows[0].count, 5);
+    assert.equal(version.rows[0].count, 6);
     const users = await db.query("SELECT COUNT(*) AS count FROM users");
     assert.equal(users.rows[0].count, 1);
   } finally {
@@ -159,6 +160,35 @@ test("upgrading to version 5 treats existing absences as already handled", async
     assert.ok(absent.notified_at);
     assert.equal(absent.notified_by, null);
     assert.equal(present.notified_at, null);
+  } finally {
+    await db.close();
+  }
+});
+
+test("upgrading to version 6 keeps sessions and marks none as cancelled", async () => {
+  const db = await createTestDatabase();
+  try {
+    await db.query(`ALTER TABLE schedules DROP COLUMN IF EXISTS cancelled_at, DROP COLUMN IF EXISTS cancelled_by,
+      DROP COLUMN IF EXISTS cancel_notified_at, DROP COLUMN IF EXISTS cancel_notified_by,
+      DROP COLUMN IF EXISTS makeup_skipped, DROP COLUMN IF EXISTS makeup_for`);
+    await db.query("DELETE FROM schema_migrations WHERE version = 6");
+    await db.query("INSERT INTO users(username, display_name, password_hash, password_salt, role) VALUES ('admin', 'Quản lý', 'hash', 'salt', 'ADMIN')");
+    await db.query("INSERT INTO classes(name) VALUES ('Toán 7')");
+    await db.query("INSERT INTO students(full_name) VALUES ('Nguyễn An')");
+    await db.query("INSERT INTO enrollments(class_id, student_id, joined_on) VALUES (1, 1, '2026-01-01')");
+    await db.query("INSERT INTO schedules(class_id, starts_at, ends_at, created_by) VALUES (1, '2026-01-02T09:00:00', '2026-01-02T10:00:00', 1)");
+    await db.query("INSERT INTO attendance_records(schedule_id, enrollment_id, status) VALUES (1, 1, 'PRESENT')");
+
+    await initializeDatabase(db);
+
+    const { rows } = await db.query("SELECT * FROM schedules");
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].starts_at, "2026-01-02T09:00:00");
+    assert.equal(rows[0].cancelled_at, null);
+    assert.equal(rows[0].makeup_skipped, false);
+    assert.equal(rows[0].makeup_for, null);
+    const records = await db.query("SELECT schedule_id, status FROM attendance_records");
+    assert.deepEqual(records.rows, [{ schedule_id: 1, status: "PRESENT" }]);
   } finally {
     await db.close();
   }

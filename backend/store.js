@@ -1,5 +1,6 @@
 import { isValidDate, localDateString, toWallClock } from "./dates.js";
 import { sessionsOverlap } from "../shared/weeklySessions.js";
+import { createCancellations, hasAttendance, lockSession, lockSessionForAttendance, refuseIfMakeupExists } from "./cancellations.js";
 import { withTransaction } from "./db.js";
 import { badRequest, HttpError } from "./http.js";
 import { changed, many, one } from "./query.js";
@@ -71,7 +72,7 @@ export function createStore(db, { today = localDateString, now = localNow } = {}
     return student;
   }
 
-  async function assertAttendanceEligible(scheduleId, enrollmentId, executor = db) {
+  async function assertAttendanceEligible(scheduleId, enrollmentId, executor) {
     const schedule = await one(executor, `SELECT class_id, substring(starts_at from 1 for 10) AS session_date
       FROM schedules WHERE id = $1`, [scheduleId]);
     const enrollment = await one(executor, "SELECT class_id, joined_on, left_on FROM enrollments WHERE id = $1", [enrollmentId]);
@@ -105,12 +106,19 @@ export function createStore(db, { today = localDateString, now = localNow } = {}
       WHERE student_id = $2 AND status = 'ACTIVE'`, [leftOn, id]);
   }
 
-  // Buổi học kèm sĩ số vào đúng ngày đó (cùng điều kiện với attendanceRoster) và số em đã điểm danh.
+  // Buổi học kèm sĩ số vào đúng ngày đó (cùng điều kiện với attendanceRoster), số em đã điểm danh và thông tin nghỉ, bù.
+  // record_count đếm cả lượt của em nay không còn trong danh sách buổi đó; marked_count thì không.
   // condition nhận biểu thức SQL của ngày buổi học và lọc bằng các giá trị trong values ($1, $2).
   function listDaySessions({ condition, values, teacherId, order = "sc.starts_at, sc.id", having = "" }) {
     const day = "substring(sc.starts_at from 1 for 10)";
     return many(db, `SELECT sc.id, sc.class_id, c.name AS class_name, sc.starts_at, sc.ends_at, sc.location,
-        COUNT(e.id) AS student_count, COUNT(a.id) AS marked_count
+        COUNT(e.id) AS student_count, COUNT(a.id) AS marked_count, sc.notes,
+        (SELECT COUNT(*) FROM attendance_records r WHERE r.schedule_id = sc.id) AS record_count,
+        sc.cancelled_at IS NOT NULL AS cancelled,
+        (SELECT u.display_name FROM users u WHERE u.id = sc.cancelled_by) AS cancelled_by_name,
+        sc.cancel_notified_at IS NOT NULL AS cancel_notified, sc.makeup_skipped,
+        (SELECT json_build_object('id', m.id, 'starts_at', m.starts_at) FROM schedules m WHERE m.makeup_for = sc.id) AS makeup,
+        (SELECT json_build_object('id', o.id, 'starts_at', o.starts_at) FROM schedules o WHERE o.id = sc.makeup_for) AS makeup_for
       FROM schedules sc JOIN classes c ON c.id = sc.class_id
       LEFT JOIN enrollments e ON e.class_id = sc.class_id AND e.joined_on <= ${day}::date
         AND (e.left_on IS NULL OR e.left_on >= ${day}::date)
@@ -194,6 +202,7 @@ export function createStore(db, { today = localDateString, now = localNow } = {}
   }
 
   return {
+    ...createCancellations(db),
     getUser,
     findUserByUsername(username) {
       return one(db, "SELECT * FROM users WHERE lower(username) = lower($1)", [clean(username)]);
@@ -554,6 +563,10 @@ export function createStore(db, { today = localDateString, now = localNow } = {}
     getSchedule(id) {
       return one(db, "SELECT * FROM schedules WHERE id = $1", [id]);
     },
+    async getSession(id) {
+      const [session] = await listDaySessions({ condition: () => "sc.id = $1", values: [id] });
+      return session;
+    },
     async createSchedule(data, createdBy) {
       const row = await one(db, `INSERT INTO schedules(class_id, starts_at, ends_at, location, notes, created_by)
         VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`, [data.class_id, data.starts_at, data.ends_at, clean(data.location), clean(data.notes), createdBy]);
@@ -577,12 +590,29 @@ export function createStore(db, { today = localDateString, now = localNow } = {}
       });
     },
     async updateSchedule(id, data) {
-      return one(db, `UPDATE schedules SET class_id = $1, starts_at = $2, ends_at = $3, location = $4,
-        notes = $5, updated_at = CURRENT_TIMESTAMP WHERE id = $6 RETURNING *`,
-      [data.class_id, data.starts_at, data.ends_at, clean(data.location), clean(data.notes), id]);
+      return withTransaction(db, async (client) => {
+        const old = await lockSession(client, id);
+        if (old.cancelled_at) throw new HttpError("Buổi học đã báo nghỉ. Hãy hoàn tác báo nghỉ trước khi sửa.", 409);
+        if (data.class_id !== old.class_id) {
+          if (old.makeup_for) throw new HttpError("Buổi bù phải cùng lớp với buổi nghỉ.", 409);
+          if (await hasAttendance(client, id)) {
+            throw new HttpError("Buổi học đã có điểm danh. Hãy xoá điểm danh của buổi này trước khi chuyển sang lớp khác.", 409);
+          }
+        }
+        return one(client, `UPDATE schedules SET class_id = $1, starts_at = $2, ends_at = $3, location = $4,
+          notes = $5, updated_at = CURRENT_TIMESTAMP WHERE id = $6 RETURNING *`,
+        [data.class_id, data.starts_at, data.ends_at, clean(data.location), clean(data.notes), id]);
+      });
     },
     async deleteSchedule(id) {
-      return changed(db, "DELETE FROM schedules WHERE id = $1", [id]);
+      await withTransaction(db, async (client) => {
+        await lockSession(client, id);
+        await refuseIfMakeupExists(client, id);
+        if (await hasAttendance(client, id)) {
+          throw new HttpError("Buổi học đã có điểm danh. Hãy xoá điểm danh của buổi này trước khi xoá buổi học.", 409);
+        }
+        await client.query("DELETE FROM schedules WHERE id = $1", [id]);
+      });
     },
     async listAttendance({ scheduleId } = {}) {
       const filter = scheduleId ? "WHERE a.schedule_id = $1" : "";
@@ -592,24 +622,30 @@ export function createStore(db, { today = localDateString, now = localNow } = {}
         JOIN classes c ON c.id = sch.class_id ${filter} ORDER BY s.full_name`, scheduleId ? [scheduleId] : []);
     },
     async saveAttendance({ scheduleId, enrollmentId, status, note = "" }) {
-      await assertAttendanceEligible(scheduleId, enrollmentId);
-      return one(db, `INSERT INTO attendance_records(schedule_id, enrollment_id, status, note)
-        VALUES ($1, $2, $3, $4)
-        ON CONFLICT(schedule_id, enrollment_id) DO UPDATE SET status = EXCLUDED.status,
-          note = EXCLUDED.note, recorded_at = CURRENT_TIMESTAMP, ${keepNotice} RETURNING *`,
-      [scheduleId, enrollmentId, status, clean(note)]);
+      return withTransaction(db, async (client) => {
+        await lockSessionForAttendance(client, scheduleId);
+        await assertAttendanceEligible(scheduleId, enrollmentId, client);
+        return one(client, `INSERT INTO attendance_records(schedule_id, enrollment_id, status, note)
+          VALUES ($1, $2, $3, $4)
+          ON CONFLICT(schedule_id, enrollment_id) DO UPDATE SET status = EXCLUDED.status,
+            note = EXCLUDED.note, recorded_at = CURRENT_TIMESTAMP, ${keepNotice} RETURNING *`,
+        [scheduleId, enrollmentId, status, clean(note)]);
+      });
     },
     async updateAttendance(id, { scheduleId, enrollmentId, status, note = "" }) {
-      if (!await one(db, "SELECT id FROM attendance_records WHERE id = $1", [id])) return undefined;
-      await assertAttendanceEligible(scheduleId, enrollmentId);
-      // Vế phải của SET đọc giá trị cũ, nên so được buổi, học sinh và trạng thái trước khi sửa.
-      const unchanged = "schedule_id = $1 AND enrollment_id = $2 AND status = 'ABSENT' AND $3 = 'ABSENT'";
-      return one(db, `UPDATE attendance_records SET schedule_id = $1, enrollment_id = $2, status = $3,
-        note = $4, recorded_at = CURRENT_TIMESTAMP,
-        notified_at = CASE WHEN ${unchanged} THEN notified_at END,
-        notified_by = CASE WHEN ${unchanged} THEN notified_by END
-        WHERE id = $5 RETURNING *`,
-      [scheduleId, enrollmentId, status, clean(note), id]);
+      return withTransaction(db, async (client) => {
+        await lockSessionForAttendance(client, scheduleId);
+        if (!await one(client, "SELECT id FROM attendance_records WHERE id = $1", [id])) return undefined;
+        await assertAttendanceEligible(scheduleId, enrollmentId, client);
+        // Vế phải của SET đọc giá trị cũ, nên so được buổi, học sinh và trạng thái trước khi sửa.
+        const unchanged = "schedule_id = $1 AND enrollment_id = $2 AND status = 'ABSENT' AND $3 = 'ABSENT'";
+        return one(client, `UPDATE attendance_records SET schedule_id = $1, enrollment_id = $2, status = $3,
+          note = $4, recorded_at = CURRENT_TIMESTAMP,
+          notified_at = CASE WHEN ${unchanged} THEN notified_at END,
+          notified_by = CASE WHEN ${unchanged} THEN notified_by END
+          WHERE id = $5 RETURNING *`,
+        [scheduleId, enrollmentId, status, clean(note), id]);
+      });
     },
     // userId null là hoàn tác. COALESCE giữ người và giờ báo đầu tiên khi hai quản lý cùng bấm.
     async setAbsenceNotified(id, userId) {
@@ -621,9 +657,6 @@ export function createStore(db, { today = localDateString, now = localNow } = {}
       if (row) return row;
       if (!await one(db, "SELECT id FROM attendance_records WHERE id = $1", [id])) return undefined;
       throw new HttpError("Chỉ báo phụ huynh khi học sinh vắng.", 409);
-    },
-    async scheduleHasAttendance(scheduleId) {
-      return Boolean(await one(db, "SELECT 1 FROM attendance_records WHERE schedule_id = $1 LIMIT 1", [scheduleId]));
     },
     async attendanceRoster(scheduleId) {
       const schedule = await one(db, `SELECT schedules.id, schedules.class_id, schedules.starts_at, schedules.ends_at,
@@ -639,8 +672,8 @@ export function createStore(db, { today = localDateString, now = localNow } = {}
       return { schedule, roster };
     },
     async saveAttendanceSession(scheduleId, records) {
-      if (!await one(db, "SELECT id FROM schedules WHERE id = $1", [scheduleId])) return undefined;
       return withTransaction(db, async (client) => {
+        await lockSessionForAttendance(client, scheduleId);
         for (const record of records) {
           await assertAttendanceEligible(scheduleId, record.enrollmentId, client);
           await client.query(`INSERT INTO attendance_records(schedule_id, enrollment_id, status, note)

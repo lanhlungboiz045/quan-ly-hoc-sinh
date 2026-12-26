@@ -26,9 +26,11 @@ export function createAttendanceRouter(db, store) {
     if (!Array.isArray(req.body?.records)) throw badRequest("Danh sách điểm danh không hợp lệ.");
     if (req.body.records.length > 500) throw badRequest("Một buổi học không thể có quá 500 học sinh.");
     const records = req.body.records.map((record) => attendancePayload({ ...record, schedule_id: id }));
-    const rows = await store.saveAttendanceSession(id, records);
-    if (!rows) return res.status(404).json({ error: "Không tìm thấy buổi học." });
-    res.json({ records: rows });
+    res.json({ records: await store.saveAttendanceSession(id, records) });
+  }));
+  router.delete("/session/:id", requireAdmin, wrap(async (req, res) => {
+    await store.clearAttendance(requireIntId(req.params.id, "Buổi học"), req.query.count);
+    res.status(204).end();
   }));
   router.post("/", requireAdmin, wrap(async (req, res) => res.status(201).json(await store.saveAttendance(attendancePayload(req.body)))));
   const setNotified = (userIdOf) => wrap(async (req, res) => {

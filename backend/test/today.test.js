@@ -6,6 +6,10 @@ import { createStore } from "../store.js";
 import { createTestDatabase } from "../pg-test-helper.js";
 
 const TODAY = "2026-12-26";
+// Phần của Session mà buổi học bình thường nào cũng có.
+const plain = {
+  notes: "", cancelled: false, cancelled_by_name: null, cancel_notified: false, makeup_skipped: false, makeup: null, makeup_for: null,
+};
 
 let db;
 let server;
@@ -91,8 +95,8 @@ test("quản lý thấy mọi buổi hôm nay theo giờ", async () => {
   const body = await overview();
   assert.equal(body.date, TODAY);
   assert.deepEqual(body.sessions, [
-    { id: afternoon.id, class_id: math.id, class_name: "Toán 9A", starts_at: "2026-12-26T17:30:00", ends_at: "2026-12-26T23:59:00", location: "Phòng 1", student_count: 1, marked_count: 1 },
-    { id: evening.id, class_id: literature.id, class_name: "Văn 9A", starts_at: "2026-12-26T19:30:00", ends_at: "2026-12-26T23:59:00", location: "", student_count: 0, marked_count: 0 },
+    { id: afternoon.id, class_id: math.id, class_name: "Toán 9A", starts_at: "2026-12-26T17:30:00", ends_at: "2026-12-26T23:59:00", location: "Phòng 1", student_count: 1, marked_count: 1, record_count: 1, ...plain },
+    { id: evening.id, class_id: literature.id, class_name: "Văn 9A", starts_at: "2026-12-26T19:30:00", ends_at: "2026-12-26T23:59:00", location: "", student_count: 0, marked_count: 0, record_count: 0, ...plain },
   ]);
 });
 

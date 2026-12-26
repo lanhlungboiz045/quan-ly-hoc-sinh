@@ -256,12 +256,15 @@ test("class sessions carry roster and marked counts, newest first", async () => 
   await addSession(await addClass("Văn 9A"), "2026-12-25");
   await mark(past, enrollment);
 
-  const shared = { class_id: math.id, class_name: "Toán 9A" };
+  const shared = {
+    class_id: math.id, class_name: "Toán 9A", notes: "", cancelled: false, cancelled_by_name: null, cancel_notified: false,
+    makeup_skipped: false, makeup: null, makeup_for: null,
+  };
   assert.deepEqual(await get(`/${math.id}/sessions`, teacherCookie), {
     date: TODAY,
     sessions: [
-      { id: future.id, ...shared, starts_at: "2026-12-29T17:30:00", ends_at: "2026-12-29T19:00:00", location: "", student_count: 2, marked_count: 0 },
-      { id: past.id, ...shared, starts_at: "2026-12-24T17:30:00", ends_at: "2026-12-24T19:00:00", location: "Phòng 1", student_count: 1, marked_count: 1 },
+      { id: future.id, ...shared, starts_at: "2026-12-29T17:30:00", ends_at: "2026-12-29T19:00:00", location: "", student_count: 2, marked_count: 0, record_count: 0 },
+      { id: past.id, ...shared, starts_at: "2026-12-24T17:30:00", ends_at: "2026-12-24T19:00:00", location: "Phòng 1", student_count: 1, marked_count: 1, record_count: 1 },
     ],
   });
 });

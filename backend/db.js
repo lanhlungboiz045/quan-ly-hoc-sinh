@@ -151,6 +151,17 @@ const absenceNotification = [
   "UPDATE attendance_records SET notified_at = CURRENT_TIMESTAMP WHERE status = 'ABSENT'",
   "CREATE INDEX IF NOT EXISTS idx_attendance_pending_absence ON attendance_records(schedule_id) WHERE status = 'ABSENT' AND notified_at IS NULL",
 ];
+// Buổi có cancelled_at là buổi nghỉ; makeup_for trỏ từ buổi bù về buổi nghỉ, mỗi buổi nghỉ tối đa một buổi bù.
+const sessionCancellation = [
+  `ALTER TABLE schedules
+    ADD COLUMN IF NOT EXISTS cancelled_at TIMESTAMPTZ,
+    ADD COLUMN IF NOT EXISTS cancelled_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    ADD COLUMN IF NOT EXISTS cancel_notified_at TIMESTAMPTZ,
+    ADD COLUMN IF NOT EXISTS cancel_notified_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    ADD COLUMN IF NOT EXISTS makeup_skipped BOOLEAN NOT NULL DEFAULT FALSE,
+    ADD COLUMN IF NOT EXISTS makeup_for INTEGER REFERENCES schedules(id)`,
+  "CREATE UNIQUE INDEX IF NOT EXISTS schedules_makeup_for_unique ON schedules(makeup_for)",
+];
 let nestedTransactionId = 0;
 
 function logConnectionError(error) {
@@ -247,6 +258,11 @@ export async function initializeDatabase(db) {
     if (!appliedV5.rowCount) {
       for (const statement of absenceNotification) await client.query(statement);
       await client.query("INSERT INTO schema_migrations(version) VALUES ($1)", [5]);
+    }
+    const appliedV6 = await client.query("SELECT version FROM schema_migrations WHERE version = $1", [6]);
+    if (!appliedV6.rowCount) {
+      for (const statement of sessionCancellation) await client.query(statement);
+      await client.query("INSERT INTO schema_migrations(version) VALUES ($1)", [6]);
     }
   });
 }

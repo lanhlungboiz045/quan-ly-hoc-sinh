@@ -25,8 +25,16 @@ class PGliteClient {
 }
 
 class PGlitePool extends PGliteClient {
+  lastRelease = Promise.resolve();
+
+  // PGlite chỉ có một kết nối nên khóa dòng không chặn được transaction khác.
+  // Cho các transaction chạy lần lượt, như khi chúng chờ nhau vì khóa trên PostgreSQL thật.
   async connect() {
-    return new PGliteClient(this.database);
+    const previous = this.lastRelease;
+    const client = new PGliteClient(this.database);
+    this.lastRelease = new Promise((resolve) => { client.release = resolve; });
+    await previous;
+    return client;
   }
 
   async close() {
