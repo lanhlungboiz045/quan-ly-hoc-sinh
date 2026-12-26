@@ -1261,8 +1261,33 @@ strong.skeleton-cell {
 }
 
 /* ---------- Hôm nay ---------- */
+.today-section + .today-section {
+  margin-top: 32px;
+}
+
 .today-section h2 {
   margin-bottom: 12px;
+}
+
+.today-heading {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
+}
+
+.today-empty {
+  color: var(--ink-soft);
+}
+
+.today-empty + .session-list {
+  margin-top: 12px;
+}
+
+.today-tuition {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
 }
 
 .session-list {
@@ -1344,6 +1369,23 @@ strong.skeleton-cell {
 
 .session-action.is-primary:hover {
   background: var(--primary-hover);
+}
+
+.session-list.absence-list li {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 112px;
+}
+
+.absence-contact {
+  display: flex;
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+  gap: 0 20px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.absence-list .plain-button {
+  min-height: 44px;
 }
 
 /* ---------- Điểm danh ---------- */
@@ -2433,6 +2475,19 @@ button.roster-cell {
   .session-list .session-action {
     grid-column: 2;
     grid-row: 1 / span 3;
+  }
+
+  .session-list.absence-list li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .absence-list .absence-contact {
+    grid-column: 1;
+  }
+
+  .absence-list .plain-button {
+    grid-column: 2;
+    grid-row: 1 / span 2;
   }
 
   /* Mỗi dòng bảng thành một mục, tên học sinh làm tiêu đề. */

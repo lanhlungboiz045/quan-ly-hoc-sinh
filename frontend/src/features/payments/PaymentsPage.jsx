@@ -14,6 +14,7 @@ import { paymentPayload, remainingOf, summarize } from "./paymentState.js";
 import { MetricSkeleton, TableSkeleton } from "../../components/LoadingSkeleton.jsx";
 
 const EMPTY_PAYMENTS = [];
+const STATUS_FILTERS = ["PAID", "OUTSTANDING", "PARTIAL", "UNPAID"];
 
 export default function PaymentsPage() {
   const { notify } = useSession();
@@ -22,13 +23,20 @@ export default function PaymentsPage() {
   const monthParam = searchParams.get("month") || "";
   const period = monthPattern.test(monthParam) ? monthParam : getCurrentMonth();
   const classId = searchParams.get("class") || "";
-  const [statusFilter, setStatusFilter] = useState("");
+  const statusParam = searchParams.get("status");
+  // Giá trị lạ trên URL được coi là tất cả.
+  const statusFilter = STATUS_FILTERS.includes(statusParam) ? statusParam : "";
   const [page, setPage] = useState(1);
-  // Giữ nguyên tháng trên URL khi đổi lớp, và ngược lại.
+  // Đổi một bộ lọc thì giữ nguyên các bộ lọc khác trên URL.
   const setParams = useCallback(
     (patch) => {
       setSearchParams((current) => {
-        const next = { month: current.get("month") || "", class: current.get("class") || "", ...patch };
+        const next = {
+          month: current.get("month") || "",
+          class: current.get("class") || "",
+          status: current.get("status") || "",
+          ...patch,
+        };
         return Object.fromEntries(Object.entries(next).filter(([, value]) => value));
       });
     },
@@ -150,7 +158,7 @@ export default function PaymentsPage() {
         </label>
         <label>
           Trạng thái
-          <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+          <select value={statusFilter} onChange={(event) => setParams({ status: event.target.value })}>
             <option value="">Tất cả trạng thái</option>
             <option value="PAID">Đã thu đủ</option>
             <option value="OUTSTANDING">Còn phải thu</option>

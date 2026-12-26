@@ -34,14 +34,14 @@ function CurrentSearch() {
   return <output data-testid="search-params">{params.toString()}</output>;
 }
 
-function renderPage(notify) {
+function renderPage(notify, url = "/payments?month=2026-12") {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
   return render(
     <QueryClientProvider client={queryClient}>
       <SessionContext.Provider value={{ user: { id: 1, role: "ADMIN" }, notify }}>
-        <MemoryRouter initialEntries={["/payments?month=2026-12"]}>
+        <MemoryRouter initialEntries={[url]}>
           <PaymentsPage />
           <CurrentSearch />
         </MemoryRouter>
@@ -90,6 +90,35 @@ describe("PaymentsPage", () => {
     expect(screen.getByText("Nguyễn An")).toBeInTheDocument();
     expect(screen.queryByText("Lê Chi")).not.toBeInTheDocument();
     expect(screen.getByText("Đã thu tháng 12/2026").parentElement).toHaveTextContent("500.000");
+  });
+
+  it("opens with the outstanding filter from the URL", async () => {
+    api.listPayments.mockResolvedValue([
+      payment,
+      { ...payment, id: 2, full_name: "Lê Chi", paid_amount_vnd: 500000, status: "PAID" },
+    ]);
+    const { unmount } = renderPage(vi.fn(), "/payments?status=OUTSTANDING");
+    const search = () => screen.getByTestId("search-params");
+
+    expect(await screen.findByText("Nguyễn An")).toBeInTheDocument();
+    expect(screen.queryByText("Lê Chi")).not.toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Trạng thái" })).toHaveValue("OUTSTANDING");
+
+    fireEvent.change(screen.getByLabelText("Tháng"), { target: { value: "2026-11" } });
+    await waitFor(() => expect(search()).toHaveTextContent("month=2026-11"));
+    expect(search()).toHaveTextContent("status=OUTSTANDING");
+    fireEvent.change(screen.getByRole("combobox", { name: "Lớp" }), { target: { value: "3" } });
+    await waitFor(() => expect(search()).toHaveTextContent("class=3"));
+    expect(search()).toHaveTextContent("status=OUTSTANDING");
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Trạng thái" }), { target: { value: "" } });
+    await waitFor(() => expect(search()).not.toHaveTextContent("status"));
+    unmount();
+
+    renderPage(vi.fn(), "/payments?status=LẠ");
+    expect(await screen.findByText("Lê Chi")).toBeInTheDocument();
+    expect(screen.getByText("Nguyễn An")).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Trạng thái" })).toHaveValue("");
   });
 
   it("blocks a collection date that is blank or in the future", async () => {
