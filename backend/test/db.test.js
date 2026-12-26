@@ -119,6 +119,25 @@ test("database schema and case-insensitive indexes remain stable on reinitializa
   }
 });
 
+test("reinitializing a current database keeps a pending absence pending", async () => {
+  const db = await createTestDatabase();
+  try {
+    await db.query("INSERT INTO users(username, display_name, password_hash, password_salt, role) VALUES ('admin', 'Quản lý', 'hash', 'salt', 'ADMIN')");
+    await db.query("INSERT INTO classes(name) VALUES ('Toán 7')");
+    await db.query("INSERT INTO students(full_name) VALUES ('Nguyễn An')");
+    await db.query("INSERT INTO enrollments(class_id, student_id, joined_on) VALUES (1, 1, '2026-01-01')");
+    await db.query("INSERT INTO schedules(class_id, starts_at, ends_at, created_by) VALUES (1, '2026-01-02T09:00:00', '2026-01-02T10:00:00', 1)");
+    await db.query("INSERT INTO attendance_records(schedule_id, enrollment_id, status) VALUES (1, 1, 'ABSENT')");
+
+    await initializeDatabase(db);
+
+    const { rows } = await db.query("SELECT status, notified_at FROM attendance_records");
+    assert.deepEqual(rows, [{ status: "ABSENT", notified_at: null }]);
+  } finally {
+    await db.close();
+  }
+});
+
 test("upgrading to version 5 treats existing absences as already handled", async () => {
   const db = await createTestDatabase();
   try {
