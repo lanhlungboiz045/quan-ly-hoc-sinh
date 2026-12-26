@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { formatTime } from "../../lib/clock.js";
-import { formatDay } from "../../lib/format.js";
+import { formatDay, formatWeekday } from "../../lib/format.js";
 import { toPath } from "../../lib/hashRoute.js";
 
 function sessionState({ student_count: total, marked_count: marked }) {
@@ -10,6 +10,7 @@ function sessionState({ student_count: total, marked_count: marked }) {
   return { status: "Đã điểm danh", action: "Xem lại", done: true };
 }
 
+// showDate: true ghi ngày "dd/MM", "full" ghi "dd/MM/yyyy" cho danh sách trải qua nhiều năm.
 export default function SessionList({ sessions, showDate = false, upcoming = false, label }) {
   return (
     <ul className="session-list" aria-label={label}>
@@ -18,13 +19,13 @@ export default function SessionList({ sessions, showDate = false, upcoming = fal
         // Buổi sắp tới chưa phải việc của hôm nay: chỉ mời xem, không mời điểm danh.
         const { action, primary } = upcoming ? { action: "Xem buổi" } : state;
         const time = formatTime(session.starts_at);
-        const day = formatDay(session.starts_at).slice(0, 5);
-        const weekday = new Date(session.starts_at).toLocaleDateString("vi-VN", { weekday: "long" });
+        const fullDay = formatDay(session.starts_at);
+        const day = showDate === "full" ? fullDay : fullDay.slice(0, 5);
         return (
           <li key={session.id}>
             <span className="session-time">
               {time} – {formatTime(session.ends_at)}
-              {showDate && <small>{`${weekday} ${day}`}</small>}
+              {showDate && <small>{`${formatWeekday(session.starts_at)} ${day}`}</small>}
             </span>
             <span className="session-class">
               <strong>{session.class_name}</strong>

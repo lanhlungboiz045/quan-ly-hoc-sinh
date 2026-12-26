@@ -20,6 +20,8 @@ const StudentsScreen = lazy(() => import("./screens/students/StudentsScreen.jsx"
 const ClassesScreen = lazy(() => import("./screens/classes/ClassesScreen.jsx"));
 const ClassScreen = lazy(() => import("./screens/classes/ClassScreen.jsx"));
 const ClassStudentsTab = lazy(() => import("./features/classes/ClassStudentsTab.jsx"));
+const ClassAttendanceTab = lazy(() => import("./features/classes/ClassAttendanceTab.jsx"));
+const ClassScheduleTab = lazy(() => import("./features/classes/ClassScheduleTab.jsx"));
 const SchedulesScreen = lazy(() => import("./screens/schedules/SchedulesScreen.jsx"));
 const GradesScreen = lazy(() => import("./screens/grades/GradesScreen.jsx"));
 const TeachersScreen = lazy(() => import("./screens/teachers/TeachersScreen.jsx"));
@@ -144,6 +146,8 @@ export const router = createHashRouter([
         // Mỗi thẻ một route; tên thẻ khai báo ở classTabs trong lib/nav.js.
         children: [
           { index: true, element: <Route element={<ClassStudentsTab />} /> },
+          { path: "attendance", element: <Route element={<ClassAttendanceTab />} /> },
+          { path: "schedule", element: <Route element={<ClassScheduleTab />} /> },
           { path: "*", element: <Navigate to=".." replace /> },
         ],
       },

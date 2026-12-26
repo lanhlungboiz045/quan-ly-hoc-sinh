@@ -30,7 +30,7 @@ export function navFor(role) {
 
 // Các thẻ của trang lớp theo vai trò: [đoạn đường dẫn sau /classes/:classId, tên]. Thẻ mới cần thêm route cùng đoạn trong App.jsx.
 export function classTabs(_role) {
-  return [["", "Học sinh"]];
+  return [["", "Học sinh"], ["attendance", "Chuyên cần"], ["schedule", "Lịch học"]];
 }
 
 // Trang mặc định sau khi đăng nhập, và nơi quay về khi URL trỏ vào màn không có quyền.

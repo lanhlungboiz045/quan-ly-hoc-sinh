@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { getClass } from "../../api.js";
 import { TableSkeleton } from "../../components/LoadingSkeleton.jsx";
 import { formatTime } from "../../lib/clock.js";
-import { formatDay } from "../../lib/format.js";
+import { formatDay, formatWeekday } from "../../lib/format.js";
 import { toPath } from "../../lib/hashRoute.js";
 import { classTabs } from "../../lib/nav.js";
 import { keys } from "../../lib/queries.js";
@@ -24,9 +24,8 @@ function summary({ grade_level: grade, student_count: count, teachers }) {
 
 function nextSessionText(session) {
   if (!session) return "Chưa xếp buổi tới";
-  const weekday = new Date(session.starts_at).toLocaleDateString("vi-VN", { weekday: "long" });
   const place = session.location ? `, ${session.location}` : "";
-  return `Buổi tới: ${weekday} ${formatDay(session.starts_at).slice(0, 5)} ${formatTime(session.starts_at)}${place}`;
+  return `Buổi tới: ${formatWeekday(session.starts_at)} ${formatDay(session.starts_at).slice(0, 5)} ${formatTime(session.starts_at)}${place}`;
 }
 
 export default function ClassPage() {

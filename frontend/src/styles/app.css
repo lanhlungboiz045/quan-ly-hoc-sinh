@@ -1655,6 +1655,72 @@ strong.skeleton-cell {
   font-weight: 600;
 }
 
+/* ---------- Thẻ Chuyên cần và Lịch học ---------- */
+.month-attendance-toolbar {
+  margin-bottom: 12px;
+}
+
+.month-attendance-scroll {
+  /* Liên kết được focus không bị cột tên che mất. */
+  scroll-padding-left: 200px;
+}
+
+/* position để chữ .sr-only nằm trong khung cuộn, không làm cả trang tràn ngang. */
+.month-attendance :is(th, td) {
+  position: relative;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.month-attendance tbody th {
+  border-bottom: 0;
+  color: var(--ink);
+  font-size: 15px;
+}
+
+.month-attendance tbody tr + tr > th {
+  border-top: 1px solid var(--rule);
+}
+
+/* Cột tên đứng yên khi cuộn ngang. */
+.month-attendance :is(th, td):first-child {
+  border-right: 1px solid var(--margin-line);
+  left: 0;
+  min-width: 140px;
+  position: sticky;
+  text-align: left;
+  white-space: normal;
+  width: 200px;
+  z-index: 1;
+}
+
+.month-attendance th small {
+  color: var(--ink-soft);
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.month-attendance thead a {
+  display: inline-block;
+  min-height: 24px;
+  min-width: 44px;
+}
+
+.class-session-group + .class-session-group {
+  margin-top: 24px;
+}
+
+.class-session-group h3 {
+  font-size: 18px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.class-session-group > .plain-button {
+  margin-top: 8px;
+}
+
 .class-roster-title {
   font-size: 18px;
   font-weight: 600;

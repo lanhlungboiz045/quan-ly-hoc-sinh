@@ -61,5 +61,7 @@ test("thanh bên bắt đầu bằng Hôm nay; màn điểm danh thuộc mục H
 });
 
 test("trang lớp mở đầu bằng thẻ Học sinh cho cả hai vai trò", () => {
-  for (const role of ["ADMIN", "TEACHER"]) assert.deepEqual(classTabs(role)[0], ["", "Học sinh"]);
+  for (const role of ["ADMIN", "TEACHER"]) {
+    assert.deepEqual(classTabs(role), [["", "Học sinh"], ["attendance", "Chuyên cần"], ["schedule", "Lịch học"]]);
+  }
 });
