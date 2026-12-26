@@ -33,7 +33,7 @@ export function homePath() {
   return "/today";
 }
 
-// Màn điểm danh không có mục riêng trên thanh bên: nó được mở từ trang Hôm nay.
+// Màn điểm danh không có mục riêng trên thanh bên: nó được mở từ trang Hôm nay hoặc Lịch học.
 export function navView(view) {
   return view === "attendance" ? "today" : view;
 }

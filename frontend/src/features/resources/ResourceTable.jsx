@@ -1,4 +1,7 @@
-import { show } from "../../lib/format.js";
+import { Link } from "react-router-dom";
+import { formatTime } from "../../lib/clock.js";
+import { formatDay, show } from "../../lib/format.js";
+import { toPath } from "../../lib/hashRoute.js";
 import { titles } from "../../lib/nav.js";
 import DataTable from "../../components/DataTable.jsx";
 
@@ -23,6 +26,15 @@ export default function ResourceTable({
   function renderActions(row) {
     return (
       <>
+        {resource === "schedules" && (
+          <Link
+            className="text-action"
+            to={toPath("attendance", { session: row.id })}
+            aria-label={`Điểm danh ${row.class_name} lúc ${formatTime(row.starts_at)} ngày ${formatDay(row.starts_at)}`}
+          >
+            Điểm danh
+          </Link>
+        )}
         <button type="button" disabled={busy} className="text-action" onClick={() => onEdit(row)}>
           Sửa
         </button>

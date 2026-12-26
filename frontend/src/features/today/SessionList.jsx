@@ -10,11 +10,13 @@ function sessionState({ student_count: total, marked_count: marked }) {
   return { status: "Đã điểm danh", action: "Xem lại", done: true };
 }
 
-export default function SessionList({ sessions, showDate = false, label }) {
+export default function SessionList({ sessions, showDate = false, upcoming = false, label }) {
   return (
     <ul className="session-list" aria-label={label}>
       {sessions.map((session) => {
-        const { status, action, primary, done } = sessionState(session);
+        const { status, done, ...state } = sessionState(session);
+        // Buổi sắp tới chưa phải việc của hôm nay: chỉ mời xem, không mời điểm danh.
+        const { action, primary } = upcoming ? { action: "Xem buổi" } : state;
         const time = formatTime(session.starts_at);
         const day = formatDay(session.starts_at).slice(0, 5);
         const weekday = new Date(session.starts_at).toLocaleDateString("vi-VN", { weekday: "long" });

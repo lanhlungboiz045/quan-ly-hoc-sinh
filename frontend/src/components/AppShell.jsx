@@ -17,6 +17,7 @@ export default function AppShell({ view, nav, onView, children }) {
     : user.username?.trim() || "Tài khoản";
 
   const navRef = useRef(null);
+  const mainRef = useRef(null);
 
   useEffect(() => applyTheme(theme), [theme]);
 
@@ -31,9 +32,15 @@ export default function AppShell({ view, nav, onView, children }) {
     setThemeState(nextTheme);
   }
 
+  // Router dùng hash nên "#main-content" sẽ bị hiểu là đổi trang: chỉ chuyển tiêu điểm.
+  function skipToContent(event) {
+    event.preventDefault();
+    mainRef.current.focus();
+  }
+
   return (
     <div className={`app-frame edu-shell${isOverview ? " overview-shell" : ""}`}>
-      <a className="skip-link" href="#main-content">Bỏ qua điều hướng</a>
+      <a className="skip-link" href="#main-content" onClick={skipToContent}>Bỏ qua điều hướng</a>
       <aside className="sidebar">
         <div className="brand">
           <strong>EduCore</strong>
@@ -67,9 +74,12 @@ export default function AppShell({ view, nav, onView, children }) {
         <header className="topbar">
           <h1>{titles[view]}</h1>
           <div className="overview-topbar-meta">
-            <time dateTime={new Date().toISOString()}>
-              {new Date().toLocaleDateString("vi-VN", { weekday: "long", day: "2-digit", month: "2-digit", year: "numeric" })}
-            </time>
+            {/* Trang Hôm nay tự hiện ngày của máy chủ: không để ngày của trình duyệt nói khác. */}
+            {view !== "today" && (
+              <time dateTime={new Date().toISOString()}>
+                {new Date().toLocaleDateString("vi-VN", { weekday: "long", day: "2-digit", month: "2-digit", year: "numeric" })}
+              </time>
+            )}
             <button
               type="button"
               className="theme-toggle"
@@ -81,7 +91,7 @@ export default function AppShell({ view, nav, onView, children }) {
             </button>
           </div>
         </header>
-        <main id="main-content" className="content-sheet">{children}</main>
+        <main ref={mainRef} id="main-content" tabIndex={-1} className="content-sheet">{children}</main>
       </div>
       <div className="toast-stack">
         {toasts.map((toast) => (

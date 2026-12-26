@@ -18,6 +18,14 @@ export function formatDay(value) {
   return day ? `${day[3]}/${day[2]}/${day[1]}` : value || "—";
 }
 
+// "YYYY-MM-DD" → "Thứ Bảy, 26/12/2026". Dựng Date theo giờ địa phương vì new Date("YYYY-MM-DD") hiểu là UTC.
+export function formatLongDay(value) {
+  const day = /^(\d{4})-(\d{2})-(\d{2})/.exec(value || "");
+  if (!day) return value || "—";
+  const weekday = new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3])).toLocaleDateString("vi-VN", { weekday: "long" });
+  return `${weekday}, ${formatDay(value)}`;
+}
+
 export function show(row, key) {
   const value = row[key];
   if (["classes", "teachers"].includes(key)) return value?.map((item) => item.name || item.display_name).join(", ") || "—";

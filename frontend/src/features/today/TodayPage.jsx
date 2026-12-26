@@ -3,6 +3,7 @@ import { useMutation, useMutationState, useQuery, useQueryClient } from "@tansta
 import { getTodayOverview, markAbsenceNotified, undoAbsenceNotified } from "../../api.js";
 import { TableSkeleton } from "../../components/LoadingSkeleton.jsx";
 import { formatMonth } from "../../lib/clock.js";
+import { formatLongDay } from "../../lib/format.js";
 import { toPath } from "../../lib/hashRoute.js";
 import { keys } from "../../lib/queries.js";
 import { useSession } from "../../lib/session.js";
@@ -19,6 +20,8 @@ export default function TodayPage() {
     queryFn: getTodayOverview,
     staleTime: 0,
     refetchInterval: 60_000,
+    // Tab ẩn thì ngừng tải định kỳ: quay lại sau nửa đêm phải thấy ngay ngày mới.
+    refetchOnWindowFocus: true,
   });
 
   // Hủy lượt tải đang chạy rồi tải lại, kể cả khi đã rời trang, để dữ liệu cũ về muộn không ghi đè.
@@ -67,11 +70,14 @@ export default function TodayPage() {
     );
   }
 
-  const { sessions, next_session: nextSession, unfinished, absences, tuition } = data;
+  const { date, sessions, next_session: nextSession, unfinished, absences, tuition } = data;
   return (
     <div className="today-page">
       <section className="today-section">
-        <h2>Buổi học</h2>
+        <div className="today-heading">
+          <h2>Buổi học</h2>
+          <time className="muted" dateTime={date}>{formatLongDay(date)}</time>
+        </div>
         {sessions.length > 0 ? (
           <SessionList sessions={sessions} label="Buổi học" />
         ) : (
@@ -97,7 +103,7 @@ function EmptyDay({ nextSession, hasUnfinished, isAdmin }) {
     return (
       <>
         <p className="today-empty">Hôm nay không có buổi học.</p>
-        {nextSession && <SessionList sessions={[nextSession]} showDate label="Buổi kế tiếp" />}
+        {nextSession && <SessionList sessions={[nextSession]} showDate upcoming label="Buổi kế tiếp" />}
       </>
     );
   }
@@ -119,8 +125,8 @@ function TuitionSummary({ tuition }) {
       <h2>Học phí tháng {month}</h2>
       {!owing && !missing && <p className="muted">Không có em nào còn nợ học phí tháng {month}.</p>}
       <div className="today-tuition">
-        {owing > 0 && <Link to={toPath("payments", { status: "OUTSTANDING" })}>{owing} em còn nợ</Link>}
-        {missing > 0 && <Link to={toPath("payments")}>{missing} lớp chưa tạo học phí tháng {month}</Link>}
+        {owing > 0 && <Link to={toPath("payments", { month: tuition.month, status: "OUTSTANDING" })}>{owing} em còn nợ</Link>}
+        {missing > 0 && <Link to={toPath("payments", { month: tuition.month })}>{missing} lớp chưa tạo học phí tháng {month}</Link>}
       </div>
     </section>
   );

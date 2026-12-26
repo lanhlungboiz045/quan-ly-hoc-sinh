@@ -6,12 +6,12 @@
 
 Sau khi đăng nhập, cả hai vai trò vào trang Hôm nay:
 
-- **Buổi học**: các buổi trong ngày, mỗi buổi có nút mở thẳng sổ điểm danh. Ngày không có buổi thì hiện buổi kế tiếp.
+- **Buổi học**: các buổi trong ngày, mỗi buổi có nút mở thẳng sổ điểm danh. Ngày hiện cạnh tiêu đề là ngày của máy chủ và tự cập nhật khi quay lại tab. Ngày không có buổi thì hiện buổi kế tiếp để xem trước.
 - **Buổi trước chưa điểm danh xong**: buổi còn thiếu điểm danh trong 7 ngày trước hôm nay.
 - **Vắng cần báo phụ huynh** (chỉ quản lý): mọi lượt "Vắng" chưa báo, không giới hạn ngày, cũ nhất trước, kèm tên phụ huynh và số điện thoại liên hệ. "Nghỉ có phép" và "Đi trễ" không vào danh sách. Gọi hoặc nhắn xong thì bấm "Đã báo"; bấm "Hoàn tác" trên thông báo nếu bấm nhầm. Ứng dụng không tự gửi tin. Đổi trạng thái điểm danh của một lượt sẽ xóa dấu "Đã báo" của lượt đó.
 - **Học phí tháng này** (chỉ quản lý): số em còn nợ và số lớp chưa tạo học phí.
 
-Màn điểm danh không có mục riêng trên thanh bên: mở từ một buổi học ở trang Hôm nay.
+Màn điểm danh không có mục riêng trên thanh bên: mở từ một buổi học ở trang Hôm nay, hoặc bấm "Điểm danh" ở dòng của buổi bất kỳ trong Lịch học. Rời màn này khi còn thay đổi chưa lưu thì ứng dụng hỏi lại trước.
 
 ## Yêu cầu
 

@@ -160,6 +160,12 @@ button:not([class]):hover:not(:disabled),
   padding: 6px 8px;
 }
 
+a.text-action {
+  align-items: center;
+  display: inline-flex;
+  text-decoration: none;
+}
+
 .text-action:hover:not(:disabled) {
   background: var(--primary-wash);
 }
@@ -462,6 +468,10 @@ textarea {
 
 .content-sheet {
   padding: 20px 32px 40px;
+}
+
+.content-sheet:focus {
+  outline: none;
 }
 
 .page-heading {
@@ -1288,6 +1298,12 @@ strong.skeleton-cell {
   display: flex;
   flex-wrap: wrap;
   gap: 8px 24px;
+}
+
+.today-tuition a {
+  align-items: center;
+  display: inline-flex;
+  min-height: 24px;
 }
 
 .session-list {

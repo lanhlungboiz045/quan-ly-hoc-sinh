@@ -1,11 +1,11 @@
-import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import SessionList from "../../src/features/today/SessionList.jsx";
 import TodayPage from "../../src/features/today/TodayPage.jsx";
-import { keys } from "../../src/lib/queries.js";
+import { createQueryClient, keys } from "../../src/lib/queries.js";
 import { SessionContext } from "../../src/lib/session.js";
 
 const api = vi.hoisted(() => ({
@@ -51,7 +51,7 @@ function deferred() {
 }
 
 function renderPage({ role = "ADMIN", notify = vi.fn() } = {}) {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const queryClient = createQueryClient();
   const view = render(
     <QueryClientProvider client={queryClient}>
       <SessionContext.Provider value={{ user: { id: 1, role }, notify }}>
@@ -85,6 +85,19 @@ describe("TodayPage", () => {
       "/attendance?session=1",
     );
     expect(screen.getByRole("heading", { level: 2, name: "Buổi học" })).toBeInTheDocument();
+  });
+
+  it("shows the server's date and follows it to the next day when the page regains focus", async () => {
+    renderPage();
+    expect(await screen.findByText("Thứ Bảy, 26/12/2026")).toHaveAttribute("datetime", "2026-12-26");
+    expect(screen.getByRole("heading", { level: 2, name: "Buổi học" })).toHaveTextContent(/^Buổi học$/);
+
+    api.getTodayOverview.mockResolvedValue({ ...emptyDay, date: "2026-12-27" });
+    act(() => void window.dispatchEvent(new Event("visibilitychange")));
+
+    expect(await screen.findByText("Chủ Nhật, 27/12/2026")).toBeInTheDocument();
+    expect(screen.queryByText("Thứ Bảy, 26/12/2026")).not.toBeInTheDocument();
+    expect(api.getTodayOverview).toHaveBeenCalledTimes(2);
   });
 
   it("shows a loading state until the sessions arrive", () => {
@@ -328,7 +341,10 @@ describe("TodayPage", () => {
       renderPage();
 
       expect(await screen.findByText("Hôm nay không có buổi học.")).toBeInTheDocument();
-      expect(screen.getByRole("link", { name: "Điểm danh Toán 9A lúc 17:30 ngày 28/12" })).toBeInTheDocument();
+      const link = screen.getByRole("link", { name: "Xem buổi Toán 9A lúc 17:30 ngày 28/12" });
+      expect(link).toHaveTextContent(/^Xem buổi$/);
+      expect(link).toHaveAttribute("href", "/attendance?session=1");
+      expect(link).not.toHaveClass("is-primary");
       expect(screen.queryByRole("heading", { name: /Hôm nay/ })).not.toBeInTheDocument();
     });
 
@@ -363,12 +379,12 @@ describe("TodayPage", () => {
   it("summarises tuition", async () => {
     api.getTodayOverview.mockResolvedValue({
       ...adminDay,
-      tuition: { month: "2026-12", students_owing: 5, classes_without_invoices: 2 },
+      tuition: { month: "2026-11", students_owing: 5, classes_without_invoices: 2 },
     });
     const { unmount } = renderPage();
 
-    expect(await screen.findByRole("link", { name: "5 em còn nợ" })).toHaveAttribute("href", "/payments?status=OUTSTANDING");
-    expect(screen.getByRole("link", { name: "2 lớp chưa tạo học phí tháng 12/2026" })).toHaveAttribute("href", "/payments");
+    expect(await screen.findByRole("link", { name: "5 em còn nợ" })).toHaveAttribute("href", "/payments?month=2026-11&status=OUTSTANDING");
+    expect(screen.getByRole("link", { name: "2 lớp chưa tạo học phí tháng 11/2026" })).toHaveAttribute("href", "/payments?month=2026-11");
     unmount();
 
     api.getTodayOverview.mockResolvedValue(adminDay);

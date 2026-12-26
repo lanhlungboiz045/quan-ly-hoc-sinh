@@ -38,6 +38,32 @@ describe("AppShell", () => {
     expect(screen.getByRole("heading", { name: "Điểm danh theo buổi" })).toBeInTheDocument();
   });
 
+  it.each([["today", 0], ["schedules", 1]])("on %s shows the browser date %i times", (view, count) => {
+    render(
+      <ToastContext.Provider value={{ toasts: [], dismiss: vi.fn() }}>
+        <SessionContext.Provider value={{ user: { display_name: "Quản lý", role: "ADMIN" }, onLogout: vi.fn() }}>
+          <AppShell view={view} nav={[["today", "Hôm nay"]]} onView={vi.fn()}><p>Nội dung</p></AppShell>
+        </SessionContext.Provider>
+      </ToastContext.Provider>,
+    );
+
+    expect(document.querySelectorAll(".topbar time")).toHaveLength(count);
+  });
+
+  it("moves focus to the content from the skip link without changing the route hash", async () => {
+    render(
+      <ToastContext.Provider value={{ toasts: [], dismiss: vi.fn() }}>
+        <SessionContext.Provider value={{ user: { display_name: "Quản lý", role: "ADMIN" }, onLogout: vi.fn() }}>
+          <AppShell view="attendance" nav={[["today", "Hôm nay"]]} onView={vi.fn()}><p>Sổ điểm danh</p></AppShell>
+        </SessionContext.Provider>
+      </ToastContext.Provider>,
+    );
+
+    await userEvent.click(screen.getByRole("link", { name: "Bỏ qua điều hướng" }));
+    expect(screen.getByRole("main")).toHaveFocus();
+    expect(window.location.hash).toBe("");
+  });
+
   it("uses the light dashboard shell and keeps logout available", () => {
     render(
       <ToastContext.Provider value={{ toasts: [], dismiss: vi.fn() }}>
