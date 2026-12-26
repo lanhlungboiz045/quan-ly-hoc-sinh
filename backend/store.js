@@ -108,7 +108,7 @@ export function createStore(db, { today = localDateString, now = localNow } = {}
 
   // Buổi học kèm sĩ số vào đúng ngày đó (cùng điều kiện với attendanceRoster), số em đã điểm danh và thông tin nghỉ, bù.
   // record_count đếm cả lượt của em nay không còn trong danh sách buổi đó; marked_count thì không.
-  // condition nhận biểu thức SQL của ngày buổi học và lọc bằng các giá trị trong values ($1, $2).
+  // condition nhận biểu thức SQL của ngày buổi học và lọc bằng các giá trị trong values ($1, $2…).
   function listDaySessions({ condition, values, teacherId, order = "sc.starts_at, sc.id", having = "" }) {
     const day = "substring(sc.starts_at from 1 for 10)";
     return many(db, `SELECT sc.id, sc.class_id, c.name AS class_name, sc.starts_at, sc.ends_at, sc.location,
@@ -137,6 +137,15 @@ export function createStore(db, { today = localDateString, now = localNow } = {}
       JOIN classes c ON c.id = sc.class_id
       WHERE a.status = 'ABSENT' AND a.notified_at IS NULL
       ORDER BY sc.starts_at, s.full_name, a.id`);
+  }
+
+  // Buổi nghỉ chưa báo phụ huynh hoặc chưa xếp bù, mọi ngày, cũ nhất trước.
+  function listOpenCancellations() {
+    return listDaySessions({
+      condition: () => `sc.cancelled_at IS NOT NULL AND (sc.cancel_notified_at IS NULL
+        OR (NOT sc.makeup_skipped AND NOT EXISTS (SELECT 1 FROM schedules m WHERE m.makeup_for = sc.id)))`,
+      values: [],
+    });
   }
 
   async function tuitionSummary(date) {
@@ -182,9 +191,10 @@ export function createStore(db, { today = localDateString, now = localNow } = {}
   }
 
   // Buổi mà nút "Điểm danh" của lớp mở: buổi hôm nay đầu tiên chưa xong, buổi cuối hôm nay, rồi buổi gần nhất đã qua.
+  // Buổi nghỉ không điểm danh được nên bỏ qua.
   async function attendanceSessionId(classId) {
     const date = today();
-    const sessions = await listClassSessions(classId);
+    const sessions = (await listClassSessions(classId)).filter((session) => !session.cancelled);
     const current = sessions.filter((session) => session.starts_at.slice(0, 10) === date).reverse();
     const session = current.find((row) => row.marked_count < row.student_count)
       ?? current.at(-1)
@@ -263,7 +273,7 @@ export function createStore(db, { today = localDateString, now = localNow } = {}
       const [row] = await selectClasses({ includeInactive: true, teacherId, classId: id });
       if (!row) return undefined;
       const nextSession = await one(db, `SELECT id, starts_at, ends_at, location FROM schedules
-        WHERE class_id = $1 AND ends_at > $2 ORDER BY starts_at, id LIMIT 1`, [id, now()]);
+        WHERE class_id = $1 AND ends_at > $2 AND cancelled_at IS NULL ORDER BY starts_at, id LIMIT 1`, [id, now()]);
       const { name, description, grade_level, is_active, student_count, teachers } = row;
       const detail = {
         id: row.id, name, description, grade_level, is_active, student_count, teachers,
@@ -276,10 +286,11 @@ export function createStore(db, { today = localDateString, now = localNow } = {}
     async classSessions(id) {
       return { date: today(), sessions: await listClassSessions(id) };
     },
-    // Chuyên cần một tháng, mỗi em một dòng dù học nhiều đợt. statuses thiếu khóa nghĩa là em không học buổi đó.
+    // Chuyên cần một tháng, không tính buổi nghỉ, mỗi em một dòng dù học nhiều đợt.
+    // statuses thiếu khóa nghĩa là em không học buổi đó.
     async classAttendance(id, month) {
       const sessions = await many(db, `SELECT id, starts_at FROM schedules
-        WHERE class_id = $1 AND left(starts_at, 7) = $2 ORDER BY starts_at, id`, [id, month]);
+        WHERE class_id = $1 AND left(starts_at, 7) = $2 AND cancelled_at IS NULL ORDER BY starts_at, id`, [id, month]);
       const day = "substring(sc.starts_at from 1 for 10)::date";
       // Điều kiện theo học giống attendanceRoster. Hai đợt cùng khớp một buổi: ưu tiên lượt đã điểm danh,
       // rồi đợt đang ACTIVE, rồi đợt mới nhất.
@@ -290,7 +301,7 @@ export function createStore(db, { today = localDateString, now = localNow } = {}
           FROM schedules sc JOIN enrollments e ON e.class_id = sc.class_id AND e.joined_on <= ${day}
             AND (e.left_on IS NULL OR e.left_on >= ${day})
           LEFT JOIN attendance_records a ON a.schedule_id = sc.id AND a.enrollment_id = e.id
-          WHERE sc.class_id = $1 AND left(sc.starts_at, 7) = $2
+          WHERE sc.class_id = $1 AND left(sc.starts_at, 7) = $2 AND sc.cancelled_at IS NULL
           ORDER BY sc.id, e.student_id, (a.id IS NOT NULL) DESC, (e.status = 'ACTIVE') DESC, e.id DESC) m
         JOIN students s ON s.id = m.student_id
         ORDER BY s.full_name, s.id`, [id, month]);
@@ -567,6 +578,15 @@ export function createStore(db, { today = localDateString, now = localNow } = {}
       const [session] = await listDaySessions({ condition: () => "sc.id = $1", values: [id] });
       return session;
     },
+    // Bảy ngày kể từ from, cũ trước.
+    async weekSessions({ from, classId, teacherId }) {
+      const values = [from, addDays(from, 6)];
+      if (classId) values.push(classId);
+      const sessions = await listDaySessions({
+        condition: (day) => `${day} BETWEEN $1 AND $2 ${classId ? "AND sc.class_id = $3" : ""}`, values, teacherId,
+      });
+      return { from, date: today(), sessions };
+    },
     async createSchedule(data, createdBy) {
       const row = await one(db, `INSERT INTO schedules(class_id, starts_at, ends_at, location, notes, created_by)
         VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`, [data.class_id, data.starts_at, data.ends_at, clean(data.location), clean(data.notes), createdBy]);
@@ -660,7 +680,8 @@ export function createStore(db, { today = localDateString, now = localNow } = {}
     },
     async attendanceRoster(scheduleId) {
       const schedule = await one(db, `SELECT schedules.id, schedules.class_id, schedules.starts_at, schedules.ends_at,
-          classes.name AS class_name, substring(schedules.starts_at from 1 for 10) AS session_date
+          classes.name AS class_name, substring(schedules.starts_at from 1 for 10) AS session_date,
+          schedules.cancelled_at IS NOT NULL AS cancelled
         FROM schedules JOIN classes ON classes.id = schedules.class_id WHERE schedules.id = $1`, [scheduleId]);
       if (!schedule) return undefined;
       const roster = await many(db, `SELECT e.id AS enrollment_id, s.id AS student_id, s.full_name, s.contact_phone,
@@ -750,20 +771,23 @@ export function createStore(db, { today = localDateString, now = localNow } = {}
     async deletePayment(id) {
       return changed(db, "DELETE FROM payments WHERE id = $1", [id]);
     },
-    // Dữ liệu trang Hôm nay; có teacherId là xem theo giáo viên: chỉ lớp được phân công, không có vắng và học phí.
+    // Dữ liệu trang Hôm nay; có teacherId là xem theo giáo viên: chỉ lớp được phân công, không có buổi nghỉ cần xử lý, vắng và học phí.
     async todayOverview({ teacherId } = {}) {
       const date = today();
       const sessions = await listDaySessions({ condition: (day) => `${day} = $1`, values: [date], teacherId });
-      const [nextSession] = sessions.length ? [] : await listDaySessions({
-        condition: (day) => `${day} > $1`, values: [date], teacherId, order: "sc.starts_at, sc.id LIMIT 1",
+      const [nextSession] = sessions.some((session) => !session.cancelled) ? [] : await listDaySessions({
+        condition: (day) => `${day} > $1 AND sc.cancelled_at IS NULL`, values: [date], teacherId, order: "sc.starts_at, sc.id LIMIT 1",
       });
       const unfinished = await listDaySessions({
-        condition: (day) => `${day} < $1 AND ${day} >= $2`, values: [date, addDays(date, -7)], teacherId,
+        condition: (day) => `${day} < $1 AND ${day} >= $2 AND sc.cancelled_at IS NULL`, values: [date, addDays(date, -7)], teacherId,
         having: "HAVING COUNT(a.id) < COUNT(e.id)", order: "sc.starts_at DESC, sc.id DESC",
       });
       const overview = { date, sessions, next_session: nextSession ?? null, unfinished };
       if (teacherId) return overview;
-      return { ...overview, absences: await listPendingAbsences(), tuition: await tuitionSummary(date) };
+      return {
+        ...overview, cancellations: await listOpenCancellations(),
+        absences: await listPendingAbsences(), tuition: await tuitionSummary(date),
+      };
     },
     async reportOverview(month) {
       const attendance = await one(db, `SELECT SUM(CASE WHEN a.status IN ('PRESENT','LATE') THEN 1 ELSE 0 END) AS present,

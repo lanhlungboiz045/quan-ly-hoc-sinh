@@ -1,6 +1,6 @@
 import express from "express";
 import { requireAdmin } from "../auth.js";
-import { toWallClock } from "../dates.js";
+import { isValidDate, toWallClock } from "../dates.js";
 import { requireAssignedClass } from "../permissions.js";
 import { MAX_BULK_SESSIONS } from "../../shared/weeklySessions.js";
 import { badRequest, optionalIntId, requireIntId, validated, wrap } from "../http.js";
@@ -34,12 +34,23 @@ export function createSchedulesRouter(db, store) {
     const schedule = await requestedSchedule(req, res);
     if (!schedule) return;
     await action(schedule.id, req);
-    res.json(await store.getSession(schedule.id));
+    // Buổi học có thể vừa bị người khác xóa.
+    const session = await store.getSession(schedule.id);
+    if (!session) return res.status(404).json({ error: "Không tìm thấy buổi học." });
+    res.json(session);
   });
   router.get("/", wrap(async (req, res) => {
     const classId = optionalIntId(req.query.classId, "Lớp học");
     if (classId && !await requireAssignedClass(db, req, res, classId)) return;
     res.json(await store.listSchedules({ classId, teacherId: req.user.role === "TEACHER" ? req.user.id : undefined }));
+  }));
+  router.get("/week", wrap(async (req, res) => {
+    const { from } = req.query;
+    if (!isValidDate(from)) throw badRequest("Ngày đầu tuần phải theo định dạng YYYY-MM-DD.");
+    const classId = optionalIntId(req.query.classId, "Lớp học");
+    if (classId && !await requireAssignedClass(db, req, res, classId)) return;
+    const teacherId = req.user.role === "TEACHER" ? req.user.id : optionalIntId(req.query.teacherId, "Giáo viên");
+    res.json(await store.weekSessions({ from, classId, teacherId }));
   }));
   router.post("/", wrap(async (req, res) => {
     const classId = requireIntId(req.body?.class_id, "Lớp học");

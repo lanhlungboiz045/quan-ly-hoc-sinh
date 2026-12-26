@@ -269,6 +269,25 @@ test("class sessions carry roster and marked counts, newest first", async () => 
   });
 });
 
+test("cancelled sessions leave the attendance button, next session and monthly attendance", async () => {
+  const math = await addClass("Toán 9A");
+  const enrollment = await addStudent(math, "Nguyễn Văn An");
+  const taught = await addSession(math, "2026-12-22");
+  const past = await addSession(math, "2026-12-24");
+  const current = await addSession(math, TODAY, { from: "19:30", to: "21:00" });
+  const next = await addSession(math, "2026-12-29");
+  await mark(taught, enrollment);
+  for (const session of [past, current]) await store.cancel(session.id, admin.id);
+
+  const detail = await get(`/${math.id}`);
+  assert.equal(detail.attendance_session_id, taught.id);
+  assert.equal(detail.next_session.id, next.id);
+  const { sessions, students } = await get(`/${math.id}/attendance?month=2026-12`);
+  assert.deepEqual(sessions.map((session) => session.id), [taught.id, next.id]);
+  assert.deepEqual(students.map((row) => row.statuses), [{ [taught.id]: "PRESENT", [next.id]: "" }]);
+  assert.equal((await get(`/${math.id}/sessions`)).sessions.length, 4);
+});
+
 test("class page endpoints reject other classes, unknown classes and bad months", async () => {
   const math = await addClass("Toán 9A");
   await addStudent(math, "Nguyễn Văn An");

@@ -74,6 +74,10 @@ const addSession = (classRow, date, time = "17:30", location = "") => store.crea
   class_id: classRow.id, starts_at: `${date}T${time}:00`, ends_at: `${date}T23:59:00`, location, notes: "",
 }, admin.id);
 
+const makeUp = (session, classRow, date) => store.createMakeup(session.id, {
+  class_id: classRow.id, starts_at: `${date}T17:30:00`, ends_at: `${date}T19:00:00`, location: "", notes: "",
+}, admin.id);
+
 const mark = (session, enrollment, status = "PRESENT") => store.saveAttendance({ scheduleId: session.id, enrollmentId: enrollment.id, status });
 
 const invoice = (enrollment, { month = "2026-12", paid = 0 } = {}) => store.savePayment(null, {
@@ -245,6 +249,75 @@ test("giáo viên chưa có lớp", async () => {
   await addSession(math, "2026-12-27");
 
   assert.deepEqual(await overview(idleTeacherCookie), { date: TODAY, sessions: [], next_session: null, unfinished: [] });
+});
+
+test("cancelled sessions stay in today's list but never in unfinished or next session", async () => {
+  const math = await addClass("Toán 9A");
+  await addStudent(math, "Nguyễn Văn An");
+  const current = await addSession(math, TODAY);
+  const past = await addSession(math, "2026-12-24");
+  const cancelledPast = await addSession(math, "2026-12-25");
+  const cancelledNext = await addSession(math, "2026-12-27");
+  const next = await addSession(math, "2026-12-28");
+  for (const session of [current, cancelledPast, cancelledNext]) await store.cancel(session.id, admin.id);
+
+  const body = await overview();
+  assert.deepEqual(body.sessions.map((session) => [session.id, session.cancelled]), [[current.id, true]]);
+  assert.deepEqual(ids(body.unfinished), [past.id]);
+  assert.equal(body.next_session.id, next.id);
+});
+
+test("a day with only cancelled sessions still offers the next real session", async () => {
+  const math = await addClass("Toán 9A");
+  const first = await addSession(math, TODAY, "08:00");
+  const second = await addSession(math, TODAY, "17:30");
+  const next = await addSession(math, "2026-12-29");
+
+  await store.cancel(first.id, admin.id);
+  assert.equal((await overview()).next_session, null);
+  await store.cancel(second.id, admin.id);
+  const body = await overview();
+  assert.deepEqual(ids(body.sessions), [first.id, second.id]);
+  assert.equal(body.next_session.id, next.id);
+});
+
+test("admins see a cancellation until it is reported and settled; teachers never get the key", async () => {
+  const math = await addClass("Toán 9A");
+  await store.assignTeachers(math.id, [teacher.id]);
+  const later = await addSession(math, "2027-02-01");
+  const older = await addSession(math, "2026-11-02");
+  await addSession(math, TODAY);
+  const listed = async () => ids((await overview()).cancellations);
+  assert.deepEqual(await listed(), []);
+
+  await store.cancel(later.id, teacher.id);
+  await store.cancel(older.id, teacher.id);
+  const { cancellations } = await overview();
+  assert.deepEqual(ids(cancellations), [older.id, later.id]);
+  assert.deepEqual(cancellations[0], await store.getSession(older.id));
+  assert.equal("cancellations" in await overview(teacherCookie), false);
+
+  await store.setCancelNotified(older.id, admin.id);
+  assert.deepEqual(await listed(), [older.id, later.id]);
+  await makeUp(older, math, "2026-12-30");
+  assert.deepEqual(await listed(), [later.id]);
+
+  // Đã chọn không cần bù nhưng chưa báo phụ huynh thì vẫn còn việc.
+  await store.setMakeupSkipped(later.id, true);
+  assert.deepEqual(await listed(), [later.id]);
+  await store.setCancelNotified(later.id, admin.id);
+  assert.deepEqual(await listed(), []);
+});
+
+test("cancelling a makeup lists the makeup, not the original session again", async () => {
+  const math = await addClass("Toán 9A");
+  const original = await addSession(math, "2026-12-24");
+  await store.cancel(original.id, admin.id);
+  await store.setCancelNotified(original.id, admin.id);
+  const makeup = await makeUp(original, math, "2026-12-28");
+  await store.cancel(makeup.id, admin.id);
+
+  assert.deepEqual(ids((await overview()).cancellations), [makeup.id]);
 });
 
 test("chưa đăng nhập", async () => {

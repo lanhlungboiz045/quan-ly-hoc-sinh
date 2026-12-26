@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
+import express from "express";
 import { createApp } from "../app.js";
 import { hashPassword } from "../auth.js";
+import { createSchedulesRouter } from "../modules/schedules.routes.js";
 import { createStore } from "../store.js";
 import { createTestDatabase } from "../pg-test-helper.js";
 
@@ -111,6 +113,40 @@ test("a session carries its cancellation state and makeup links", async () => {
     ...plain, cancelled: true, cancelled_by_name: "Quản lý", makeup: { id: makeup.id, starts_at: "2026-12-28T17:30:00" },
   });
   assert.deepEqual((await store.getSession(makeup.id)).makeup_for, { id: session.id, starts_at: "2026-12-24T17:30:00" });
+});
+
+test("a makeup keeps its location and notes", async () => {
+  const math = await addClass();
+  const session = await addSession(math);
+  await cancel(session);
+  const makeup = await ok("POST", "/schedules", slot(math, "2026-12-28", { makeup_for: session.id, location: "Phòng 2", notes: "Học bù" }));
+  const { location, notes } = await store.getSession(makeup.id);
+  assert.deepEqual({ location, notes }, { location: "Phòng 2", notes: "Học bù" });
+});
+
+test("the attendance sheet says whether the session is cancelled", async () => {
+  const session = await addSession(await addClass());
+  const sheet = async () => (await ok("GET", `/attendance/session/${session.id}`, undefined, "teacher")).schedule.cancelled;
+  assert.equal(await sheet(), false);
+  await cancel(session);
+  assert.equal(await sheet(), true);
+});
+
+test("a session deleted right after an action is reported as not found", async () => {
+  const session = await addSession(await addClass());
+  const app = express();
+  app.use((req, _res, next) => { req.user = admin; next(); });
+  // Người khác xóa buổi học ngay sau khi lệnh báo nghỉ ghi xong.
+  app.use(createSchedulesRouter(db, { ...store, async cancel(...args) { await store.cancel(...args); await store.deleteSchedule(session.id); } }));
+  const racing = app.listen(0);
+  try {
+    await new Promise((resolve) => racing.once("listening", resolve));
+    const response = await fetch(`http://127.0.0.1:${racing.address().port}/${session.id}/cancel`, { method: "POST" });
+    assert.equal(response.status, 404);
+    assert.deepEqual(await response.json(), { error: NOT_FOUND });
+  } finally {
+    await new Promise((resolve) => racing.close(resolve));
+  }
 });
 
 test("a teacher cancels a session and the first canceller is kept", async () => {

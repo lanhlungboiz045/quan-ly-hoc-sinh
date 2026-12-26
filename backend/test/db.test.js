@@ -189,6 +189,11 @@ test("upgrading to version 6 keeps sessions and marks none as cancelled", async 
     assert.equal(rows[0].makeup_for, null);
     const records = await db.query("SELECT schedule_id, status FROM attendance_records");
     assert.deepEqual(records.rows, [{ schedule_id: 1, status: "PRESENT" }]);
+
+    const addMakeup = () => db.query(`INSERT INTO schedules(class_id, starts_at, ends_at, created_by, makeup_for)
+      VALUES (1, '2026-01-03T09:00:00', '2026-01-03T10:00:00', 1, 1)`);
+    await addMakeup();
+    await assert.rejects(addMakeup(), (error) => error.code === "23505");
   } finally {
     await db.close();
   }
