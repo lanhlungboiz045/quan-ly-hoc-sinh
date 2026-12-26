@@ -1,4 +1,4 @@
-export const adminNav = [["today", "Hôm nay"], ["schedules", "Lịch học"], ["classes", "Lớp học"], ["students", "Học sinh"], ["grades", "Điểm"], ["payments", "Học phí"], ["users", "Giáo viên"], ["overview", "Tổng quan"]];
+export const adminNav = [["today", "Hôm nay"], ["schedules", "Lịch học"], ["classes", "Lớp học"], ["students", "Học sinh"], ["payments", "Học phí"], ["users", "Giáo viên"], ["overview", "Tổng quan"]];
 export const teacherNav = [["today", "Hôm nay"], ["schedules", "Lịch học"], ["classes", "Lớp học"], ["students", "Học sinh"]];
 
 export const titles = {
@@ -8,7 +8,6 @@ export const titles = {
   classes: "Lớp học",
   schedules: "Lịch học",
   attendance: "Điểm danh theo buổi",
-  grades: "Điểm số",
   payments: "Quản lý học phí",
   users: "Quản lý giáo viên",
 };
@@ -19,7 +18,6 @@ export const itemNames = {
   classes: "lớp học",
   schedules: "buổi học",
   attendance: "lượt điểm danh",
-  grades: "bài đánh giá",
   payments: "khoản học phí",
   users: "giáo viên",
 };
@@ -38,9 +36,12 @@ export function homePath() {
   return "/today";
 }
 
-// Màn điểm danh không có mục riêng trên thanh bên: nó được mở từ trang Hôm nay hoặc Lịch học.
+// Đường dẫn không có mục riêng trên thanh bên: điểm danh mở từ trang Hôm nay hoặc Lịch học,
+// còn "grades" là trang Điểm cũ, App.jsx chuyển nó tới danh sách lớp.
+const parentViews = { attendance: "today", grades: "classes" };
+
 export function navView(view) {
-  return view === "attendance" ? "today" : view;
+  return parentViews[view] || view;
 }
 
 export function allowedView(role, view) {

@@ -1,4 +1,5 @@
-import { Link, NavLink, Outlet, useNavigate, useParams } from "react-router-dom";
+import { useEffect, useRef } from "react";
+import { Link, NavLink, Outlet, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { getClass } from "../../api.js";
 import { TableSkeleton } from "../../components/LoadingSkeleton.jsx";
@@ -35,6 +36,14 @@ export default function ClassPage() {
   const query = useQuery({ queryKey: keys.classPart(classId, "detail"), queryFn: () => getClass(classId) });
   const classRow = query.data;
   const blocked = blockedMessages[query.error?.status];
+  const { pathname } = useLocation();
+  const tabsRef = useRef(null);
+  const loaded = Boolean(classRow);
+
+  // Trên màn hẹp thanh thẻ cuộn ngang: đưa thẻ đang mở vào tầm nhìn.
+  useEffect(() => {
+    tabsRef.current?.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: "nearest", inline: "center" });
+  }, [pathname, loaded]);
 
   if (blocked) {
     return (
@@ -108,7 +117,7 @@ export default function ClassPage() {
           {user.role === "ADMIN" && <ClassActions key={classRow.id} classRow={classRow} />}
         </div>
       </div>
-      <nav className="class-tabs" aria-label="Các thẻ của lớp">
+      <nav ref={tabsRef} className="class-tabs" aria-label="Các thẻ của lớp">
         {classTabs(user.role).map(([segment, name]) => (
           <NavLink key={segment} to={segment || "."} end={!segment}>
             {name}

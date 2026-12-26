@@ -655,21 +655,12 @@ export function createStore(db, { today = localDateString, now = localNow } = {}
     async deleteAttendance(id) {
       return changed(db, "DELETE FROM attendance_records WHERE id = $1", [id]);
     },
-    async listGrades({ enrollmentId } = {}) {
-      return many(db, `SELECT grades.*, students.full_name, classes.name AS class_name
-        FROM grades JOIN enrollments ON enrollments.id = grades.enrollment_id
-        JOIN students ON students.id = enrollments.student_id JOIN classes ON classes.id = enrollments.class_id
-        ${enrollmentId ? "WHERE enrollment_id = $1" : ""} ORDER BY assessed_at DESC`, enrollmentId ? [enrollmentId] : []);
-    },
     async saveGrade(id, data) {
       const values = [data.enrollment_id, clean(data.title), data.score, data.max_score, data.assessed_at, clean(data.note)];
       if (id) return one(db, `UPDATE grades SET enrollment_id = $1, title = $2, score = $3, max_score = $4,
         assessed_at = $5, note = $6, updated_at = CURRENT_TIMESTAMP WHERE id = $7 RETURNING *`, [...values, id]);
       return one(db, `INSERT INTO grades(enrollment_id, title, score, max_score, assessed_at, note)
         VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`, values);
-    },
-    async deleteGrade(id) {
-      return changed(db, "DELETE FROM grades WHERE id = $1", [id]);
     },
     async listPayments({ enrollmentId, month, classId } = {}) {
       const where = [];

@@ -3,14 +3,23 @@ import {
   api,
   createClassFixture,
   createE2eEnvironment,
+  createFullClassFixture,
   createScheduleFixture,
   createStudentFixture,
+  createTeacherFixture,
   enrollFixture,
   login,
+  saveGradesFixture,
 } from "./helpers.js";
 
 let environment;
 let baseURL;
+
+// Các thao tác của lớp nằm trong menu "Thêm" ở đầu trang lớp.
+async function chooseClassAction(page, name) {
+  await page.getByRole("button", { name: "Thêm thao tác lớp học" }).click();
+  await page.getByRole("group", { name: "Thao tác lớp học" }).getByRole("button", { name, exact: true }).click();
+}
 
 test.beforeEach(async () => {
   environment = await createE2eEnvironment();
@@ -52,7 +61,7 @@ test("student and class creation supports enrollment and roster review", async (
   const classRow = page.getByRole("row", { name: new RegExp(className) });
   await expect(classRow).toBeVisible();
   await classRow.getByRole("button", { name: `Xem chi tiết lớp ${className}` }).click();
-  await page.getByRole("button", { name: "Xếp học sinh", exact: true }).click();
+  await chooseClassAction(page, "Xếp học sinh");
   const enrollmentDialog = page.getByRole("dialog", { name: `Xếp vào ${className}` });
   await enrollmentDialog.getByRole("checkbox", { name: studentName }).check();
   await enrollmentDialog.getByRole("button", { name: "Xếp 1 học sinh" }).click();
@@ -86,7 +95,7 @@ test("class roster edits like a spreadsheet, keeps withdrawn students and export
   await page.keyboard.press("Enter");
   await expect(roster.getByRole("row", { name: /Đỗ Mẫu Anh/ })).toBeVisible();
 
-  await page.getByRole("button", { name: "Rút học sinh" }).click();
+  await chooseClassAction(page, "Rút học sinh");
   const leaveDialog = page.getByRole("dialog");
   await leaveDialog.getByRole("combobox").selectOption({ label: "Đỗ Mẫu Anh" });
   await leaveDialog.locator(".modal-actions button").last().click();
@@ -238,6 +247,190 @@ test("teacher is restricted to assigned-class screens", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Hôm nay", exact: true })).toBeVisible();
 });
 
+// Năm thẻ của trang lớp: đoạn đường dẫn và bảng hoặc danh sách phải hiện xong trước khi đo.
+const classTabContents = [
+  ["", (page) => page.getByRole("table", { name: /^Danh sách học sinh lớp/ })],
+  ["/attendance", (page) => page.getByRole("table", { name: /^Chuyên cần tháng/ })],
+  ["/grades", (page) => page.getByRole("table", { name: "Điểm của lớp" })],
+  ["/payments", (page) => page.getByRole("table", { name: /^Học phí tháng/ })],
+  ["/schedule", (page) => page.getByRole("list", { name: "Đã qua" })],
+];
+
+test("teacher enters scores for the whole class and one wrong cell saves nothing", async ({ page }) => {
+  await login(page, baseURL);
+  const classroom = await createClassFixture(page, "Lớp nhập điểm E2E", 500_000);
+  const otherClass = await createClassFixture(page, "Lớp người khác E2E", 500_000);
+  const first = await createStudentFixture(page, "An Mẫu E2E");
+  const second = await createStudentFixture(page, "Bình Mẫu E2E");
+  for (const student of [first, second]) await enrollFixture(page, classroom.id, student.id);
+  await createScheduleFixture(page, classroom.id);
+  await api(page, "POST", "/api/payments/generate", { class_id: classroom.id, billing_month: new Date().toISOString().slice(0, 7) });
+  const teacher = await createTeacherFixture(page, "e2e-teacher-diem", "Giáo viên nhập điểm E2E", [classroom.id]);
+
+  // Đọc mọi phản hồi trước khi trình duyệt nhận, kể cả phản hồi đăng nhập.
+  const received = [];
+  await page.route("**/api/**", async (route) => {
+    const response = await route.fetch();
+    received.push([new globalThis.URL(route.request().url()).pathname, await response.text()]);
+    await route.fulfill({ response });
+  });
+  await page.context().clearCookies();
+  await login(page, baseURL, teacher);
+  await expect(page.getByRole("list", { name: "Buổi học", exact: true })).toContainText(classroom.name);
+  await page.getByRole("button", { name: "Lớp học", exact: true }).click();
+  await expect(page.getByText(otherClass.name)).toHaveCount(0);
+  await page.getByRole("button", { name: `Xem chi tiết lớp ${classroom.name}` }).click();
+  const tabs = page.getByRole("navigation", { name: "Các thẻ của lớp" });
+  await expect(tabs.getByRole("link")).toHaveText(["Học sinh", "Chuyên cần", "Điểm", "Lịch học"]);
+  await expect(page.getByRole("table", { name: `Danh sách học sinh lớp ${classroom.name}` })).toBeVisible();
+  await tabs.getByRole("link", { name: "Chuyên cần" }).click();
+  await expect(page.getByRole("table", { name: /^Chuyên cần tháng/ })).toBeVisible();
+  await tabs.getByRole("link", { name: "Lịch học" }).click();
+  await expect(page.getByRole("list", { name: "Hôm nay" })).toBeVisible();
+
+  await tabs.getByRole("link", { name: "Điểm" }).click();
+  await page.getByRole("button", { name: "Thêm bài" }).click();
+  const editor = page.getByRole("region", { name: "Thêm bài" });
+  const secondScore = editor.getByLabel(`Điểm của ${second.full_name}`);
+  await editor.getByLabel("Tên bài").fill("Kiểm tra 15 phút");
+  await editor.getByLabel(`Điểm của ${first.full_name}`).fill("8,5");
+  await secondScore.fill("11");
+  await editor.getByRole("button", { name: "Lưu", exact: true }).click();
+  await expect(editor.getByRole("alert")).toHaveText("Có 1 ô chưa đúng. Chưa lưu ô nào.");
+  await expect(secondScore).toHaveAttribute("aria-invalid", "true");
+  await expect(secondScore).toHaveAccessibleDescription("Điểm vượt quá điểm tối đa 10.");
+  await expect(secondScore).toBeFocused();
+  await expect(editor.getByLabel(`Điểm của ${first.full_name}`)).not.toHaveAttribute("aria-invalid");
+  expect((await api(page, "GET", `/api/classes/${classroom.id}/grades`)).assessments).toEqual([]);
+
+  await secondScore.fill("9");
+  await editor.getByRole("button", { name: "Lưu", exact: true }).click();
+  await expect(editor).toHaveCount(0);
+  await page.reload();
+  const grades = page.getByRole("table", { name: "Điểm của lớp" });
+  await expect(grades.getByRole("row", { name: new RegExp(first.full_name) }).getByRole("cell")).toHaveText(["8,5"]);
+  await expect(grades.getByRole("row", { name: new RegExp(second.full_name) }).getByRole("cell")).toHaveText(["9"]);
+
+  await page.goto(`${baseURL}/#/classes/${otherClass.id}`);
+  await expect(page.getByText("Bạn không được phân công lớp này.")).toBeVisible();
+
+  const paths = received.map(([path]) => path);
+  expect(paths).toEqual(expect.arrayContaining([
+    "/api/auth/login", "/api/auth/me", "/api/today", "/api/classes", `/api/classes/${classroom.id}`, `/api/classes/${classroom.id}/roster`,
+    `/api/classes/${classroom.id}/attendance`, `/api/classes/${classroom.id}/sessions`, `/api/classes/${classroom.id}/grades`, `/api/classes/${otherClass.id}`,
+  ]));
+  expect(received.filter(([, body]) => body.includes("_vnd") || body.includes("students_owing"))).toEqual([]);
+});
+
+test("a score edited after another teacher changed it reports the conflict and keeps the draft", async ({ page, playwright }) => {
+  await login(page, baseURL);
+  const classroom = await createClassFixture(page, "Lớp trùng điểm E2E");
+  const student = await createStudentFixture(page, "Chi Mẫu E2E");
+  await enrollFixture(page, classroom.id, student.id);
+  await saveGradesFixture(page, classroom.id, "Bài chung", [[student, 6]]);
+  const teacher = await createTeacherFixture(page, "e2e-teacher-mot", "Giáo viên một E2E");
+  const colleague = await createTeacherFixture(page, "e2e-teacher-hai", "Giáo viên hai E2E");
+  await api(page, "PUT", `/api/classes/${classroom.id}/teachers`, { teacher_ids: [teacher.id, colleague.id] });
+
+  await page.context().clearCookies();
+  await login(page, baseURL, teacher);
+  await page.goto(`${baseURL}/#/classes/${classroom.id}/grades`);
+  await page.getByRole("button", { name: /^Sửa bài Bài chung/ }).click();
+  const editor = page.getByRole("region", { name: "Sửa bài Bài chung" });
+  const score = editor.getByLabel(`Điểm của ${student.full_name}`);
+  const note = editor.getByLabel(`Ghi chú của ${student.full_name}`);
+  await score.fill("7,5");
+  await note.fill("Nháp của giáo viên một");
+
+  // Chuyển thẻ khi còn chữ chưa lưu thì hỏi; Hủy giữ nguyên nháp.
+  const question = page.getByRole("dialog", { name: "Bỏ thay đổi chưa lưu?" });
+  const attendanceTab = page.getByRole("navigation", { name: "Các thẻ của lớp" }).getByRole("link", { name: "Chuyên cần" });
+  await attendanceTab.click();
+  await question.getByRole("button", { name: "Hủy" }).click();
+  await expect(question).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`#/classes/${classroom.id}/grades$`));
+  await expect(score).toHaveValue("7,5");
+
+  // Đồng nghiệp sửa cùng ô từ máy khác.
+  const other = await playwright.request.newContext({ baseURL });
+  try {
+    expect((await other.post("/api/auth/login", { data: { username: colleague.username, password: colleague.password } })).ok()).toBe(true);
+    const { assessments: [{ title, assessed_at, max_score }], students: [{ cells: [cell] }] } = await (await other.get(`/api/classes/${classroom.id}/grades`)).json();
+    const identity = { title, assessed_at, max_score };
+    const saved = await other.put(`/api/classes/${classroom.id}/grades`, {
+      data: {
+        original: identity,
+        assessment: identity,
+        entries: [{ student_id: student.id, grade_id: cell.grade_id, score: 9, note: "", previous: { score: cell.score, note: cell.note } }],
+      },
+    });
+    expect(saved.ok(), await saved.text()).toBe(true);
+  } finally {
+    await other.dispose();
+  }
+
+  await editor.getByRole("button", { name: "Lưu", exact: true }).click();
+  await expect(editor.getByRole("alert")).toContainText("Có người vừa sửa điểm bài này.");
+  await expect(score).toHaveValue("7,5");
+  await expect(note).toHaveValue("Nháp của giáo viên một");
+
+  await editor.getByRole("button", { name: "Tải bản mới" }).click();
+  await question.getByRole("button", { name: "Bỏ thay đổi" }).click();
+  await expect(score).toHaveValue("9");
+
+  await score.fill("10");
+  await attendanceTab.click();
+  await question.getByRole("button", { name: "Bỏ thay đổi" }).click();
+  await expect(page).toHaveURL(/\/attendance$/);
+  await expect(editor).toHaveCount(0);
+});
+
+test("the old scores address opens the class list for both roles and Back leaves it", async ({ page }) => {
+  await login(page, baseURL);
+  const teacher = await createTeacherFixture(page, "e2e-teacher-duong-dan", "Giáo viên đường dẫn E2E");
+  for (const credentials of [undefined, teacher]) {
+    await page.context().clearCookies();
+    await login(page, baseURL, credentials);
+    await page.goto(`${baseURL}/#/schedules`);
+    await expect(page.locator(".topbar h1")).toHaveText("Lịch học");
+    await page.goto(`${baseURL}/#/grades`);
+    await expect(page).toHaveURL(/#\/classes$/);
+    await expect(page.locator(".topbar h1")).toHaveText("Lớp học");
+    await page.goBack();
+    await expect(page).toHaveURL(/#\/schedules$/);
+  }
+});
+
+test("class tabs and the score editor do not overflow at mobile and tablet widths", async ({ page }) => {
+  await login(page, baseURL);
+  const { classroom } = await createFullClassFixture(page);
+  const expectNoOverflow = async (width, place) => {
+    const hasOverflow = await page.evaluate(() => globalThis.document.documentElement.scrollWidth > globalThis.window.innerWidth);
+    expect(hasOverflow, `horizontal overflow at ${width}px on ${place}`).toBe(false);
+  };
+  for (const width of [375, 390, 768]) {
+    await page.setViewportSize({ width, height: 812 });
+    for (const [segment, content] of classTabContents) {
+      await page.goto(`${baseURL}/#/classes/${classroom.id}${segment}`);
+      await expect(content(page)).toBeVisible();
+      await expect(page.getByRole("navigation", { name: "Các thẻ của lớp" }).locator("[aria-current=page]")).toBeInViewport({ ratio: 0.95 });
+      await expectNoOverflow(width, segment || "/students");
+    }
+    await page.goto(`${baseURL}/#/classes/${classroom.id}/grades`);
+    await page.getByRole("button", { name: /^Sửa bài Kiểm tra giữa kỳ/ }).click();
+    await expect(page.getByRole("table", { name: "Nhập điểm cả lớp" })).toBeVisible();
+    // Ô sai và câu báo lỗi của nó không bị thanh nút ở cuối màn che.
+    await page.getByLabel("Điểm của Trần Mẫu Bình").fill("11");
+    await page.getByRole("button", { name: "Lưu", exact: true }).click();
+    const cellError = await page.getByText("Điểm vượt quá điểm tối đa 10.").boundingBox();
+    const footer = await page.locator(".assessment-footer").boundingBox();
+    expect(cellError.y + cellError.height, `cell error above the footer at ${width}px`).toBeLessThanOrEqual(footer.y);
+    await expectNoOverflow(width, "the score editor");
+    await page.getByRole("button", { name: "Hủy", exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Bỏ thay đổi" }).click();
+  }
+});
+
 test("teacher marks an absence and the admin reports it to parents", async ({ page }) => {
   await login(page, baseURL);
   const teacherCredentials = { username: "e2e-teacher-vang", password: "teacher-local-password-2026" };
@@ -353,14 +546,21 @@ test("light and dark color schemes use their matching surfaces", async ({ page }
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   let darkPaper = await page.evaluate(() => globalThis.getComputedStyle(globalThis.document.documentElement).getPropertyValue("--paper").trim());
   expect(darkPaper.toLowerCase()).toBe("#1c2533");
+  const { classroom } = await createFullClassFixture(page);
   // Màn điểm danh chỉ mở được kèm một buổi học.
-  const classroom = await createClassFixture(page, "Lớp giao diện E2E");
   const schedule = await createScheduleFixture(page, classroom.id);
-  for (const route of ["/today", "/overview", "/students", "/classes", "/schedules", `/attendance?session=${schedule.id}`, "/grades", "/payments", "/users"]) {
+  for (const route of ["/today", "/overview", "/students", "/classes", "/schedules", `/attendance?session=${schedule.id}`, "/payments", "/users"]) {
     await page.goto(`${baseURL}/#${route}`);
     await expect(page.locator(".topbar h1")).toBeVisible();
     const headingColor = await page.locator(".topbar h1").evaluate((element) => globalThis.getComputedStyle(element).color);
     expect(headingColor, `heading color on ${route}`).toBe("rgb(241, 245, 251)");
+  }
+  for (const [segment, content] of classTabContents) {
+    await page.goto(`${baseURL}/#/classes/${classroom.id}${segment}`);
+    await expect(content(page)).toBeVisible();
+    for (const text of [page.locator(".class-detail-title h2"), content(page)]) {
+      expect(await text.evaluate((element) => globalThis.getComputedStyle(element).color), `text color on ${segment || "/students"}`).toBe("rgb(241, 245, 251)");
+    }
   }
   await page.goto(`${baseURL}/#/users`);
   await page.locator(".empty-state strong").waitFor();
@@ -425,9 +625,7 @@ test("overview, roster and receipt print views isolate their content", async ({ 
   await page.emulateMedia({ media: "screen" });
   await page.evaluate(() => globalThis.window.dispatchEvent(new globalThis.Event("afterprint")));
 
-  const student = await createStudentFixture(page, "Học sinh in lớp E2E");
-  const classroom = await createClassFixture(page, "Lớp in danh sách E2E", 125_000);
-  await enrollFixture(page, classroom.id, student.id);
+  const { classroom, students: [student] } = await createFullClassFixture(page);
   await page.goto(`${baseURL}/#/classes`);
   const classRow = page.getByRole("row", { name: new RegExp(classroom.name) });
   await classRow.getByRole("button", { name: new RegExp(`Xem chi tiết lớp ${classroom.name}`) }).click();
@@ -437,7 +635,24 @@ test("overview, roster and receipt print views isolate their content", async ({ 
   await expect(page.locator("body")).toHaveAttribute("data-print-target", "class-roster");
   await page.emulateMedia({ media: "print" });
   await expect(page.locator(".sidebar")).toHaveCSS("display", "none");
-  await expect(page.locator(".class-detail-content .print-action")).toHaveCSS("display", "none");
+  await expect(roster.getByRole("row", { name: new RegExp(student.full_name) })).toBeVisible();
+  await expect(page.getByRole("heading", { name: classroom.name })).toBeVisible();
+  await expect(page.getByText("2 em · Chưa gán giáo viên")).toBeVisible();
+  // Mọi chữ khác trên trang đều không được in: thanh thẻ, nút, mô tả, buổi tới, học phí còn nợ.
+  const strayText = await page.evaluate(() => {
+    const { document, NodeFilter } = globalThis;
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const found = [];
+    // Liên kết "Bỏ qua điều hướng" luôn nằm ngoài mép trái trang giấy.
+    const isPrinted = (element) => element.checkVisibility() && element.getBoundingClientRect().right > 0;
+    while (walker.nextNode()) {
+      const element = walker.currentNode.parentElement;
+      const text = walker.currentNode.textContent.trim();
+      if (text && isPrinted(element) && !element.closest(".roster-table, .class-detail-title h2, .class-detail-title p.muted")) found.push(text);
+    }
+    return found;
+  });
+  expect(strayText).toEqual([]);
   await page.emulateMedia({ media: "screen" });
   await page.evaluate(() => globalThis.window.dispatchEvent(new globalThis.Event("afterprint")));
 

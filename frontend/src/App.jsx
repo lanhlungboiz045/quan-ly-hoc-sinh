@@ -25,7 +25,6 @@ const ClassGradesTab = lazy(() => import("./features/classes/ClassGradesTab.jsx"
 const ClassPaymentsTab = lazy(() => import("./features/classes/ClassPaymentsTab.jsx"));
 const ClassScheduleTab = lazy(() => import("./features/classes/ClassScheduleTab.jsx"));
 const SchedulesScreen = lazy(() => import("./screens/schedules/SchedulesScreen.jsx"));
-const GradesScreen = lazy(() => import("./screens/grades/GradesScreen.jsx"));
 const TeachersScreen = lazy(() => import("./screens/teachers/TeachersScreen.jsx"));
 
 function RouteFallback() {
@@ -157,7 +156,8 @@ export const router = createHashRouter([
       },
       { path: "schedules", element: <Route element={<SchedulesScreen />} /> },
       { path: "attendance", element: <Route element={<AttendanceScreen />} /> },
-      { path: "grades", element: <Route element={<GradesScreen />} /> },
+      // Trang Điểm cũ: điểm nay nằm trong thẻ Điểm của từng lớp.
+      { path: "grades", element: <Navigate to="/classes" replace /> },
       { path: "payments", element: <Route element={<PaymentsScreen />} /> },
       { path: "users", element: <Route element={<TeachersScreen />} /> },
       { path: "*", element: <Navigate to={homePath()} replace /> },

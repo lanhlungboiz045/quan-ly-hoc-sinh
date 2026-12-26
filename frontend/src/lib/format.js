@@ -38,7 +38,7 @@ export function show(row, key) {
   if (key === "grade_level") return value ? `Khối ${value}` : "—";
   if (key === "is_active") return value ? "Đang hoạt động" : "Đã khóa";
   if (key.endsWith("_vnd")) return formatMoney(value);
-  if (["date_of_birth", "assessed_at"].includes(key)) return formatDay(value);
+  if (key === "date_of_birth") return formatDay(value);
   if (key === "billing_month") return formatMonth(value);
   if (["starts_at", "ends_at"].includes(key)) return formatDateTime(value);
   return statusNames[value] || value || "—";

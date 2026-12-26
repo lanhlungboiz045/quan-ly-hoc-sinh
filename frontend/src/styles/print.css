@@ -95,6 +95,10 @@
   body[data-print-target="class-roster"] .app-frame{
     page:roster
   }
+  /* Chrome không vẽ nút ở hàng tiêu đề lặp lại từ trang hai: bỏ khung nút, chỉ giữ chữ. */
+  body[data-print-target="class-roster"] .table-sort{
+    display:contents
+  }
   body[data-print-target="class-roster"] .table-sort span{
     display:none
   }

@@ -36,7 +36,7 @@ export default function useResourceController(resource, user, notify, { loadRows
     () => [
       ...new Set([
         ...schema.fields.map((field) => relation[field[2]]).filter(Boolean),
-        ...(["attendance", "grades", "payments"].includes(resource) ? ["enrollments"] : []),
+        ...(["attendance", "payments"].includes(resource) ? ["enrollments"] : []),
       ]),
     ],
     [resource, schema.fields],

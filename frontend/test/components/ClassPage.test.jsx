@@ -145,6 +145,21 @@ describe("ClassPage", () => {
     expect(await screen.findByText("Trang danh sách lớp")).toBeInTheDocument();
   });
 
+  it("scrolls the open tab into view because the tab bar scrolls sideways on a phone", async () => {
+    const scrolled = [];
+    // jsdom không có scrollIntoView.
+    Element.prototype.scrollIntoView = function scrollIntoView() {
+      scrolled.push(this.textContent);
+    };
+    try {
+      renderPage();
+      await screen.findByRole("navigation", { name: "Các thẻ của lớp" });
+      expect(scrolled).toEqual(["Học sinh"]);
+    } finally {
+      delete Element.prototype.scrollIntoView;
+    }
+  });
+
   it("returns to the class with browser Back after leaving through the back button", async () => {
     const user = userEvent.setup();
     const { router } = renderPage();

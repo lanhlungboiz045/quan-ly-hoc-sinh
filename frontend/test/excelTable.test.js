@@ -27,11 +27,10 @@ test("payments export keeps money and dates as real Excel values", () => {
 
 test("a class's grades export is named after the class", () => {
   assert.equal(gradesExport("Toán 8").filename, `diem-Toán 8-${getToday()}.xlsx`);
-  assert.equal(gradesExport().filename, `diem-${getToday()}.xlsx`);
 });
 
 test("grades and attendance exports use readable Vietnamese values", () => {
-  const grades = table(gradesExport(), [{ full_name: "Lê Mẫu", class_name: "Toán 8", title: "Bài 1", score: 8.5, max_score: 10, assessed_at: "2026-12-06", note: "" }]);
+  const grades = table(gradesExport("Toán 8"), [{ full_name: "Lê Mẫu", class_name: "Toán 8", title: "Bài 1", score: 8.5, max_score: 10, assessed_at: "2026-12-06", note: "" }]);
   assert.equal(grades.sheet.E3.v, 8.5);
   assert.equal(grades.text[2][6], "6/12/2026");
   const schedule = { class_name: "Toán 8", starts_at: "2026-12-06T19:00:00" };

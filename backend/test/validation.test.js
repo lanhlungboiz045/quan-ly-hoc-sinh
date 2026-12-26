@@ -109,7 +109,12 @@ test("API rejects invalid fields with 400 and still lets old records be edited",
   cookie = login.headers.get("set-cookie").split(";")[0];
 
   const schedule = { class_id: classRow.id, starts_at: "2026-12-05T19:00:00", ends_at: "2026-12-05T20:30:00" };
-  const grade = { enrollment_id: enrollment.id, title: "Bài 1", score: 8, max_score: 10, assessed_at: "2026-01-05" };
+  // Bài hợp lệ, mỗi ca dưới đây chỉ đổi đúng một ô.
+  const grades = ({ assessed_at = "2026-01-05", score = 8, note = "" } = {}) => ["PUT", `/classes/${classRow.id}/grades`, {
+    original: null,
+    assessment: { title: "Bài 1", max_score: 10, assessed_at },
+    entries: [{ student_id: student.id, grade_id: null, score, note }],
+  }];
   const payment = { enrollment_id: enrollment.id, billing_month: "2026-01", due_amount_vnd: 100000, paid_amount_vnd: 0 };
   const bad = [
     ["POST", "/students", { full_name: "Lê B", contact_phone: "0901" }],
@@ -127,9 +132,9 @@ test("API rejects invalid fields with 400 and still lets old records be edited",
     ["POST", "/enrollments", { class_id: classRow.id, student_id: student.id, joined_on: "0000-01-01" }],
     ["POST", "/schedules", { ...schedule, starts_at: "1" }],
     ["POST", "/schedules", { ...schedule, location: "a".repeat(151) }],
-    ["POST", "/grades", { ...grade, assessed_at: "2099-01-01" }],
-    ["POST", "/grades", { ...grade, score: 8.123 }],
-    ["POST", "/grades", { ...grade, note: "a".repeat(1001) }],
+    grades({ assessed_at: "2099-01-01" }),
+    grades({ score: 8.123 }),
+    grades({ note: "a".repeat(1001) }),
     ["POST", "/payments", { ...payment, paid_at: "2099-01-01" }],
     ["POST", "/payments", { ...payment, note: ["x"] }],
     ["POST", "/payments/generate", { class_id: classRow.id, billing_month: "0000-01" }],
@@ -141,6 +146,8 @@ test("API rejects invalid fields with 400 and still lets old records be edited",
     assert.equal(response.status, 400, `${method} ${path} ${JSON.stringify(body).slice(0, 90)}`);
     assert.ok((await response.json()).error);
   }
+
+  assert.equal((await call(...grades())).status, 200);
 
   // Dữ liệu cũ chưa đúng quy tắc không được chặn việc sửa các ô khác.
   const edited = await call("PATCH", `/students/${student.id}`, { contact_phone: "0901", address: "Thôn Đoài" });

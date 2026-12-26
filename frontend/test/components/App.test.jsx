@@ -49,6 +49,22 @@ describe("App with an unsaved attendance sheet", () => {
 });
 
 describe("App class pages", () => {
+  it.each(["ADMIN", "TEACHER"])("sends an old scores link to the class list for %s, without trapping Back", async (role) => {
+    api.currentUser.mockResolvedValue({ user: { id: 2, role, username: "lan" } });
+    api.listResource.mockResolvedValue([]);
+    await act(() => router.navigate("/schedules"));
+    await act(() => router.navigate("/grades"));
+    render(<RouterProvider router={router} />);
+
+    expect(await screen.findByText("0 lớp học")).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/classes");
+    expect(screen.getByRole("button", { name: "Lớp học" })).toHaveAttribute("aria-current", "page");
+    expect(screen.queryByRole("button", { name: "Điểm" })).not.toBeInTheDocument();
+
+    await act(() => router.navigate(-1));
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe("/schedules"));
+  });
+
   it.each(["/classes/8", "/classes/8/khong-co", "/classes/8/khong-co/sau"])("opens the student tab for a teacher at %s", async (path) => {
     api.currentUser.mockResolvedValue({ user: { id: 2, role: "TEACHER", username: "lan" } });
     api.getClass.mockResolvedValue({ id: 8, name: "Toán 8", grade_level: 8, is_active: true, student_count: 0, teachers: [], next_session: null, attendance_session_id: null });

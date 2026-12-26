@@ -55,7 +55,7 @@ export default function ResourceTable({
             </button>
           </>
         )}
-        {["schedules", "attendance", "grades", "payments"].includes(resource) && (
+        {["schedules", "attendance", "payments"].includes(resource) && (
           <button type="button" disabled={busy} className="text-action danger-text" onClick={() => onRemove(row)}>
             Xóa
           </button>

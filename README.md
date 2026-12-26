@@ -13,6 +13,28 @@ Sau khi đăng nhập, cả hai vai trò vào trang Hôm nay:
 
 Màn điểm danh không có mục riêng trên thanh bên: mở từ một buổi học ở trang Hôm nay, hoặc bấm "Điểm danh" ở dòng của buổi bất kỳ trong Lịch học. Rời màn này khi còn thay đổi chưa lưu thì ứng dụng hỏi lại trước.
 
+## Trang lớp
+
+Mở một lớp từ mục Lớp học. Đầu trang ghi khối, sĩ số, giáo viên, buổi tới và có nút "Điểm danh". Quản lý có thêm nút "Thêm" (sửa lớp, gán giáo viên, xếp học sinh, rút học sinh, khóa lớp) và số em còn nợ học phí. Bên dưới là năm thẻ:
+
+- **Học sinh**: danh sách lớp, kèm em đã nghỉ; xuất Excel và in. Quản lý sửa thẳng trên bảng bằng nút "Sửa danh sách"; giáo viên chỉ xem.
+- **Chuyên cần**: bảng điểm danh theo tháng, mỗi buổi một cột, kèm tổng số lần vắng và có phép. Bấm vào ngày để mở sổ điểm danh của buổi đó.
+- **Điểm**: mỗi bài kiểm tra một cột, xuất được ra Excel.
+- **Học phí** (chỉ quản lý): tạo học phí tháng, thu tiền và in biên lai cho riêng lớp này.
+- **Lịch học**: buổi hôm nay, sắp tới và đã qua.
+
+### Nhập điểm
+
+Trong thẻ Điểm, bấm "Thêm bài" hoặc "Sửa" ở cột của bài, rồi nhập điểm cho cả lớp và lưu một lần:
+
+- Gõ `8,5` hay `8.5` đều được. Bấm Enter để xuống em kế tiếp.
+- Ô trống nghĩa là chưa có điểm, không phải 0. Xóa trống ô đang có điểm rồi lưu thì điểm đó bị xóa.
+- Có một ô sai thì cả bài chưa được lưu; các ô sai được đánh dấu để sửa.
+- Nếu giáo viên khác vừa sửa bài này, ứng dụng báo và giữ nguyên chữ đang gõ. Bấm "Tải bản mới" để xem điểm mới; chữ chưa lưu sẽ bị bỏ.
+- Rời màn nhập khi còn thay đổi chưa lưu thì ứng dụng hỏi lại trước.
+
+Trang Điểm riêng trên thanh bên đã bỏ; đường dẫn cũ tự chuyển tới danh sách lớp.
+
 ## Yêu cầu
 
 - Node.js 22.12 trở lên.
@@ -111,7 +133,7 @@ Mở `http://localhost:3001`. Backend phục vụ `frontend/dist` và API trên 
 
 ## Xuất Excel
 
-Các màn Học sinh, Điểm danh, Điểm và Học phí có thể xuất dữ liệu đang hiển thị ra file `.xlsx`. Ngày và số tiền là giá trị thật của Excel, nội dung do người dùng nhập luôn được ghi dạng chữ chứ không thành công thức. File xuất ở màn Học sinh nhập lại được bằng nút Nhập Excel.
+Các màn Học sinh, Điểm danh, Học phí và các thẻ Học sinh, Điểm, Học phí của trang lớp có thể xuất dữ liệu đang hiển thị ra file `.xlsx`. Ngày và số tiền là giá trị thật của Excel, nội dung do người dùng nhập luôn được ghi dạng chữ chứ không thành công thức. File xuất ở màn Học sinh nhập lại được bằng nút Nhập Excel.
 
 ## Thời gian
 
@@ -153,7 +175,7 @@ npm run test:e2e # production build + luồng trình duyệt Playwright
 
 `npm run format` chạy Prettier cho mã nguồn (không đụng tài liệu).
 
-Backend tests dùng PGlite (PostgreSQL chạy trong tiến trình), nên không cần `DATABASE_URL` hoặc tài khoản Supabase. E2E cần Google Chrome Stable cài trên máy (`channel: "chrome"`). Bộ kiểm thử xác minh đăng nhập, xếp lớp, điểm danh, báo vắng cho phụ huynh, thu học phí, phân quyền giáo viên, giao diện 375/390/768px, chế độ sáng/tối và ba kiểu in.
+Backend tests dùng PGlite (PostgreSQL chạy trong tiến trình), nên không cần `DATABASE_URL` hoặc tài khoản Supabase. E2E cần Google Chrome Stable cài trên máy (`channel: "chrome"`). Bộ kiểm thử xác minh đăng nhập, xếp lớp, điểm danh, nhập điểm cả lớp, báo vắng cho phụ huynh, thu học phí, phân quyền giáo viên, giao diện 375/390/768px, chế độ sáng/tối và ba kiểu in.
 
 Lighthouse Accessibility mục tiêu ≥95 chưa được đo trong môi trường hiện tại: Chrome DevTools MCP yêu cầu Node.js 22.12 trở lên, còn runtime đang dùng 22.11.0. Không xem các kiểm thử Playwright thay thế cho điểm Lighthouse.
 
@@ -165,7 +187,8 @@ Lighthouse Accessibility mục tiêu ≥95 chưa được đo trong môi trườ
 
 - Admin quản lý toàn bộ dữ liệu, giáo viên và báo cáo.
 - Giáo viên chỉ xem/sửa thông tin học sinh thuộc lớp được gán; CRUD lịch và điểm danh buổi học thuộc lớp được gán.
-- Giáo viên không xem được điểm, học phí và báo cáo.
+- Giáo viên mở được trang của lớp được gán: xem danh sách học sinh, chuyên cần, lịch học; nhập, sửa và xóa điểm. Mọi giáo viên của lớp đều sửa được điểm của lớp đó.
+- Giáo viên không xem được học phí và báo cáo, kể cả học phí tháng của lớp mình; máy chủ không gửi các số này cho giáo viên.
 - Danh sách vắng cần báo phụ huynh và việc đánh dấu "Đã báo" chỉ dành cho quản lý. Trang Hôm nay của giáo viên chỉ có buổi học của lớp được gán.
 - Backend kiểm tra session và phân quyền; frontend không phải ranh giới bảo mật.
 - Học sinh rút rồi nhập lại tạo đợt ghi danh mới. Chuyên cần kiểm tra hiệu lực đợt học ở ngày buổi học.

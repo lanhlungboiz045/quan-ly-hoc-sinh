@@ -159,12 +159,20 @@ test("kiểm tra định dạng các trường ngày", async () => {
   const student = await request("/api/students", { method: "POST", body: JSON.stringify({ full_name: "Ngày sai", date_of_birth: "not-a-date" }) });
   assert.equal(student.status, 400);
 
-  const grade = await request("/api/grades", { method: "POST", body: JSON.stringify({ enrollment_id: enrollment.id, title: "Kiểm tra", score: 5, max_score: 10, assessed_at: "hôm qua" }) });
+  const saveGrades = (assessedAt) => request(`/api/classes/${classRow.id}/grades`, {
+    method: "PUT",
+    body: JSON.stringify({
+      original: null,
+      assessment: { title: "Kiểm tra", max_score: 10, assessed_at: assessedAt },
+      entries: [{ student_id: enrollment.student_id, grade_id: null, score: 5, note: "" }],
+    }),
+  });
+  const grade = await saveGrades("hôm qua");
   assert.equal(grade.status, 400);
 
   const payment = await request("/api/payments", { method: "POST", body: JSON.stringify({ enrollment_id: enrollment.id, billing_month: "2026-12", due_amount_vnd: 500000, paid_amount_vnd: 100000, paid_at: "31/12/2026" }) });
   assert.equal(payment.status, 400);
 
-  const validGrade = await request("/api/grades", { method: "POST", body: JSON.stringify({ enrollment_id: enrollment.id, title: "Kiểm tra", score: 5, max_score: 10, assessed_at: "2026-12-09" }) });
-  assert.equal(validGrade.status, 201);
+  const validGrade = await saveGrades("2026-12-09");
+  assert.equal(validGrade.status, 200);
 });

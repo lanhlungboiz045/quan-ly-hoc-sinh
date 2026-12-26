@@ -74,7 +74,7 @@ export function affectedKeys(resource) {
     case "attendance":
       return [...own, ["attendance-session"], classPages, overview, trends, keys.today];
     case "grades":
-      return [...own, classPages, overview];
+      return [classPages, overview];
     case "payments":
       return [...own, ["payments"], classPages, overview, trends, keys.today];
     default:

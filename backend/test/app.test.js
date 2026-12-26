@@ -596,8 +596,8 @@ test("returns security headers and 400 for malformed IDs and month filters", asy
     ["DELETE", "/api/schedules/abc"],
     ["GET", "/api/attendance?scheduleId=abc"],
     ["DELETE", "/api/attendance/abc"],
-    ["GET", "/api/grades?enrollmentId=abc"],
-    ["DELETE", "/api/grades/abc"],
+    ["GET", "/api/classes/abc/grades"],
+    ["DELETE", "/api/classes/abc/grades"],
     ["GET", "/api/payments?month=2026-13"],
     ["GET", "/api/payments?classId=abc"],
     ["DELETE", "/api/payments/abc"],
@@ -618,6 +618,14 @@ test("returns security headers and 400 for malformed IDs and month filters", asy
     assert.equal(response.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
     assert.equal(response.headers.get("x-powered-by"), null);
     assert.match(response.headers.get("content-security-policy") || "", /frame-ancestors 'none'/);
+  }
+});
+
+test("the old grades API is gone", async () => {
+  for (const [method, path] of [["GET", "/api/grades"], ["POST", "/api/grades"], ["PATCH", "/api/grades/1"], ["DELETE", "/api/grades/1"]]) {
+    const response = await fetch(`${baseUrl}${path}`, { method, headers: { cookie: adminCookie } });
+    assert.equal(response.status, 404, `${method} ${path}`);
+    assert.deepEqual(await response.json(), { error: "Không tìm thấy API." });
   }
 });
 

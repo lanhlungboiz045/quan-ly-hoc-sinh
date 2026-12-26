@@ -4,8 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { keys, OPTION_STALE_MS, invalidateRelated } from "../../lib/queries.js";
 import { createSchedules, createStudent, importClass, listStudents } from "../../api.js";
 import ConfirmDialog from "../../components/ConfirmDialog.jsx";
-import { exportTable, saveExcel } from "../../lib/excelFile.js";
-import { gradesExport } from "../../lib/exportConfig.js";
+import { saveExcel } from "../../lib/excelFile.js";
 import { getToday } from "../../lib/clock.js";
 import { itemNames, titles } from "../../lib/nav.js";
 import { useSession } from "../../lib/session.js";
@@ -45,7 +44,6 @@ export default function ResourcePage({ resource }) {
     resource === "students" && studentStatus
       ? controller.rows.filter((row) => row.status === studentStatus)
       : controller.rows;
-  const exportable = ["students", "grades"].includes(resource);
   const teacherClasses = resource === "classes" && controller.teacher;
   const canCreate = !controller.teacher || resource === "schedules";
   const createLabel =
@@ -77,13 +75,9 @@ export default function ResourcePage({ resource }) {
     if (await controller.deleteRow(pendingDelete)) setPendingDelete(null);
   }
 
-  async function exportRows() {
+  async function exportStudents() {
     setActionBusy(true);
-    if (resource === "students") {
-      await saveExcel(`hoc-sinh-${getToday()}.xlsx`, (XLSX) => createStudentListFile(XLSX, visibleRows), notify);
-    } else {
-      await exportTable(gradesExport(), visibleRows, notify);
-    }
+    await saveExcel(`hoc-sinh-${getToday()}.xlsx`, (XLSX) => createStudentListFile(XLSX, visibleRows), notify);
     setActionBusy(false);
   }
 
@@ -345,7 +339,7 @@ export default function ResourcePage({ resource }) {
                 />
               </>
             )}
-            <button type="button" className="plain-button" disabled={busy || controller.loading || !visibleRows.length} onClick={exportRows}>
+            <button type="button" className="plain-button" disabled={busy || controller.loading || !visibleRows.length} onClick={exportStudents}>
               Xuất Excel
             </button>
             {canCreate && <button onClick={() => controller.openForm(null)}>Thêm học sinh</button>}
@@ -379,11 +373,6 @@ export default function ResourcePage({ resource }) {
                   onChange={importClassSheet}
                 />
               </>
-            )}
-            {exportable && (
-              <button type="button" className="plain-button" disabled={busy || controller.loading || !visibleRows.length} onClick={exportRows}>
-                Xuất Excel
-              </button>
             )}
             {canCreate && (
               <button

@@ -10,7 +10,6 @@ import { createClassesRouter } from "./modules/classes.routes.js";
 import { createEnrollmentsRouter } from "./modules/enrollments.routes.js";
 import { createSchedulesRouter } from "./modules/schedules.routes.js";
 import { createAttendanceRouter } from "./modules/attendance.routes.js";
-import { createGradesRouter } from "./modules/grades.routes.js";
 import { createPaymentsRouter } from "./modules/payments.routes.js";
 import { createReportsRouter } from "./modules/reports.routes.js";
 import { createTodayRouter } from "./modules/today.routes.js";
@@ -68,7 +67,6 @@ export function createApp(db, options = {}) {
   app.use("/api/enrollments", createEnrollmentsRouter(db, store));
   app.use("/api/schedules", createSchedulesRouter(db, store));
   app.use("/api/attendance", createAttendanceRouter(db, store));
-  app.use("/api/grades", createGradesRouter(db, store));
   app.use("/api/payments", createPaymentsRouter(db, store));
   app.use("/api/reports", createReportsRouter(db, store));
   app.use("/api/today", createTodayRouter(store));

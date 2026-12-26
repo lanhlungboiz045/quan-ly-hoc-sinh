@@ -50,7 +50,7 @@ test("phân quyền theo vai trò quyết định trang mặc định", () => {
 test("thanh bên bắt đầu bằng Hôm nay; màn điểm danh thuộc mục Hôm nay", () => {
   assert.deepEqual(
     adminNav.map(([id]) => id),
-    ["today", "schedules", "classes", "students", "grades", "payments", "users", "overview"],
+    ["today", "schedules", "classes", "students", "payments", "users", "overview"],
   );
   assert.deepEqual(
     teacherNav.map(([id]) => id),
@@ -58,6 +58,8 @@ test("thanh bên bắt đầu bằng Hôm nay; màn điểm danh thuộc mục H
   );
   assert.equal(navView("attendance"), "today");
   assert.equal(navView("payments"), "payments");
+  // Trang Điểm cũ đã bỏ: đường dẫn cũ được phép mở để chuyển tới danh sách lớp.
+  assert.equal(navView("grades"), "classes");
 });
 
 test("trang lớp mở đầu bằng thẻ Học sinh cho cả hai vai trò", () => {

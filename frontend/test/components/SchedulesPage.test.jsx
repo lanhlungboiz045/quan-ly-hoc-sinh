@@ -38,7 +38,7 @@ describe("SchedulesPage", () => {
     expect(screen.getByRole("link", { name: "Điểm danh Toán 8 lúc 17:30 ngày 10/10/2025" })).toHaveAttribute("href", "/attendance?session=5");
   });
 
-  it.each(["grades", "students", "users", "classes"])("adds no attendance link to %s", (resource) => {
+  it.each(["payments", "students", "users", "classes"])("adds no attendance link to %s", (resource) => {
     render(
       <MemoryRouter>
         <ResourceTable resource={resource} schema={schemas[resource]} rows={[{ id: 1 }]} user={{ role: "ADMIN" }} />
